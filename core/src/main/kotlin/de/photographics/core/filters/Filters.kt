@@ -87,11 +87,9 @@ class Levels(
     private val outBlack: Int = 0, private val outWhite: Int = 255,
 ) : LutAdjustment() {
     override val label = tr("Tonwertkorrektur")
-    override fun channel(v: Float): Float {
-        val lo = inBlack / 255f; val hi = maxOf(inWhite, inBlack + 1) / 255f
-        val t = ((v - lo) / (hi - lo)).coerceIn(0f, 1f).pow(1f / gamma.coerceIn(0.1f, 9.99f))
-        return (outBlack + (outWhite - outBlack) * t) / 255f
-    }
+    private val model = de.photographics.core.adjust.LevelsChannel(inBlack, inWhite, gamma, outBlack, outWhite)
+    // Wie die Einstellungsebene (Photoshop-Kurve mit Fuß nahe Schwarz)
+    override fun channel(v: Float): Float = model.valueAt(v.toDouble()).toFloat()
 }
 
 /** Belichtung in Blendenstufen (-5..5), angewendet im linearen Licht. */

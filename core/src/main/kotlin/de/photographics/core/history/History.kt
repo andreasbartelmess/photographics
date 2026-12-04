@@ -409,11 +409,12 @@ class DocumentChangeEntry(
         fun nullable(k: String, g: TileGrid?): TileGrid? = g?.let { if (k in spilled) null else f(k, it) }
         return Document.Snapshot(stash.width, stash.height, stash.layers.mapValues { (id, d) ->
             Document.LayerData(
-                nullable("p$id", d.pixels), nullable("m$id", d.mask), d.transform, d.style, d.warp, d.low?.let { f("l$id", it) },
+                nullable("p$id", d.pixels), nullable("m$id", d.mask), d.transform, d.text, d.warp, d.low?.let { f("l$id", it) },
                 d.smartFilters?.let { sf -> sf.mask?.let { m -> sf.copy(mask = de.photographics.core.doc.LayerMask(f("f$id", m.grid), m.enabled, m.linked)) } ?: sf },
+                d.vectorMask, d.fill,
             )
         }, stash.selection, stash.guides, stash.paths, stash.workPath,
-            stash.channels.mapIndexed { i, c -> c.copy(grid = f("c$i", c.grid)) })
+            stash.channels.mapIndexed { i, c -> c.copy(grid = f("c$i", c.grid)) }, stash.colorSamplers)
     }
 
     private fun swap(doc: Document) {
@@ -422,10 +423,11 @@ class DocumentChangeEntry(
             // Ebenendaten der ausgelagerten Pixel/Masken/Bits sind null → aus den Schlüsseln wiederherstellen
             stash = Document.Snapshot(stash.width, stash.height, stash.layers.mapValues { (id, d) ->
                 fun load(k: String, g: TileGrid?) = spilled[k]?.let(d0::readGrid) ?: g
-                Document.LayerData(load("p$id", d.pixels), load("m$id", d.mask), d.transform, d.style, d.warp, load("l$id", d.low),
-                    d.smartFilters?.let { sf -> sf.mask?.let { m -> sf.copy(mask = de.photographics.core.doc.LayerMask(load("f$id", m.grid)!!, m.enabled, m.linked)) } ?: sf })
+                Document.LayerData(load("p$id", d.pixels), load("m$id", d.mask), d.transform, d.text, d.warp, load("l$id", d.low),
+                    d.smartFilters?.let { sf -> sf.mask?.let { m -> sf.copy(mask = de.photographics.core.doc.LayerMask(load("f$id", m.grid)!!, m.enabled, m.linked)) } ?: sf },
+                    d.vectorMask, d.fill)
             }, stash.selection, stash.guides, stash.paths, stash.workPath,
-                stash.channels.mapIndexed { i, c -> spilled["c$i"]?.let { c.copy(grid = d0.readGrid(it)) } ?: c })
+                stash.channels.mapIndexed { i, c -> spilled["c$i"]?.let { c.copy(grid = d0.readGrid(it)) } ?: c }, stash.colorSamplers)
             dispose()
         }
         val current = doc.snapshot()
@@ -457,9 +459,9 @@ class DocumentChangeEntry(
         fun exclusive(s: Document.Snapshot, other: Document.Snapshot): Document.Snapshot {
             val live = allGrids(other)
             return Document.Snapshot(s.width, s.height, s.layers.mapValues { (_, d) ->
-                Document.LayerData(d.pixels?.takeIf { it !in live }, d.mask?.takeIf { it !in live }, d.transform, d.style, d.warp,
-                    d.low, d.smartFilters)
-            }, s.selection, s.guides, s.paths, s.workPath, s.channels)
+                Document.LayerData(d.pixels?.takeIf { it !in live }, d.mask?.takeIf { it !in live }, d.transform, d.text, d.warp,
+                    d.low, d.smartFilters, d.vectorMask, d.fill)
+            }, s.selection, s.guides, s.paths, s.workPath, s.channels, s.colorSamplers)
         }
 
         /** Raster aus [s], die auch [other] benutzt (bleiben im Speicher, zählen nicht). */

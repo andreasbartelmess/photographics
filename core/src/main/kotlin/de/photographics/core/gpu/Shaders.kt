@@ -104,7 +104,7 @@ internal object Shaders {
         uniform sampler2D uVib;
         uniform int uLutMode;
         uniform int uAdjType;
-        uniform float uP[12];
+        uniform float uP[48];
         uniform int uMode;
         uniform int uKind;
         uniform int uHasMask;
@@ -243,12 +243,43 @@ internal object Shaders {
             vec3 c = vec3(ci) / 255.0;
             if (uAdjType == 1) return vibrance(ci);
             if (uAdjType == 2) {
-                // wie HueSaturationAdj: Helligkeit kanalweise, dann Farbton (HSL), dann Photoshop-Sättigung
+                // wie HueSaturationAdj: Farbbereiche gewichten (Farbton des Ausgangspixels), Helligkeit
+                // kanalweise, Bereichs-Helligkeit, Farbton (HSL), Bereichs- und dann Master-Sättigung
                 float s = uP[1]; float l = uP[2];
+                float hr = 0.0; float lr = 0.0; float kr = 0.0;
+                int n = int(uP[4] + 0.5);
+                if (n > 0 && max(c.r, max(c.g, c.b)) > min(c.r, min(c.g, c.b))) {
+                    float h0 = rgbToHsl(c).x;
+                    for (int i = 0; i < 6; i++) {
+                        if (i >= n) break;
+                        int o = 5 + i * 7;
+                        float b1 = uP[o]; float b2 = uP[o + 1]; float b3 = uP[o + 2]; float b4 = uP[o + 3];
+                        float x = (b1 > b4 ? h0 - 0.5 : h0) - b1; x = fmodT(fmodT(x, 360.0) + 360.0, 360.0);
+                        float s2 = fmodT(b2 - b1 + 360.0, 360.0); float s3 = fmodT(b3 - b1 + 360.0, 360.0); float s4 = fmodT(b4 - b1 + 360.0, 360.0);
+                        float w = x < s2 ? (s2 <= 0.0 ? 1.0 : x / s2) : (x <= s3 ? 1.0 : (x < s4 ? (s4 - x) / max(s4 - s3, 1e-6) : 0.0));
+                        w = clamp(w, 0.0, 1.0);
+                        hr += w * uP[o + 4]; kr += w * uP[o + 5]; lr += w * uP[o + 6];
+                    }
+                }
                 c = l >= 0.0 ? c + (1.0 - c) * l : c * (1.0 + l);
                 float mx = max(c.r, max(c.g, c.b)); float mn = min(c.r, min(c.g, c.b));
                 if (uP[3] > 0.5) return pack(hslToRgb(uP[0], clamp(s, 0.0, 1.0), (mx + mn) / 2.0));
-                if (uP[0] != 0.0) { vec3 hsl = rgbToHsl(c); c = hslToRgb(hsl.x + uP[0], hsl.y, hsl.z); mx = max(c.r, max(c.g, c.b)); mn = min(c.r, min(c.g, c.b)); }
+                if (lr != 0.0 && mx > mn) {
+                    float lc = clamp(lr, -1.0, 1.0);
+                    float mn2 = lc > 0.0 ? mn + (mx - mn) * lc : mn;
+                    float mx2 = lc < 0.0 ? mx + (mx - mn) * lc : mx;
+                    c = mn2 + (c - mn) * ((mx2 - mn2) / (mx - mn));
+                    mx = max(c.r, max(c.g, c.b)); mn = min(c.r, min(c.g, c.b));
+                }
+                float ht = uP[0] + hr;
+                if (ht != 0.0) { vec3 hsl = rgbToHsl(c); c = hslToRgb(hsl.x + ht, hsl.y, hsl.z); mx = max(c.r, max(c.g, c.b)); mn = min(c.r, min(c.g, c.b)); }
+                if (kr != 0.0 && mx > mn) {
+                    float lt = (mx + mn) / 2.0;
+                    float st = lt < 0.5 ? (mx - mn) / (mx + mn) : (mx - mn) / (2.0 - mx - mn);
+                    float k = kr > 0.0 ? min(kr, 1.0 / st - 1.0) : max(kr, -1.0);
+                    c += (c - lt) * k;
+                    mx = max(c.r, max(c.g, c.b)); mn = min(c.r, min(c.g, c.b));
+                }
                 float delta = mx - mn; float value = mx + mn;
                 if (s != 0.0 && delta > 0.0) {
                     float light = value / 2.0;
@@ -267,9 +298,13 @@ internal object Shaders {
                 else { float m = min(rr, gg); gray = mn + uP[1] * m + (rr > gg ? uP[0] * (rr - m) : uP[2] * (gg - m)); }
                 float v = clamp(gray, 0.0, 1.0);
                 if (uP[6] < 0.5) return pack(vec3(v));
+                // wie BlackWhiteAdj: Tönung im Mischmodus „Farbe“ (SetLum 0,3/0,59/0,11 + ClipColor)
                 vec3 t = vec3(uP[7], uP[8], uP[9]);
-                vec3 ov = v < 0.5 ? 2.0 * v * t : 1.0 - 2.0 * (1.0 - v) * (1.0 - t);
-                return pack(ov);
+                t += v - dot(t, vec3(0.3, 0.59, 0.11));
+                float tn = min(t.r, min(t.g, t.b)); float tx = max(t.r, max(t.g, t.b));
+                if (tn < 0.0) t = v + (t - v) * (v / (v - tn));
+                if (tx > 1.0) t = v + (t - v) * ((1.0 - v) / (tx - v));
+                return pack(clamp(t, 0.0, 1.0));
             }
             if (uAdjType == 5) {
                 // wie PhotoFilterAdj: 3×3-Matrix im linearen sRGB, dann ggf. Luminanz (SetLum 0,3/0,59/0,11)

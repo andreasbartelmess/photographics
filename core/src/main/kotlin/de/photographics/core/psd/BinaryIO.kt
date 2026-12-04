@@ -95,12 +95,14 @@ class BinaryWriter {
     fun u8(v: Int) = out.write(v and 0xFF)
     fun u16(v: Int) { out.write((v ushr 8) and 0xFF); out.write(v and 0xFF) }
     fun i32(v: Int) { u16(v ushr 16); u16(v and 0xFFFF) }
+    fun i64(v: Long) { i32((v ushr 32).toInt()); i32(v.toInt()) }
     fun bytes(b: ByteArray, off: Int = 0, len: Int = b.size) = out.write(b, off, len)
     fun ascii(s: String) = out.write(s.toByteArray(Charsets.ISO_8859_1))
     fun zeros(n: Int) = repeat(n) { out.write(0) }
 
     fun pascal(s: String, pad: Int) {
-        val b = s.map { if (it.code in 32..126) it.code.toByte() else '?'.code.toByte() }.take(255).toByteArray()
+        // Wie Photoshop: Latin-1 (Umlaute bleiben erhalten), andere Zeichen als „?“
+        val b = s.map { if (it.code in 32..126 || it.code in 160..255) it.code.toByte() else '?'.code.toByte() }.take(255).toByteArray()
         u8(b.size); bytes(b)
         var total = b.size + 1
         while (total % pad != 0) { u8(0); total++ }

@@ -6,6 +6,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.material.icons.filled.Colorize
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.AutoFixHigh
@@ -233,6 +235,7 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
         uri?.let { vm.export(it, ImageIO.ExportFormat.JPEG) }
     }
     val baseName = state.fileName.substringBeforeLast('.')
+    val psdExt = if (state.preferPsb) "psb" else "psd"
     val lutLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::importLut) }
     val iccLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::importIcc) }
     val lutExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
@@ -301,7 +304,7 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
                 Key.RightBracket -> state.activeLayerId?.let { if (shift) vm.moveLayerToEdge(front = true) else vm.moveLayer(it, up = true) }
                 Key.LeftBracket -> state.activeLayerId?.let { if (shift) vm.moveLayerToEdge(front = false) else vm.moveLayer(it, up = false) }
                 Key.Y -> if (shift) vm.toggleGamutWarning() else vm.toggleProof()
-                Key.S -> if (shift || !vm.save()) saveLauncher.launch("$baseName.psd")
+                Key.S -> if (shift || !vm.save()) saveLauncher.launch("$baseName.$psdExt")
                 Key.O -> guarded { openLauncher.launch(OPEN_TYPES) }
                 Key.N -> if (shift) vm.addLayer() else guarded { dialog = DialogKind.NEW }
                 Key.A -> vm.selectAll()
@@ -388,6 +391,7 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
                 state.penAnchors.isNotEmpty() -> vm.penFinish(false)
                 state.transform != null -> vm.cancelTransform()
                 state.adjustEdit != null -> vm.closeAdjustment()
+                state.fillEdit != null -> vm.closeFill(false)
                 state.tool == Tool.CROP -> vm.cancelCrop()
                 else -> vm.deselect()
             }
@@ -408,13 +412,14 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
     BackHandler(enabled = activeSpec != null) { vm.cancelFilter(); activeSpec = null }
     BackHandler(enabled = activeSpec == null && state.textEdit != null) { vm.commitTextEdit() }
     BackHandler(enabled = activeSpec == null && state.adjustEdit != null) { vm.closeAdjustment() }
+    BackHandler(enabled = activeSpec == null && state.fillEdit != null) { vm.closeFill(false) }
     BackHandler(enabled = activeSpec == null && state.transform != null) { vm.cancelTransform() }
     BackHandler(enabled = activeSpec == null && layersOverlay) { layersOverlay = false }
     BackHandler(enabled = activeSpec == null && !layersOverlay && fullscreen) { fullscreen = false }
     // „Inhalt bearbeiten“: Zurück schließt den Inhalt (bei Änderungen mit Rückfrage)
     var askCloseContents by remember { mutableStateOf(false) }
     fun closeContents() { if (state.contentsUnsaved) askCloseContents = true else vm.closeSmartContents(apply = false) }
-    BackHandler(enabled = !state.showStart && activeSpec == null && state.textEdit == null && state.adjustEdit == null &&
+    BackHandler(enabled = !state.showStart && activeSpec == null && state.textEdit == null && state.adjustEdit == null && state.fillEdit == null &&
         state.transform == null && !layersOverlay && !fullscreen) { if (state.editingContentsOf != null) closeContents() else vm.showStartScreen(true) }
     if (askCloseContents) AlertDialog(
         onDismissRequest = { askCloseContents = false },
@@ -499,7 +504,7 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
                         HorizontalDivider(Modifier.padding(vertical = 12.dp))
                         Text(tr("Speichern & Ausgeben"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(16.dp, 0.dp, 16.dp, 8.dp))
                         if (state.saveTarget != null) DrawerItem(Icons.Filled.Save, tr("Speichern"), tr("Strg+S")) { closeDrawerThen { vm.save() } }
-                        DrawerItem(Icons.Filled.SaveAs, tr("Als PSD speichern …"), if (state.saveTarget != null) tr("Strg+⇧+S") else tr("Strg+S")) { closeDrawerThen { saveLauncher.launch("$baseName.psd") } }
+                        DrawerItem(Icons.Filled.SaveAs, tr("Als PSD speichern …"), if (state.saveTarget != null) tr("Strg+⇧+S") else tr("Strg+S")) { closeDrawerThen { saveLauncher.launch("$baseName.$psdExt") } }
                         DrawerItem(Icons.Filled.Layers, tr("Als TIFF speichern …")) { closeDrawerThen { dialog = DialogKind.TIFF_OPTIONS } }
                         DrawerItem(Icons.Filled.Pets, tr("Als GIMP-Datei speichern (.xcf)")) { closeDrawerThen { xcfLauncher.launch("$baseName.xcf") } }
                         DrawerItem(Icons.Filled.Photo, tr("Exportieren als …"), tr("Strg+Umschalt+E")) { closeDrawerThen { dialog = DialogKind.EXPORT } }
@@ -557,8 +562,12 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
                                     MenuHeader(tr("Bild"))
                                     Item(tr("Bildgröße …"), tr("Strg+Alt+I"), Icons.Filled.PhotoSizeSelectLarge) { go { dialog = DialogKind.IMAGE_SIZE } }
                                     Item(tr("Arbeitsfläche …"), tr("Strg+Alt+C"), Icons.Filled.AspectRatio) { go { dialog = DialogKind.CANVAS_SIZE } }
-                                    Item(tr("Profil zuweisen …"), icon = Icons.Filled.Style) { go { dialog = DialogKind.ASSIGN_PROFILE } }
-                                    Item(tr("In Profil umwandeln …"), icon = Icons.Filled.Palette) { go { dialog = DialogKind.CONVERT_PROFILE } }
+                                    // RGB-Profile passen nicht zu Graustufen-Dokumenten (erst Modus › RGB-Farbe)
+                                    if (!state.grayscale) {
+                                        Item(tr("Profil zuweisen …"), icon = Icons.Filled.Style) { go { dialog = DialogKind.ASSIGN_PROFILE } }
+                                        Item(tr("In Profil umwandeln …"), icon = Icons.Filled.Palette) { go { dialog = DialogKind.CONVERT_PROFILE } }
+                                    }
+                                    Item(if (state.grayscale) tr("Modus: RGB-Farbe") else tr("Modus: Graustufen"), icon = Icons.Filled.Tune) { go { vm.setGrayscale(!state.grayscale) } }
                                     Item(if (state.bitDepth == 16) tr("Modus: 8 Bit/Kanal") else tr("Modus: 16 Bit/Kanal"), icon = Icons.Filled.Tune) { go { vm.setBitDepth(if (state.bitDepth == 16) 8 else 16) } }
                                     Item(tr("Farbeinstellungen …"), icon = Icons.Filled.Tune) { go { settingsTab = SettingsTab.COLOR; dialog = DialogKind.SETTINGS } }
                                     Item(tr("Freistellen"), "C", Icons.Filled.Crop) { go { vm.selectTool(Tool.CROP) } }
@@ -579,6 +588,8 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
                                     Item(tr("Alles auswählen"), tr("Strg+A"), Icons.Filled.SelectAll) { go { vm.selectAll() } }
                                     Item(tr("Auswahl aufheben"), tr("Strg+D"), Icons.Filled.Deselect) { go { vm.deselect() } }
                                     Item(tr("Auswahl umkehren"), tr("Strg+⇧+I"), Icons.Filled.FlipToBack) { go { vm.invertSelection() } }
+                                    Item(tr("Motiv"), icon = Icons.Filled.Person) { go { vm.selectByModel(de.photographics.core.ai.AiPurpose.SUBJECT) } }
+                                    Item(tr("Himmel"), icon = Icons.Filled.Cloud) { go { vm.selectByModel(de.photographics.core.ai.AiPurpose.SKY) } }
                                     Item(tr("Farbbereich …"), icon = Icons.Filled.Colorize) { go { dialog = DialogKind.COLOR_RANGE } }
                                     Item(tr("Auswahl verändern …"), icon = Icons.Filled.Tune) { go { if (state.hasSelection) dialog = DialogKind.MODIFY_SELECTION else vm.modifySelection(de.photographics.core.selection.SelectionModifyKind.EXPAND, 0, false) } }
                                     Item(tr("Weiche Auswahlkante …"), icon = Icons.Filled.BlurOn) { go { dialog = DialogKind.FEATHER } }
@@ -700,7 +711,10 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
                         val spec = activeSpec
                         val adj = state.adjustEdit
                         val text = state.textEdit
+                        val fillE = state.fillEdit
                         when {
+                            fillE != null -> FillPanel(fillE.fill, onChange = vm::previewFill, onDone = { vm.closeFill(true) },
+                                onCancel = { vm.closeFill(false) }, modifier = panelModifier)
                             spec != null && state.filterActive != null -> FilterPanel(
                                 spec,
                                 onPreview = { values -> vm.previewFilterSpec(spec, values) },
@@ -718,6 +732,8 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
                                 clipped = state.layers.firstOrNull { it.id == adj.layerId }?.clipped,
                                 onToggleClip = { vm.toggleClipping(adj.layerId) },
                                 onCompare = { vm.compare(it) },
+                                onPicker = vm::setAdjustPicker,
+                                onHint = vm::showHint,
                             )
                             text != null -> TextPanel(
                                 text.style, onChange = vm::updateTextLive, onDone = vm::commitTextEdit, onCancel = vm::cancelTextEdit,
@@ -760,6 +776,7 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
             asLayer = adjustAsLayer,
             onModeChange = { adjustAsLayer = it },
             onAdjustment = { t -> adjustSheet = false; runAdjustment(t) },
+            onFill = { gradient -> adjustSheet = false; vm.addFillLayer(gradient) },
             onFilter = { spec -> adjustSheet = false; runFilter(spec) },
             onGallery = { adjustSheet = false; galleryInitial = null; galleryOpen = true },
             onDismiss = { adjustSheet = false },
@@ -776,7 +793,7 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
                 Button(onClick = {
                     val action = pendingReplace; pendingReplace = null; dialog = null
                     // Direkt in die Datei speichern, sonst „Speichern unter“; die Aktion folgt erst nach erfolgreichem Speichern
-                    if (!vm.save(then = action)) { afterSave = action; saveLauncher.launch("$baseName.psd") }
+                    if (!vm.save(then = action)) { afterSave = action; saveLauncher.launch("$baseName.$psdExt") }
                 }) { Text(tr("Speichern")) }
             },
             dismissButton = {
@@ -900,6 +917,7 @@ private fun AdjustmentsSheet(
     asLayer: Boolean,
     onModeChange: (Boolean) -> Unit,
     onAdjustment: (AdjustmentType) -> Unit,
+    onFill: (Boolean) -> Unit,
     onFilter: (FilterSpec) -> Unit,
     onGallery: () -> Unit,
     onDismiss: () -> Unit,
@@ -916,6 +934,20 @@ private fun AdjustmentsSheet(
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
             )
+            if (asLayer) {
+                ListItem(
+                    headlineContent = { Text(tr("Volltonfarbe")) },
+                    leadingContent = { Icon(Icons.Filled.FormatColorFill, null) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clickable { onFill(false) }.padding(horizontal = 8.dp),
+                )
+                ListItem(
+                    headlineContent = { Text(tr("Verlauf")) },
+                    leadingContent = { Icon(Icons.Filled.Gradient, null) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clickable { onFill(true) }.padding(horizontal = 8.dp),
+                )
+            }
             for (t in AdjustmentType.entries) {
                 ListItem(
                     headlineContent = { Text(t.label) },

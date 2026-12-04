@@ -102,13 +102,14 @@ enum class Tool(val label: String) {
     PENCIL(tr("Buntstift")),
     BG_ERASER(tr("Hintergrund-Radiergummi")),
     MAGIC_ERASER(tr("Magischer Radiergummi")),
-    BUCKET(tr("Füllwerkzeug"));
+    BUCKET(tr("Füllwerkzeug")),
+    COLOR_SAMPLER(tr("Farbaufnahme-Werkzeug"));
 
     val isPaintTool get() = this in setOf(BRUSH, PENCIL, ERASER, BG_ERASER, CLONE, HEAL, SPOT_HEAL, BLUR, SHARPEN, DODGE, BURN, SPONGE, SMUDGE, AI_REMOVE, LIQUIFY)
 }
 
 enum class LayerType {
-    PIXEL, GROUP, ADJUSTMENT, TEXT, SMART, SHAPE;
+    PIXEL, GROUP, ADJUSTMENT, TEXT, SMART, SHAPE, FILL;
 
     /** Ebenenstil möglich (Effekte rechnet der Compositor nur für Ebenen mit Pixeln). */
     val hasStyle get() = this != GROUP && this != ADJUSTMENT
@@ -131,6 +132,8 @@ data class ShapeOptions(
     val sides: Int = 5,
     val starIndent: Int = 0,
     val lineWidth: Float = 4f,
+    /** Pfadvorgang neuer Teilpfade im Modus „Pfad“ (Photoshop: Formen kombinieren …). */
+    val pathOp: de.photographics.core.vector.PathOp = de.photographics.core.vector.PathOp.ADD,
 )
 
 data class LayerItem(
@@ -161,6 +164,12 @@ data class LayerItem(
     val smartFilters: List<SmartFilterItem> = emptyList(),
     val smartFiltersVisible: Boolean = true,
     val filterMask: Boolean = false,
+    /** Vektormaske: null = keine, sonst aktiv/inaktiv. */
+    val vectorMask: Boolean? = null,
+    /** Erweiterte Fülloptionen: Aussparung (0 ohne, 1 flach, 2 tief), Interne Effekte / Schnittmaske als Gruppe. */
+    val knockout: Int = 0,
+    val blendInterior: Boolean = false,
+    val blendClipped: Boolean = true,
 )
 
 /** Ein Smartfilter in der Ebenenliste. */
@@ -207,9 +216,30 @@ data class FillToolOptions(
 
 data class AdjustEdit(val layerId: Int, val adjustment: Adjustment, val histogram: IntArray? = null)
 
+/** Offene Bearbeitung einer Füllebene (Volltonfarbe/Verlauf). */
+data class FillEdit(val layerId: Int, val fill: de.photographics.core.doc.Fill)
+
+/**
+ * Messwerte des Info-Bedienfelds: je Wert (nachher, vorher) – vorher nur, während eine
+ * Einstellungsebene bearbeitet wird. [pos] = gemessene Zeigerstelle (null = keine).
+ */
+data class InfoValues(val pos: Pair<Int, Int>?, val cursor: Pair<Int, Int?>?, val samplers: List<Pair<Int, Int?>>)
+
+/**
+ * Pipette oder Bildregler eines Korrektur-Bedienfelds (wie Photoshops Eigenschaften): [press] bekommt
+ * die Farbe unter der Einstellungsebene, [drag] den Zug seit dem Drücken in dp (nach rechts/unten positiv).
+ */
+interface AdjustPicker {
+    fun press(color: Int, shift: Boolean, alt: Boolean)
+    fun drag(dx: Float, dy: Float, ctrl: Boolean) {}
+    fun release() {}
+}
+
 data class EditorUiState(
     val hasDocument: Boolean = false,
     val docWidth: Int = 0,
+    /** Speichern unter schlägt PSB vor (als PSB geöffnet oder über 30 000 Pixel). */
+    val preferPsb: Boolean = false,
     val docHeight: Int = 0,
     val fileName: String = tr("Unbenannt"),
     val layers: List<LayerItem> = emptyList(),
@@ -221,6 +251,10 @@ data class EditorUiState(
     val bgColor: Int = 0xFFFFFFFF.toInt(),
     /** Pipette nimmt in die Hintergrundfarbe auf (ohne Tastatur: Schalter in den Werkzeugoptionen). */
     val eyedropperToBg: Boolean = false,
+    /** Aufnahmebereich der Pipette und der Korrektur-Pipetten (1 = Punkt, 3 = 3×3 Durchschnitt …). */
+    val sampleSize: Int = 1,
+    /** Eine Pipette bzw. der Bildregler des Korrektur-Bedienfelds ist aktiv: Klicks im Bild gehen dorthin. */
+    val adjustPicking: Boolean = false,
     val paintTarget: PaintTarget = PaintTarget.PIXELS,
     val selectionShape: SelectionShape = SelectionShape.RECT,
     /** Polygon-Lasso: gesetzte Ecken (x, y im Dokument), leer = kein Polygon in Arbeit. */
@@ -239,6 +273,8 @@ data class EditorUiState(
     val channelView: Int = 0,
     /** Farbtiefe des Dokuments (8 oder 16 Bit je Kanal). */
     val bitDepth: Int = 8,
+    /** Graustufen-Dokument (Bild › Modus). */
+    val grayscale: Boolean = false,
     val selectionOp: SelectionOp = SelectionOp.REPLACE,
     val featherRadius: Float = 0f,
     /** Zauberstab: Toleranz je Kanal (0..255) und ob nur zusammenhängende Pixel gewählt werden. */
@@ -284,6 +320,10 @@ data class EditorUiState(
     val transformMode: TransformMode = TransformMode.FREE,
     /** Hilfslinien des Dokuments und gerade angezeigte Ausrichtungslinien (intelligente Hilfslinien). */
     val guides: List<de.photographics.core.doc.Guide> = emptyList(),
+    /** Farbaufnahmepunkte und Werte des Info-Bedienfelds (nur gemessen, solange es sichtbar ist). */
+    val colorSamplers: List<de.photographics.core.doc.ColorSampler> = emptyList(),
+    val info: InfoValues? = null,
+    val docProfile: de.photographics.core.color.IccProfile? = null,
     val smartLines: List<de.photographics.core.editor.Snap.Line> = emptyList(),
     /** Seitenverhältnis (null = frei), Hochformat, Überlagerung, Drehung des Bildes (Grad, im UZS). */
     val cropAspect: CropAspect? = null,
@@ -320,6 +360,7 @@ data class EditorUiState(
     val textEdit: TextEdit? = null,
     val transform: TransformBox? = null,
     val adjustEdit: AdjustEdit? = null,
+    val fillEdit: FillEdit? = null,
     val aiInpaintModel: AiModel = AiModel.MIGAN,
     val aiUpscaleModel: AiModel = AiModel.ESRGAN_GENERAL,
     /** Wird ein KI-Modell benötigt, aber nicht installiert, öffnet die Oberfläche die Modellverwaltung. */
@@ -687,6 +728,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun message(text: String) = _state.update { it.copy(message = text) }
+
+    /** Kurzer Hinweis aus einem Bedienfeld (wie Fehlermeldungen unten eingeblendet). */
+    fun showHint(text: String) = message(text)
     fun clearMessage() = _state.update { it.copy(message = null) }
     fun clearWarnings() = _state.update { it.copy(warnings = emptyList()) }
 
@@ -729,7 +773,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(saveTarget = docTarget?.let { loaded.name }) }
             // Farbmanagement-Richtlinie: abweichendes Profil beibehalten oder in den Arbeitsfarbraum umwandeln
             val docProfile = loaded.doc.colorProfile
-            if (!docProfile.bytes.contentEquals(working.bytes) && s.profilePolicy == ProfilePolicy.CONVERT) {
+            // (Graustufen-Dokumente bleiben Graustufen – Photoshop wandelt dabei in den Graustufen-Arbeitsfarbraum)
+            if (!docProfile.bytes.contentEquals(working.bytes) && s.profilePolicy == ProfilePolicy.CONVERT && loaded.doc.grayMode == null) {
                 editor?.let { ed ->
                     ed.convertToProfile(working, s.conversionIntent, s.conversionBpc)
                     ed.history.clear()
@@ -873,7 +918,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         PSD, TIFF, XCF;
         companion object {
             fun of(name: String) = when (name.substringAfterLast('.', "").lowercase()) {
-                "psd" -> PSD; "tif", "tiff" -> TIFF; "xcf" -> XCF; else -> null
+                "psd", "psb" -> PSD; "tif", "tiff" -> TIFF; "xcf" -> XCF; else -> null
             }
         }
     }
@@ -1379,6 +1424,21 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         refreshLayers()
     }
 
+    /** Bild › Modus › Graustufen (Profil Graustufen Gamma 2.2) bzw. RGB-Farbe (Arbeitsfarbraum). */
+    fun setGrayscale(gray: Boolean) = withEditor { ed ->
+        busy(true)
+        try {
+            val s = settings.value
+            val smart = if (gray) ed.convertToGrayscale(IccProfiles.grayGamma22, s.conversionIntent, s.conversionBpc)
+                else ed.convertToRgb(s.workingRgb.profile, s.conversionIntent, s.conversionBpc)
+            message((if (gray) tr("In Graustufen umgewandelt") else tr("In RGB-Farbe umgewandelt")) + if (smart > 0) tr(" – {0} Smartobjekt(e) unverändert.", smart) else ".")
+        } finally { busy(false) }
+        thumbs.clear()
+        rebuildProof()
+        renderNow(null)
+        refreshLayers()
+    }
+
     // ---------------------------------------------------------------- Live-Vorschau
 
     private var proxyBitmap: TiledBitmap? = null
@@ -1832,6 +1892,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val ed = editor ?: return
         val doc = ed.doc
         if (_state.value.guides != doc.guides) _state.update { it.copy(guides = doc.guides) }
+        if (_state.value.colorSamplers != doc.colorSamplers || _state.value.docProfile !== doc.colorProfile)
+            _state.update { it.copy(colorSamplers = doc.colorSamplers, docProfile = doc.colorProfile) }
+        requestInfo()
         if (thumbFor != null) { thumbs.remove(thumbFor.id); maskThumbs.remove(thumbFor.id) }
         val items = mutableListOf<LayerItem>()
         fun walk(g: GroupLayer, depth: Int) {
@@ -1848,9 +1911,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     is TextLayer -> LayerType.TEXT
                     is SmartLayer -> LayerType.SMART
                     is de.photographics.core.doc.ShapeLayer -> LayerType.SHAPE
+                    is de.photographics.core.doc.FillLayer -> LayerType.FILL
                     else -> LayerType.PIXEL
                 }
                 val detail = when (c) {
+                    is de.photographics.core.doc.FillLayer -> if (c.fill is de.photographics.core.doc.Fill.Solid) tr("Volltonfarbe") else tr("Verlauf")
                     is AdjustmentLayer -> c.adjustment.label
                     is TextLayer -> tr("Text")
                     is SmartLayer -> tr("Smartobjekt")
@@ -1868,6 +1933,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     } ?: emptyList(),
                     smartFiltersVisible = (c as? SmartLayer)?.smartFilters?.visible ?: true,
                     filterMask = (c as? SmartLayer)?.smartFilters?.mask != null,
+                    vectorMask = c.vectorMask?.enabled,
+                    knockout = c.knockout, blendInterior = c.blendInterior, blendClipped = c.blendClipped,
                 )
                 if (c is GroupLayer && c.expanded) walk(c, depth + 1)
             }
@@ -1882,6 +1949,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             it.copy(
                 layers = items, activeLayerId = floating?.takeIf { it.layer === doc.activeLayer }?.source?.id ?: doc.activeLayer?.id,
                 docWidth = doc.width, docHeight = doc.height,
+                preferPsb = doc.loadedAsPsb || doc.width > de.photographics.core.psd.PsdWriter.PSD_MAX_SIZE || doc.height > de.photographics.core.psd.PsdWriter.PSD_MAX_SIZE,
                 canUndo = h.canUndo, canRedo = h.canRedo, undoLabel = h.undoLabel, redoLabel = h.redoLabel,
                 unsaved = !h.atSavedState || floating != null || parents.any { p -> !p.editor.history.atSavedState },
                 contentsUnsaved = parents.isNotEmpty() && (!h.atSavedState || floating != null),
@@ -1891,7 +1959,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     PaintTarget.FILTER_MASK -> if ((doc.activeLayer as? SmartLayer)?.smartFilters?.mask == null) PaintTarget.PIXELS else PaintTarget.FILTER_MASK
                     PaintTarget.PIXELS -> PaintTarget.PIXELS
                 },
-                workPath = doc.workPath, paths = doc.paths, channelNames = doc.channels.map { c -> c.name }, bitDepth = doc.bitDepth,
+                workPath = doc.workPath, paths = doc.paths, channelNames = doc.channels.map { c -> c.name }, bitDepth = doc.bitDepth, grayscale = doc.grayMode != null,
                 shapePath = (doc.activeLayer as? de.photographics.core.doc.ShapeLayer)?.docPath(),
                 selectedPath = it.selectedPath.takeIf { i -> i < doc.paths.size } ?: -1,
             )
@@ -2349,8 +2417,77 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         renderNow(st.cancel())
     }
 
+    fun setSampleSize(n: Int) = _state.update { it.copy(sampleSize = n) }
+
+    // ---------------------------------------------------------------- Farbaufnahme und Info
+
+    private var infoVisible = false
+    private var infoPos: Pair<Int, Int>? = null
+    private var infoBusy = false
+    private var infoAgain = false
+
+    /** Info-Bedienfeld sichtbar (nur dann wird gemessen). */
+    fun setInfoVisible(b: Boolean) { infoVisible = b; if (b) requestInfo() }
+
+    /** Zeigerstelle für die Info-Werte (Maus/Stift schwebend, Farbaufnahme-Werkzeug, Pipette). */
+    fun infoCursor(x: Float?, y: Float?) {
+        val p = if (x == null || y == null) null else kotlin.math.floor(x).toInt() to kotlin.math.floor(y).toInt()
+        if (p == infoPos) return
+        infoPos = p
+        requestInfo()
+    }
+
+    /** Neu messen (höchstens eine Messung gleichzeitig, die letzte Anforderung gewinnt). */
+    private fun requestInfo() {
+        if (!infoVisible) return
+        if (infoBusy) { infoAgain = true; return }
+        infoBusy = true
+        val pos = infoPos
+        val size = _state.value.sampleSize
+        val e = _state.value.adjustEdit
+        onEngine {
+            val ed = editor
+            val v = if (ed == null) null else runCatching {
+                val adj = e?.let { ed.doc.findLayer(it.layerId) as? AdjustmentLayer }
+                val before = if (adjustNew) null else adjustBefore
+                fun measure(x: Int, y: Int): Pair<Int, Int?> = ed.sampleInput(null, x, y, size) to adj?.let { ed.sampleBefore(it, before, x, y, size) }
+                val inside = pos?.takeIf { (x, y) -> x >= 0 && y >= 0 && x < ed.doc.width && y < ed.doc.height }
+                InfoValues(inside, inside?.let { (x, y) -> measure(x, y) }, ed.doc.colorSamplers.map { measure(it.x.toInt(), it.y.toInt()) })
+            }.getOrNull()
+            withContext(kotlinx.coroutines.Dispatchers.Main) {
+                _state.update { it.copy(info = v) }
+                infoBusy = false
+                if (infoAgain) { infoAgain = false; requestInfo() }
+            }
+        }
+    }
+
+    /** Farbaufnahme-Werkzeug: Punkt [index] (-1 = neu) an [x], [y] setzen; außerhalb des Bildes = löschen. */
+    fun commitSampler(index: Int, x: Float, y: Float) = withEditor { ed ->
+        val list = ed.doc.colorSamplers.toMutableList()
+        val inside = x >= 0 && y >= 0 && x < ed.doc.width && y < ed.doc.height
+        val c = de.photographics.core.doc.ColorSampler(kotlin.math.floor(x.toDouble()), kotlin.math.floor(y.toDouble()))
+        val label = when {
+            index in list.indices && inside -> { list[index] = c; tr("Farbaufnahme verschieben") }
+            index in list.indices -> { list.removeAt(index); tr("Farbaufnahme löschen") }
+            !inside -> return@withEditor
+            list.size >= de.photographics.core.doc.ColorSampler.MAX -> { message(tr("Höchstens {0} Farbaufnahmepunkte – mit Alt+Klick einen löschen.", de.photographics.core.doc.ColorSampler.MAX)); return@withEditor }
+            else -> { list += c; tr("Farbaufnahme setzen") }
+        }
+        ed.setColorSamplers(label, list)
+        refreshLayers()
+    }
+
+    fun deleteSampler(index: Int) = withEditor { ed ->
+        if (index in ed.doc.colorSamplers.indices) ed.setColorSamplers(tr("Farbaufnahme löschen"), ed.doc.colorSamplers.filterIndexed { i, _ -> i != index })
+        refreshLayers()
+    }
+
+    fun clearSamplers() = withEditor { ed -> ed.setColorSamplers(tr("Farbaufnahmen löschen"), emptyList()); refreshLayers() }
+
     fun pickColor(x: Float, y: Float, background: Boolean = false) = withEditor { ed ->
-        val c = ed.sampleColor(x.toInt(), y.toInt())
+        val size = _state.value.sampleSize
+        val c = if (size > 1) ed.sampleInput(null, x.toInt(), y.toInt(), size) else ed.sampleColor(x.toInt(), y.toInt())
         if ((c ushr 24) == 0) return@withEditor
         val toBg = background || (_state.value.tool == Tool.EYEDROPPER && _state.value.eyedropperToBg)
         _state.update { if (toBg) it.copy(bgColor = c or 0xFF000000.toInt()) else it.copy(color = c or 0xFF000000.toInt()) }
@@ -2579,6 +2716,22 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun selectAll() = withEditor { it.selectAll(); refreshLayers() }
     fun deselect() = withEditor { it.deselect(); refreshLayers() }
     fun invertSelection() = withEditor { it.invertSelection(); refreshLayers() }
+
+    /** Auswahl › Motiv bzw. Himmel: Maske aus einem Segmentierungsmodell (lädt es bei Bedarf). */
+    fun selectByModel(purpose: AiPurpose) = withEditor { ed ->
+        val m = ai.firstReady(purpose)
+        if (m == null) { _state.update { it.copy(requestAiModels = purpose) }; return@withEditor }
+        busy(true)
+        try {
+            val d = ed.doc
+            val sel = de.photographics.core.ai.SubjectSelect.select(d.width, d.height, { rr, st -> de.photographics.core.render.Compositor.renderArgbSampled(d, rr, st) },
+                de.photographics.app.ai.OnnxSegmenter(ai, m), guideSide = 1536)
+            if (sel.bounds.isEmpty) message(tr("Kein Motiv gefunden.")) else ed.setSelection(sel, purpose.label)
+            refreshLayers()
+        } catch (t: Throwable) {
+            message(tr("KI-Auswahl fehlgeschlagen: {0}", t.message ?: t.javaClass.simpleName))
+        } finally { busy(false) }
+    }
     fun featherSelection(r: Float) = withEditor { it.featherSelection(r); refreshLayers() }
     fun modifySelection(kind: de.photographics.core.selection.SelectionModifyKind, amount: Int, atCanvasBounds: Boolean) = withEditor { ed ->
         if (ed.doc.selection == null) { message(tr("Zuerst einen Bereich auswählen.")); return@withEditor }
@@ -3016,6 +3169,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         renderNow(null); refreshLayers()
     }
 
+    /** Erweiterte Fülloptionen (je Änderung ein Protokollschritt „Fülloptionen“). */
+    fun setBlendOptions(id: Int, knockout: Int? = null, interior: Boolean? = null, clipped: Boolean? = null) = withEditor { ed ->
+        layerById(ed, id)?.let { l ->
+            ed.setProps(l, tr("Fülloptionen")) {
+                knockout?.let { this.knockout = it }; interior?.let { blendInterior = it }; clipped?.let { blendClipped = it }
+            }
+        }
+        renderNow(null); refreshLayers()
+    }
+
     fun toggleClipping(id: Int) = withEditor { ed ->
         val l = layerById(ed, id) ?: return@withEditor
         if (!ed.setClipping(l, !l.clipped)) message(tr("Die unterste Ebene einer Gruppe kann keine Schnittmaske sein."))
@@ -3062,6 +3225,21 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteMask() = withEditor { it.deleteMask(); fullRefresh() }
+
+    /** Vektormaske (Photoshop: Ebene › Vektormaske): alles einblenden/ausblenden oder aus dem gewählten Pfad. */
+    fun addVectorMask(kind: de.photographics.core.editor.Editor.VectorMaskKind) = withEditor { ed ->
+        val st = _state.value
+        val path = if (st.selectedPath >= 0) ed.doc.paths.getOrNull(st.selectedPath)?.path else ed.doc.workPath
+        if (!ed.addVectorMask(kind, path) && kind == de.photographics.core.editor.Editor.VectorMaskKind.CURRENT_PATH)
+            message(tr("Kein Pfad gewählt – erst im Pfade-Bedienfeld einen Pfad wählen oder zeichnen."))
+        fullRefresh()
+    }
+    fun toggleVectorMask(id: Int) = withEditor { ed ->
+        layerById(ed, id)?.let { l -> ed.doc.activeLayer = l; l.vectorMask?.let { ed.setVectorMaskEnabled(!it.enabled) } }
+        fullRefresh()
+    }
+    fun rasterizeVectorMask() = withEditor { it.rasterizeVectorMask(); fullRefresh() }
+    fun deleteVectorMask() = withEditor { it.deleteVectorMask(); fullRefresh() }
     fun applyMask() = withEditor { it.applyMask(); fullRefresh() }
 
     fun toggleMaskEnabled(id: Int) = withEditor { ed ->
@@ -3109,7 +3287,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 ed.addShapeLayer(p, if (o.fill || stroke == null) s.color else null, stroke)
                 renderNow(null)
             } else {
-                ed.setWorkPath(de.photographics.core.vector.VectorPath((ed.doc.workPath?.subpaths ?: emptyList()) + p.subpaths))
+                ed.setWorkPath(de.photographics.core.vector.VectorPath((ed.doc.workPath?.subpaths ?: emptyList()) + p.subpaths.map { it.copy(op = o.pathOp) }))
                 _state.update { it.copy(selectedPath = -1) }
             }
             refreshLayers()
@@ -3141,8 +3319,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val p = s.penAnchors
         _state.update { it.copy(penAnchors = emptyList()) }
         if (p.size < 2) return
-        val sub = de.photographics.core.vector.SubPath(p, closed)
         val o = s.shapeOptions
+        val sub = de.photographics.core.vector.SubPath(p, closed, if (o.layerMode) de.photographics.core.vector.PathOp.ADD else o.pathOp)
         val sel = s.selectedPath
         withEditor { ed ->
             if (o.layerMode) {
@@ -3179,6 +3357,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun strokePath() { val c = _state.value.color; val w = _state.value.brush.size; withEditor { ed -> selectedPathOrNull(ed)?.let { p -> ed.strokePath(p, c, w)?.let { renderNow(it); refreshLayers(ed.doc.activeLayer) } ?: message(tr("Nur auf Pixelebenen möglich.")) } } }
     fun pathFromSelection() = withEditor { ed -> ed.pathFromSelection(); _state.update { it.copy(selectedPath = -1) }; refreshLayers() }
     fun saveWorkPath(name: String) = withEditor { ed -> ed.saveWorkPath(name); _state.update { it.copy(selectedPath = ed.doc.paths.size - 1) }; refreshLayers() }
+    /** Beschneidungspfad: gesicherter Pfad [i] (-1 = keiner), Kurvennäherung [flatness] (0 = Drucker). */
+    fun setClippingPath(i: Int, flatness: Float) = withEditor { ed -> ed.setClippingPath(i, flatness); refreshLayers() }
+
     fun renamePath(i: Int, name: String) = withEditor { ed -> if (i in ed.doc.paths.indices) ed.setPaths(ed.doc.paths.toMutableList().also { it[i] = it[i].copy(name = name) }, tr("Pfad umbenennen")); refreshLayers() }
     fun deletePath() {
         val sel = _state.value.selectedPath
@@ -3510,6 +3691,50 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     private var adjustJob: Job? = null
 
+    // ---- Pipetten und Bildregler der Korrekturen (Main-Thread)
+
+    private var adjustPicker: AdjustPicker? = null
+    /** Farbe des laufenden Drucks ist angekommen; davor eingetroffene Züge/Loslassen werden nachgeholt. */
+    private var pickPressed = false
+    private var pickPendingDrag: Triple<Float, Float, Boolean>? = null
+    private var pickReleased = false
+    private var pickGen = 0
+
+    /** Bedienfeld schaltet eine Pipette ein ([p]) oder aus (null). */
+    fun setAdjustPicker(p: AdjustPicker?) {
+        adjustPicker = p
+        pickPressed = false; pickPendingDrag = null; pickReleased = false; pickGen++
+        if (_state.value.adjustPicking != (p != null)) _state.update { it.copy(adjustPicking = p != null) }
+    }
+
+    fun adjustPickPress(x: Float, y: Float, shift: Boolean, alt: Boolean) {
+        val p = adjustPicker ?: return
+        val e = _state.value.adjustEdit ?: return
+        pickPressed = false; pickPendingDrag = null; pickReleased = false
+        val gen = ++pickGen
+        val size = _state.value.sampleSize
+        withEditor { ed ->
+            val c = ed.sampleInput(ed.doc.findLayer(e.layerId), x.toInt(), y.toInt(), size)
+            withContext(kotlinx.coroutines.Dispatchers.Main) {
+                if (gen != pickGen || adjustPicker !== p || (c ushr 24) == 0) return@withContext
+                p.press(c and 0xFFFFFF or (0xFF shl 24), shift, alt)
+                pickPressed = true
+                pickPendingDrag?.let { (dx, dy, ctrl) -> pickPendingDrag = null; p.drag(dx, dy, ctrl) }
+                if (pickReleased) { pickReleased = false; pickPressed = false; p.release() }
+            }
+        }
+    }
+
+    fun adjustPickDrag(dx: Float, dy: Float, ctrl: Boolean) {
+        val p = adjustPicker ?: return
+        if (pickPressed) p.drag(dx, dy, ctrl) else pickPendingDrag = Triple(dx, dy, ctrl)
+    }
+
+    fun adjustPickRelease() {
+        val p = adjustPicker ?: return
+        if (pickPressed) { pickPressed = false; p.release() } else pickReleased = true
+    }
+
     fun previewAdjustment(a: Adjustment) {
         val e = _state.value.adjustEdit ?: return
         _state.update { it.copy(adjustEdit = e.copy(adjustment = a)) }
@@ -3519,6 +3744,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val l = ed.doc.findLayer(e.layerId) as? AdjustmentLayer ?: return@withEditor
             ed.previewAdjustment(l, a)
             renderLive(null, l)
+            withContext(kotlinx.coroutines.Dispatchers.Main) { requestInfo() }
         }
     }
 
@@ -3537,6 +3763,60 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         adjustBefore = null
         _state.update { it.copy(adjustEdit = null) }
         return true
+    }
+
+    // ---------------------------------------------------------------- Füllebenen
+
+    private var fillBefore: de.photographics.core.doc.Fill? = null
+    private var fillNew = false
+    private var fillJob: Job? = null
+
+    /** Neue Füllebene: Volltonfarbe (Vordergrundfarbe) oder Verlauf Vorder- → Hintergrundfarbe; danach ihre Regler. */
+    fun addFillLayer(gradient: Boolean) {
+        val fg = _state.value.color and 0xFFFFFF; val bg = _state.value.bgColor and 0xFFFFFF
+        val fill = if (gradient) de.photographics.core.doc.Fill.Gradient(de.photographics.core.doc.GradientFill(
+            de.photographics.core.adjust.GradientMapAdj(listOf(de.photographics.core.adjust.GradientColorStop(0, 50, fg), de.photographics.core.adjust.GradientColorStop(4096, 50, bg)),
+                method = de.photographics.core.adjust.GradientMethod.PERCEPTUAL)))
+        else de.photographics.core.doc.Fill.Solid(fg)
+        withEditor { ed ->
+            val l = ed.addFillLayer(fill)
+            fillBefore = l.fill; fillNew = true
+            _state.update { it.copy(fillEdit = FillEdit(l.id, l.fill)) }
+            renderNow(null); refreshLayers()
+        }
+    }
+
+    fun openFill(id: Int) = withEditor { ed ->
+        val l = ed.doc.findLayer(id) as? de.photographics.core.doc.FillLayer ?: return@withEditor
+        ed.setActive(l)
+        fillBefore = l.fill; fillNew = false
+        _state.update { it.copy(fillEdit = FillEdit(l.id, l.fill)) }
+        refreshLayers()
+    }
+
+    fun previewFill(f: de.photographics.core.doc.Fill) {
+        val e = _state.value.fillEdit ?: return
+        _state.update { it.copy(fillEdit = e.copy(fill = f)) }
+        fillJob?.cancel()
+        fillJob = withEditor { ed ->
+            val l = ed.doc.findLayer(e.layerId) as? de.photographics.core.doc.FillLayer ?: return@withEditor
+            ed.previewFill(l, f)
+            renderLive(null, l)
+        }
+    }
+
+    /** Übernehmen (ein Verlaufsschritt) oder abbrechen; eine eben angelegte Ebene verschwindet dann wie in Photoshop. */
+    fun closeFill(commit: Boolean) = withEditor { ed ->
+        fillJob?.join()
+        val e = _state.value.fillEdit ?: return@withEditor
+        val l = ed.doc.findLayer(e.layerId) as? de.photographics.core.doc.FillLayer
+        val before = fillBefore
+        if (l != null && before != null) {
+            if (commit) ed.commitFill(l, before) else { ed.previewFill(l, before); if (fillNew) ed.undo() }
+        }
+        fillBefore = null
+        _state.update { it.copy(fillEdit = null) }
+        renderNow(null); refreshLayers()
     }
 
     // ---------------------------------------------------------------- Farbtabellen (LUT)

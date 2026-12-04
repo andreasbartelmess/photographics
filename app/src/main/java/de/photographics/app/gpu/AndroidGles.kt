@@ -60,6 +60,18 @@ class AndroidGles : Gles {
     override fun framebufferTexture2D(target: Int, attachment: Int, texTarget: Int, texture: Int, level: Int) =
         GLES30.glFramebufferTexture2D(target, attachment, texTarget, texture, level)
     override fun checkFramebufferStatus(target: Int) = GLES30.glCheckFramebufferStatus(target)
+    override fun framebufferTextureLayer(target: Int, attachment: Int, texture: Int, level: Int, layer: Int) =
+        GLES30.glFramebufferTextureLayer(target, attachment, texture, level, layer)
+    override fun drawBuffers(buffers: IntArray) = GLES30.glDrawBuffers(buffers.size, buffers, 0)
+
+    override fun genBuffer() = gen(GLES30::glGenBuffers)
+    override fun deleteBuffer(buffer: Int) { one[0] = buffer; GLES30.glDeleteBuffers(1, one, 0) }
+    override fun bindBuffer(target: Int, buffer: Int) = GLES30.glBindBuffer(target, buffer)
+    override fun bufferData(target: Int, data: ByteBuffer, usage: Int) = GLES30.glBufferData(target, data.remaining(), data, usage)
+    override fun bindBufferRange(target: Int, index: Int, buffer: Int, offset: Int, size: Int) =
+        GLES30.glBindBufferRange(target, index, buffer, offset, size)
+    override fun getUniformBlockIndex(program: Int, name: String) = GLES30.glGetUniformBlockIndex(program, name)
+    override fun uniformBlockBinding(program: Int, blockIndex: Int, binding: Int) = GLES30.glUniformBlockBinding(program, blockIndex, binding)
 
     override fun genVertexArray() = gen(GLES30::glGenVertexArrays)
     override fun bindVertexArray(vao: Int) = GLES30.glBindVertexArray(vao)
@@ -74,13 +86,37 @@ class AndroidGles : Gles {
     override fun finish() = GLES30.glFinish()
 }
 
-/** OpenGL-ES-3-Kontext ohne Fenster (1×1-Pbuffer) für den Engine-Thread. */
-class HeadlessEgl14 private constructor(private val display: EGLDisplay, private val surface: EGLSurface, private val context: EGLContext) : AutoCloseable {
+/**
+ * OpenGL-ES-3-Kontext ohne Fenster (1×1-Pbuffer) für den Engine-Thread. Mehrere auf einem Thread
+ * (Anzeige + KI-Hochskalierung) vertragen sich: [close] macht den vorher aktuellen Kontext wieder
+ * aktuell, und die Anzeige bindet sich vor jedem Gebrauch mit [makeCurrent] selbst.
+ */
+class HeadlessEgl14 private constructor(
+    private val display: EGLDisplay, private val surface: EGLSurface, private val context: EGLContext,
+    private val previous: Previous?,
+) : de.photographics.core.gpu.GlContext {
+    /** Vor [open] aktueller Kontext des Threads. */
+    private class Previous(val display: EGLDisplay, val draw: EGLSurface, val read: EGLSurface, val context: EGLContext) {
+        fun restore() = EGL14.eglMakeCurrent(display, draw, read, context)
+    }
+
+    private var closed = false
+
+    override fun makeCurrent(): Boolean {
+        if (closed) return false
+        return EGL14.eglGetCurrentContext() == context || EGL14.eglMakeCurrent(display, surface, surface, context)
+    }
+
     override fun close() {
-        EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+        if (closed) return
+        closed = true
+        val wasCurrent = EGL14.eglGetCurrentContext() == context
+        if (wasCurrent) EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
         EGL14.eglDestroySurface(display, surface)
         EGL14.eglDestroyContext(display, context)
-        EGL14.eglReleaseThread()
+        val p = previous
+        if (wasCurrent && p != null) p.restore()
+        else if (EGL14.eglGetCurrentContext() == EGL14.EGL_NO_CONTEXT) EGL14.eglReleaseThread()
     }
 
     companion object {
@@ -99,8 +135,15 @@ class HeadlessEgl14 private constructor(private val display: EGLDisplay, private
             val surface = EGL14.eglCreatePbufferSurface(d, cfg, intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0)
             val ctx = EGL14.eglCreateContext(d, cfg, EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0)
             if (surface == EGL14.EGL_NO_SURFACE || ctx == EGL14.EGL_NO_CONTEXT) return null
-            if (!EGL14.eglMakeCurrent(d, surface, surface, ctx)) return null
-            return HeadlessEgl14(d, surface, ctx)
+            val cur = EGL14.eglGetCurrentContext()
+            val prev = if (cur != EGL14.EGL_NO_CONTEXT) Previous(EGL14.eglGetCurrentDisplay(),
+                EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW), EGL14.eglGetCurrentSurface(EGL14.EGL_READ), cur) else null
+            if (!EGL14.eglMakeCurrent(d, surface, surface, ctx)) {
+                EGL14.eglDestroySurface(d, surface); EGL14.eglDestroyContext(d, ctx)
+                prev?.restore()
+                return null
+            }
+            return HeadlessEgl14(d, surface, ctx, prev)
         }
     }
 }

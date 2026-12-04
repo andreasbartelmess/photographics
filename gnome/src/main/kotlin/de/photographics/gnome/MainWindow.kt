@@ -66,7 +66,13 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
     private val paths = PathsPanel(c) { window }
     private val channels = ChannelsPanel(c, canvas) { window }
     private val palette = ToolPalette({ t -> c.setOptions { it.copy(tool = t) } }, ::pickColor, ::swapColors, ::resetColors)
-    private val options = OptionsBar({ f -> c.setOptions(f) }, { c.confirm() }, { c.cancel() })
+    private val textControls by lazy { TextControls(c, window) { showTextPanel() } }
+    private val info by lazy { InfoPanel(c, canvas) }
+    private val options = OptionsBar({ f -> c.setOptions(f) }, { c.confirm() }, { c.cancel() }, { textControls.optionsBar() }, { c.clearSamplers() })
+    /** Seitenleiste „Zeichen und Absatz“ (beim ersten Öffnen gefüllt). */
+    private val textPage = Box(Orientation.VERTICAL, 0)
+    /** Eingabemethode für das Textwerkzeug (tote Tasten, Compose, Eingabehilfen). */
+    private val im = org.gnome.gtk.IMMulticontext()
     private val optionsBar = org.gnome.gtk.ScrolledWindow()
     private val split = OverlaySplitView()
     private val stack = Stack()
@@ -143,6 +149,7 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
         // Wie Photoshops Arbeitsbereich „Grundelemente“: Farbfelder oben, Ebenen darunter (Höhe verschiebbar)
         tabs2.addTitled(swatches.widget, "swatches", tr("Farbfelder"))
         tabs2.addTitled(history.widget, "history", tr("Protokoll"))
+        tabs2.addTitled(info.widget, "info", tr("Info"))
         tabs2.vexpand = true
         fun group(st: Stack) = Box(Orientation.VERTICAL, 0).apply {
             append(org.gnome.gtk.StackSwitcher().apply { stack = st; hexpand = true; marginStart = 12; marginEnd = 12; marginTop = 10; marginBottom = 4; addCssClass("sidebar-tabs") })
@@ -155,6 +162,7 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
         }
         sideStack.addNamed(side, "layers")
         sideStack.addNamed(props.widget, "props")
+        sideStack.addNamed(textPage, "text")
         sideStack.transitionType = org.gnome.gtk.StackTransitionType.CROSSFADE
         split.sidebarPosition = PackType.END
         val work = Box(Orientation.HORIZONTAL, 0)
@@ -282,18 +290,28 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
             submenu(tr("In Profil umwandeln")) { for (b in IccProfiles.Builtin.entries) append(b.label, "win.convert-profile::${b.name}") }
         }
         section {
-            submenu(tr("Modus")) { append(tr("8 Bit/Kanal"), "win.bit-depth::8"); append(tr("16 Bit/Kanal"), "win.bit-depth::16") }
+            submenu(tr("Modus")) {
+                section { append(tr("Graustufen"), "win.color-mode::gray"); append(tr("RGB-Farbe"), "win.color-mode::rgb") }
+                section { append(tr("8 Bit/Kanal"), "win.bit-depth::8"); append(tr("16 Bit/Kanal"), "win.bit-depth::16") }
+            }
             item(tr("Auf Hintergrundebene reduzieren"), "flatten")
         }
     }
 
     private fun layerMenu() = Menu().apply {
-        section { item(tr("Neue Ebene"), "new-layer"); item(tr("Neue Gruppe"), "new-group"); item(tr("Ebenen gruppieren"), "group-layers") }
+        section {
+            item(tr("Neue Ebene"), "new-layer"); item(tr("Neue Gruppe"), "new-group"); item(tr("Ebenen gruppieren"), "group-layers")
+            submenu(tr("Neue Füllebene")) { append(tr("Volltonfarbe …"), "win.fill-layer::solid"); append(tr("Verlauf …"), "win.fill-layer::gradient") }
+        }
         section { item(tr("Ebene duplizieren"), "duplicate-layer"); item(tr("Ebene löschen"), "delete-layer"); item(tr("Auf darunterliegende Ebene reduzieren"), "merge-down") }
         section { item(tr("Ebene durch Kopie"), "layer-via-copy"); item(tr("Ebene durch Ausschneiden"), "layer-via-cut") }
         section {
             item(tr("Ebenenmaske hinzufügen"), "add-mask"); item(tr("Maske aus Auswahl"), "add-mask-selection")
             item(tr("Maske aktivieren/deaktivieren"), "toggle-mask"); item(tr("Maske anwenden"), "apply-mask"); item(tr("Maske löschen"), "delete-mask")
+            submenu(tr("Vektormaske")) {
+                append(tr("Alles einblenden"), "win.vmask-reveal"); append(tr("Alles ausblenden"), "win.vmask-hide"); append(tr("Aktueller Pfad"), "win.vmask-path")
+                append(tr("Vektormaske aktivieren/deaktivieren"), "win.vmask-toggle"); append(tr("Vektormaske rastern"), "win.vmask-rasterize"); append(tr("Vektormaske löschen"), "win.vmask-delete")
+            }
         }
         section {
             item(tr("Schnittmaske erstellen/lösen"), "toggle-clip")
@@ -308,12 +326,15 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
             }
             item(tr("Rastern"), "rasterize"); item(tr("Ebenenstil rastern"), "rasterize-style")
         }
-        section { item(tr("Nach oben"), "layer-up"); item(tr("Nach unten"), "layer-down"); item(tr("Ebeneneigenschaften …"), "layer-props"); item(tr("Ebenenstil") + " …", "layer-style") }
+        section { item(tr("Nach oben"), "layer-up"); item(tr("Nach unten"), "layer-down"); item(tr("Ebeneneigenschaften …"), "layer-props"); item(tr("Ebenenstil") + " …", "layer-style"); item(tr("Fülloptionen") + " …", "layer-blending") }
     }
 
     private fun selectMenu() = Menu().apply {
         section { item(tr("Alles auswählen"), "select-all"); item(tr("Auswahl aufheben"), "deselect"); item(tr("Auswahl umkehren"), "invert-selection") }
         section {
+            item(tr("Motiv"), "select-subject")
+            item(tr("Himmel"), "select-sky")
+            item(tr("Auswählen und maskieren …"), "select-and-mask")
             item(tr("Farbbereich …"), "color-range")
             submenu(tr("Auswahl verändern")) {
                 append(tr("Rand …"), "win.modify-selection::BORDER")
@@ -331,6 +352,7 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
     }
 
     private fun adjustMenu() = Menu().apply {
+        section { append(tr("Volltonfarbe …"), "win.fill-layer::solid"); append(tr("Verlauf …"), "win.fill-layer::gradient") }
         section {
             for (t in AdjustmentType.entries) append(t.label, "win.adjust-layer::${t.name}")
         }
@@ -482,6 +504,15 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
             c.edit(null, busy = true) { it.setBitDepth(d); null }
         }
         window.addAction(depth); actions["bit-depth"] = depth
+        // Bild › Modus › Graustufen / RGB-Farbe (Graustufen: Profil Gamma 2.2; RGB: Arbeitsfarbraum)
+        val mode = SimpleAction.stateful("color-mode", org.gnome.glib.VariantType("s"), org.gnome.glib.Variant.string("rgb"))
+        mode.onActivate { v ->
+            when (v?.getString(null)) {
+                "gray" -> if (state?.grayscale == false) c.edit(tr("Graustufen"), busy = true) { it.convertToGrayscale(IccProfiles.grayGamma22, RenderingIntent.RELATIVE, true); null }
+                "rgb" -> if (state?.grayscale == true) c.edit(tr("RGB-Farbe"), busy = true) { it.convertToRgb(Settings.workingRgb.profile, RenderingIntent.RELATIVE, true); null }
+            }
+        }
+        window.addAction(mode); actions["color-mode"] = mode
         action("flatten") { c.edit(null, busy = true) { it.flatten(); null } }
 
         // Ebenen
@@ -507,6 +538,16 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
         action("add-mask-selection") { c.edit(null) { it.addMask(true); null }; c.setOptions { it.copy(paintTarget = PaintTarget.MASK) } }
         action("delete-mask") { c.setOptions { it.copy(paintTarget = PaintTarget.PIXELS) }; c.edit(null) { it.deleteMask(); null } }
         action("apply-mask") { c.setOptions { it.copy(paintTarget = PaintTarget.PIXELS) }; c.edit(null) { it.applyMask(); null } }
+        action("vmask-reveal") { c.edit(null) { it.addVectorMask(Editor.VectorMaskKind.REVEAL_ALL); null } }
+        action("vmask-hide") { c.edit(null) { it.addVectorMask(Editor.VectorMaskKind.HIDE_ALL); null } }
+        action("vmask-path") {
+            val p = c.currentPath()
+            if (p == null || p.isEmpty) c.toastError(tr("Kein Pfad gewählt – erst im Pfade-Bedienfeld einen Pfad wählen oder zeichnen."))
+            else c.edit(null) { it.addVectorMask(Editor.VectorMaskKind.CURRENT_PATH, p); null }
+        }
+        action("vmask-toggle") { c.edit(null) { e -> e.doc.activeLayer?.vectorMask?.let { e.setVectorMaskEnabled(!it.enabled) }; null } }
+        action("vmask-rasterize") { c.edit(null) { it.rasterizeVectorMask(); null } }
+        action("vmask-delete") { c.edit(null) { it.deleteVectorMask(); null } }
         action("toggle-mask") { c.edit(tr("Maske")) { e -> e.doc.activeLayer?.let { l -> l.mask?.let { m -> val on = !m.enabled; e.setProps(l, tr("Maske")) { m.enabled = on } } }; null } }
         action("toggle-clip", arrayOf("<Control><Alt>g")) { c.edit(null) { e -> e.doc.activeLayer?.let { l -> if (!e.setClipping(l, !l.clipped)) toastLater(tr("Diese Ebene kann keine Schnittmaske bilden.")) }; null } }
         action("smart") { val ids = selectedIds(); c.edit(null, busy = true) { e -> if (e.convertToSmartObject(e.selectedLayers(ids)) == null) toastLater(tr("Nichts Sichtbares zum Umwandeln.")); null } }
@@ -522,6 +563,14 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
             state?.active?.let { row ->
                 c.startEffects(row.id) { fx ->
                     styleDialog = LayerStyleDialog(window, fx, onPreview = { c.previewEffects(row.id, it) }, onFinish = { c.finishEffects(row.id, it) }, onCompare = { c.compare(it) }).also { it.present() }
+                }
+            }
+        }
+        action("layer-blending") {
+            state?.active?.let { row ->
+                c.startBlendIf(row.id) { br, adv ->
+                    BlendIfDialog(window, br, onPreview = { c.previewBlendIf(row.id, it) }, onFinish = { c.finishBlendIf(row.id, it) },
+                        advanced = adv, onAdvanced = { ko, ix, cl -> c.previewBlendOptions(row.id, ko, ix, cl) }).present()
                 }
             }
         }
@@ -541,6 +590,19 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
         action("deselect", arrayOf("<Control>d")) { c.edit(null) { it.deselect(); IntRect.EMPTY } }
         action("invert-selection", arrayOf("<Control><Shift>i")) { c.edit(null) { it.invertSelection(); IntRect.EMPTY } }
         action("feather", arrayOf("<Shift>F6")) { Dialogs.feather(window) { r -> c.edit(null) { it.featherSelection(r); IntRect.EMPTY } } }
+        // Auswahl › Motiv (Photoshop): Hauptmotiv per KI-Modell, weiche Kanten
+        action("select-subject") {
+            val m = de.photographics.gnome.ai.AiModelManager.firstReady(de.photographics.gnome.ai.AiPurpose.SUBJECT)
+            if (m == null) requestAiModels() else c.selectSubject(de.photographics.gnome.ai.OnnxSegmenter(de.photographics.gnome.ai.AiModelManager, m))
+        }
+        action("select-and-mask", arrayOf("<Control><Alt>r")) {
+            c.refineStart { ok -> if (ok) { showProps(); props.showSelectAndMask(c) } else toast(tr("Zuerst eine Auswahl erstellen (z. B. Auswahl › Motiv).")) }
+        }
+        // Auswahl › Himmel (Photoshop)
+        action("select-sky") {
+            val m = de.photographics.gnome.ai.AiModelManager.firstReady(de.photographics.gnome.ai.AiPurpose.SKY)
+            if (m == null) requestAiModels() else c.selectSubject(de.photographics.gnome.ai.OnnxSegmenter(de.photographics.gnome.ai.AiModelManager, m), label = tr("Himmel auswählen"))
+        }
         action("color-range") {
             val s = session ?: return@action
             colorRangeDialog = ColorRangeDialog(window, s, c.opts.sampleAll) { src, spec ->
@@ -588,6 +650,7 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
         }
 
         // Korrekturen und Filter
+        paramAction("fill-layer") { n -> c.addFill(n == "gradient", ::openFill) }
         paramAction("adjust-layer") { n -> AdjustmentType.entries.firstOrNull { it.name == n }?.let { t -> c.addAdjustment(t, ::openAdjustment) } }
         // Auf einem Smartobjekt werden Filter und direkte Korrekturen zu Smartfiltern (bleiben nachregelbar)
         paramAction("adjust-direct") { n -> AdjustmentType.entries.firstOrNull { it.name == n }?.let { t ->
@@ -694,6 +757,111 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
 
     private fun showProps() { sideStack.visibleChildName = "props"; split.showSidebar = true }
 
+    /** Zeichen- und Absatzbedienfeld in der Seitenleiste zeigen. */
+    private fun showTextPanel() {
+        if (textPage.firstChild == null) {
+            val head = Box(Orientation.HORIZONTAL, 6).apply { marginStart = 12; marginEnd = 6; marginTop = 8 }
+            head.append(org.gnome.gtk.Label(tr("Zeichen und Absatz")).apply { addCssClass("heading"); hexpand = true; xalign = 0f })
+            head.append(org.gnome.gtk.Button().apply { iconName = "window-close-symbolic"; addCssClass("flat"); tooltipText = tr("Schließen"); onClicked { sideStack.visibleChildName = "layers" } })
+            textPage.append(head)
+            textPage.append(textControls.panel())
+        }
+        textControls.refresh()
+        sideStack.visibleChildName = "text"; split.showSidebar = true
+    }
+
+    override fun textChanged() {
+        textControls.refresh()
+        if (c.text.editing) { im.focusIn() } else { im.reset(); im.focusOut() }
+    }
+
+    // ------------------------------------------------------------ Texteingabe
+
+    /**
+     * Tasten während der Textbearbeitung: vor allen Kürzeln (Capture-Phase), über die
+     * Eingabemethode (tote Tasten, Compose). Eingabefelder (Größe, Suche …) behalten ihre Tasten.
+     */
+    private fun setupTextKeys() {
+        im.setClientWidget(canvas)
+        im.onCommit { str -> c.text.insert(str) }
+        val k = EventControllerKey()
+        k.propagationPhase = PropagationPhase.CAPTURE
+        k.onKeyPressed { keyval, _, mods -> textKey(k, keyval, mods) }
+        window.addController(k)
+    }
+
+    private fun focusInField(): Boolean {
+        val f = window.focus ?: return false
+        return f is org.gnome.gtk.Text || f is org.gnome.gtk.TextView || f is org.gnome.gtk.Editable
+    }
+
+    private fun textKey(k: EventControllerKey, keyval: Int, mods: Set<ModifierType>): Boolean {
+        val t = c.text
+        if (!t.editing || focusInField()) return false
+        val ctrl = ModifierType.CONTROL_MASK in mods; val shift = ModifierType.SHIFT_MASK in mods; val alt = ModifierType.ALT_MASK in mods
+        when (keyval) {
+            org.gnome.gdk.Gdk.KEY_Escape -> { t.finish(false); return true }
+            org.gnome.gdk.Gdk.KEY_KP_Enter -> { t.finish(true); return true }
+            org.gnome.gdk.Gdk.KEY_Return -> { if (ctrl) t.finish(true) else t.insert(if (shift) de.photographics.core.text.RichText.LINE_BREAK.toString() else "\n"); return true }
+            org.gnome.gdk.Gdk.KEY_BackSpace -> { t.deleteBackward(ctrl); return true }
+            org.gnome.gdk.Gdk.KEY_Delete, org.gnome.gdk.Gdk.KEY_KP_Delete -> { t.deleteForward(ctrl); return true }
+            org.gnome.gdk.Gdk.KEY_Left, org.gnome.gdk.Gdk.KEY_Right -> {
+                val dir = if (keyval == org.gnome.gdk.Gdk.KEY_Left) -1 else 1
+                // Alt: Laufweite (mit Markierung) bzw. Unterschneidung (am Cursor) in Schritten von 20/1000 (Photoshop)
+                if (alt) { val d = dir * (if (ctrl) 100 else 20); t.applyChar { if (t.edit?.hasSelection == true) it.copy(tracking = it.tracking + d) else it.copy(manualKern = it.manualKern + d) }; return true }
+                t.moveHorizontal(dir, ctrl, shift); return true
+            }
+            org.gnome.gdk.Gdk.KEY_Up, org.gnome.gdk.Gdk.KEY_Down -> {
+                if (alt) { val d = if (keyval == org.gnome.gdk.Gdk.KEY_Up) -2f else 2f; t.applyChar { cs -> cs.copy(leading = (cs.leading ?: cs.size * 1.2f) + d) }; return true }
+                t.moveVertical(if (keyval == org.gnome.gdk.Gdk.KEY_Up) -1 else 1, shift); return true
+            }
+            org.gnome.gdk.Gdk.KEY_Home, org.gnome.gdk.Gdk.KEY_End -> { t.moveLineEdge(keyval == org.gnome.gdk.Gdk.KEY_End, ctrl, shift); return true }
+            org.gnome.gdk.Gdk.KEY_Tab -> { t.insert("\t"); return true }
+        }
+        if (ctrl) {
+            val ch = org.gnome.gdk.Gdk.keyvalToUnicode(org.gnome.gdk.Gdk.keyvalToLower(keyval)).toChar()
+            if (!shift) when (ch) {
+                'a' -> { t.selectAll(); return true }
+                'c' -> { t.selectedText()?.let { window.clipboard.setText(it) }; return true }
+                'x' -> { t.selectedText()?.let { window.clipboard.setText(it); t.deleteBackward(false) }; return true }
+                'v' -> {
+                    val cb = window.clipboard
+                    cb.readTextAsync(null) { res -> runCatching { cb.readTextFinish(res) }.getOrNull()?.let { s -> onMain { c.text.insert(s.replace("\r\n", "\n")) } } }
+                    return true
+                }
+                // Während der Bearbeitung kein Rückgängig im Dokument (die Ebene ist noch offen)
+                'z', 'y' -> return true
+                '+', '=', '-', '0', '1' -> return false
+            } else when (ch) {
+                'b' -> { t.applyChar { it.copy(fauxBold = !it.fauxBold) }; return true }
+                'i' -> { t.applyChar { it.copy(fauxItalic = !it.fauxItalic) }; return true }
+                'u' -> { t.applyChar { it.copy(underline = !it.underline) }; return true }
+                'k' -> { t.applyChar { it.copy(caps = if (it.caps == de.photographics.core.text.Caps.ALL) de.photographics.core.text.Caps.NORMAL else de.photographics.core.text.Caps.ALL) }; return true }
+                'h' -> { t.applyChar { it.copy(caps = if (it.caps == de.photographics.core.text.Caps.SMALL) de.photographics.core.text.Caps.NORMAL else de.photographics.core.text.Caps.SMALL) }; return true }
+                'l' -> { t.applyPara { it.copy(align = de.photographics.core.text.ParaAlign.LEFT) }; return true }
+                'c' -> { t.applyPara { it.copy(align = de.photographics.core.text.ParaAlign.CENTER) }; return true }
+                'r' -> { t.applyPara { it.copy(align = de.photographics.core.text.ParaAlign.RIGHT) }; return true }
+                'j' -> { t.applyPara { it.copy(align = de.photographics.core.text.ParaAlign.JUSTIFY_LEFT) }; return true }
+                'f' -> { t.applyPara { it.copy(align = de.photographics.core.text.ParaAlign.JUSTIFY_ALL) }; return true }
+                '>', '.', ':' -> { val d = (state?.dpi ?: 72f) / 72f * 2f; t.applyChar { it.copy(size = it.size + d) }; return true }
+                '<', ',', ';' -> { val d = (state?.dpi ?: 72f) / 72f * 2f; t.applyChar { it.copy(size = (it.size - d).coerceAtLeast(1f)) }; return true }
+            }
+            // Andere Befehle (Speichern …): Text vorher übernehmen
+            t.finish(true)
+            return false
+        }
+        if (alt) return false
+        k.currentEvent?.let { ev -> if (im.filterKeypress(ev)) return true }
+        val u = org.gnome.gdk.Gdk.keyvalToUnicode(keyval)
+        if (u >= 32) { t.insert(String(Character.toChars(u))); return true }
+        return true
+    }
+
+    private fun openFill(id: Int, f: de.photographics.core.doc.Fill) {
+        showProps()
+        props.showFill(id, f, c)
+    }
+
     private fun openAdjustment(id: Int, a: de.photographics.core.adjust.Adjustment, h: IntArray?) {
         showProps()
         props.showAdjustment(id, a, h, c)
@@ -789,12 +957,14 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
         for (n in listOf("duplicate-layer", "layer-up", "layer-down", "layer-props", "toggle-clip")) actions[n]?.enabled = a != null
         for (n in listOf("delete-mask", "apply-mask", "toggle-mask")) actions[n]?.enabled = a?.hasMask == true
         actions["add-mask"]?.enabled = a != null && !a.hasMask
+        for (n in listOf("vmask-reveal", "vmask-hide", "vmask-path")) actions[n]?.enabled = a != null && a.vectorMask == null && a.kind != LayerRow.Kind.SHAPE
+        for (n in listOf("vmask-toggle", "vmask-rasterize", "vmask-delete")) actions[n]?.enabled = a?.vectorMask != null
         actions["add-mask-selection"]?.enabled = a != null && !a.hasMask && s.hasSelection
         actions["smart"]?.enabled = a != null && a.kind != LayerRow.Kind.ADJUSTMENT && (a.kind != LayerRow.Kind.SMART || selectedIds().size > 1)
         for (n in listOf("smart-replace", "smart-export", "smart-reset", "smart-edit", "smart-copy", "smart-layers")) actions[n]?.enabled = a?.kind == LayerRow.Kind.SMART
         // Effekte rechnet der Compositor für Pixel-, Text-, Form- und Smartobjektebenen
         actions["layer-style"]?.enabled = a != null && a.kind != LayerRow.Kind.GROUP && a.kind != LayerRow.Kind.ADJUSTMENT
-        actions["rasterize"]?.enabled = a != null && (a.kind == LayerRow.Kind.TEXT || a.kind == LayerRow.Kind.SMART)
+        actions["rasterize"]?.enabled = a != null && (a.kind == LayerRow.Kind.TEXT || a.kind == LayerRow.Kind.SMART || a.kind == LayerRow.Kind.FILL)
         actions["rasterize-style"]?.enabled = a != null && a.kind != LayerRow.Kind.GROUP && a.kind != LayerRow.Kind.ADJUSTMENT
         for (n in listOf("deselect", "invert-selection", "feather", "modify-selection", "fill-fg", "fill-bg", "clear-selection", "content-fill", "ai-fill")) actions[n]?.enabled = s?.hasSelection == true
         zoomLabel.sensitive = has
@@ -804,6 +974,7 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
     // ------------------------------------------------------------ Tastatur
 
     private fun setupKeys() {
+        setupTextKeys()
         val keys = EventControllerKey()
         // Nach den Eingabefeldern: Buchstaben in Textfeldern kommen hier nicht an
         keys.propagationPhase = PropagationPhase.BUBBLE
@@ -888,6 +1059,7 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
         history.update(st)
         paths.update(st)
         channels.update(st)
+        info.refresh()
         if (st.profileName != proofProfileName) { proofProfileName = st.profileName; updateProof() }
         if (st.active?.hasMask != true && c.opts.paintTarget == PaintTarget.MASK) c.setOptions { it.copy(paintTarget = PaintTarget.PIXELS) }
         if (st.active?.filterMask != true && c.opts.paintTarget == PaintTarget.FILTER_MASK) c.setOptions { it.copy(paintTarget = PaintTarget.PIXELS) }
@@ -1095,6 +1267,7 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
                 LayerRow.Kind.ADJUSTMENT -> c.openAdjustment(row.id, ::openAdjustment)
                 LayerRow.Kind.TEXT -> c.editTextLayer(row.id)
                 LayerRow.Kind.SHAPE -> editShape(row.id)
+                LayerRow.Kind.FILL -> c.openFill(row.id, ::openFill)
                 // Doppelklick auf ein Smartobjekt öffnet wie in Photoshop seinen Inhalt
                 LayerRow.Kind.SMART -> editSmartContents(row.id)
                 else -> actions["layer-props"]?.activate(null)
@@ -1119,6 +1292,11 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
         override fun loadSelection(id: Int, mask: Boolean, op: de.photographics.core.selection.SelectionOp) = c.edit(tr("Auswahl laden"), busy = true) { e ->
             e.doc.findLayer(id)?.let { e.selectionFromLayer(it, mask, op) }
             IntRect.EMPTY
+        }
+
+        override fun toggleVectorMask(id: Int) = c.edit(null) { e ->
+            e.doc.findLayer(id)?.let { l -> e.doc.activeLayer = l; l.vectorMask?.let { e.setVectorMaskEnabled(!it.enabled) } }
+            null
         }
 
         override fun toggleExpanded(id: Int) = c.query { e ->
@@ -1406,13 +1584,17 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
         if (!chooseName && f != null) { writeTo(s, f, FileIO.Format.of(f) ?: FileIO.Format.PSD, then); return }
         val d = FileDialog()
         d.title = tr("Speichern unter")
-        d.initialName = s.name.substringBeforeLast('.') + "." + (s.file?.let { FileIO.Format.of(it)?.ext } ?: "psd")
-        d.filters = filters("Photoshop (PSD)" to listOf("psd"), "TIFF" to listOf("tif", "tiff"), "GIMP (XCF)" to listOf("xcf"))
+        // Über 30 000 Pixel geht nur PSB (wie Photoshop); als PSB geöffnet bleibt PSB
+        val tooBig = s.doc.width > de.photographics.core.psd.PsdWriter.PSD_MAX_SIZE || s.doc.height > de.photographics.core.psd.PsdWriter.PSD_MAX_SIZE
+        val defaultExt = s.file?.let { FileIO.Format.of(it)?.takeIf { f -> f.layered }?.ext }?.let { if (tooBig && it == "psd") "psb" else it }
+            ?: if (tooBig || s.doc.loadedAsPsb) "psb" else "psd"
+        d.initialName = s.name.substringBeforeLast('.') + "." + defaultExt
+        d.filters = filters("Photoshop (PSD)" to listOf("psd"), tr("Photoshop-Großformat (PSB)") to listOf("psb"), "TIFF" to listOf("tif", "tiff"), "GIMP (XCF)" to listOf("xcf"))
         d.save(window, null) { res ->
             val g = runCatching { d.saveFinish(res) }.getOrNull()?.local() ?: return@save
             val fmt = FileIO.Format.of(g)?.takeIf { it.layered }
-            val target = if (fmt == null) File(g.path + ".psd") else g
-            writeTo(s, target, fmt ?: FileIO.Format.PSD) { s.file = target; s.name = target.name; updateTitle(); then() }
+            val target = if (fmt == null) File(g.path + "." + defaultExt) else g
+            writeTo(s, target, fmt ?: FileIO.Format.of(target) ?: FileIO.Format.PSD) { s.file = target; s.name = target.name; updateTitle(); then() }
         }
     }
 
@@ -1473,8 +1655,13 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
         if (s == null || st == null) { title.title = "photographics"; title.subtitle = ""; window.title = "photographics"; return }
         val mark = if (st.dirty) "• " else ""
         title.title = mark + s.name
-        title.subtitle = "${st.width} × ${st.height} px · ${st.profileName}" + if (st.bitDepth == 16) tr(" · 16 Bit") else ""
+        title.subtitle = "${st.width} × ${st.height} px · " + (if (st.grayscale) tr("Graustufen") + " · " else "") + st.profileName +
+            if (st.bitDepth == 16) tr(" · 16 Bit") else ""
         (actions["bit-depth"] as? SimpleAction)?.state = org.gnome.glib.Variant.string(st.bitDepth.toString())
+        (actions["color-mode"] as? SimpleAction)?.state = org.gnome.glib.Variant.string(if (st.grayscale) "gray" else "rgb")
+        // RGB-Profile zuweisen/umwandeln passt nicht zu einem Graustufen-Dokument (erst Modus › RGB-Farbe)
+        (actions["assign-profile"] as? SimpleAction)?.enabled = !st.grayscale
+        (actions["convert-profile"] as? SimpleAction)?.enabled = !st.grayscale
         window.title = "$mark${s.name} – photographics"
     }
 
@@ -1531,7 +1718,48 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
             name.startsWith("modsel:") -> name.substring(7).split(';').let { (k, v) ->
                 c.edit(null) { it.modifySelection(de.photographics.core.selection.SelectionModifyKind.valueOf(k), v.toInt()); IntRect.EMPTY }
             }
+            // Textwerkzeug: „type:Text|zweiter Absatz“ tippen, „tsel:a;b“ markieren, Format der Markierung ändern
+            name.startsWith("type:") -> c.text.insert(name.substring(5).replace('|', '\n').replace('~', de.photographics.core.text.RichText.LINE_BREAK))
+            name.startsWith("tsel:") -> name.substring(5).split(';').map { it.toInt() }.let { (a, b) -> c.text.edit?.let { e -> e.anchor = a; e.caret = b; canvas.queueDraw(); textControls.refresh() } }
+            name.startsWith("tsize:") -> name.substring(6).toFloat().let { v -> c.text.applyChar { it.copy(size = v) } }
+            name.startsWith("tfont:") -> name.substring(6).let { ps -> val f = de.photographics.core.text.TextSystem.catalog?.resolve(ps)?.face; c.text.applyChar { it.copy(font = ps, family = f?.family ?: it.family, fontStyle = f?.style ?: it.fontStyle) } }
+            name.startsWith("tcolor:") -> name.substring(7).toLong(16).toInt().let { v -> c.text.applyChar { it.copy(color = v) } }
+            name.startsWith("tchar:") -> when (name.substring(6)) {
+                "fbold" -> c.text.applyChar { it.copy(fauxBold = true) }; "fitalic" -> c.text.applyChar { it.copy(fauxItalic = true) }
+                "under" -> c.text.applyChar { it.copy(underline = true) }; "strike" -> c.text.applyChar { it.copy(strikethrough = true) }
+                "caps" -> c.text.applyChar { it.copy(caps = de.photographics.core.text.Caps.ALL) }; "small" -> c.text.applyChar { it.copy(caps = de.photographics.core.text.Caps.SMALL) }
+                "super" -> c.text.applyChar { it.copy(position = de.photographics.core.text.BaselinePosition.SUPER) }
+                "track" -> c.text.applyChar { it.copy(tracking = 200) }
+                else -> {}
+            }
+            name.startsWith("talign:") -> de.photographics.core.text.ParaAlign.valueOf(name.substring(7)).let { a -> c.text.applyPara { it.copy(align = a) } }
+            name.startsWith("twarp:") -> name.substring(6).split(';').let { (st, b) -> c.text.applyContent { it.copy(warp = de.photographics.core.text.TextWarp(de.photographics.core.text.TextWarp.Style.valueOf(st), b.toFloat())) } }
+            name == "textpanel" -> showTextPanel()
+            // „refine:radius;smooth;feather;contrast;shift;decont“ – Auswählen und maskieren ohne Regler
+            name.startsWith("refine:") -> name.substring(7).split(';').map { it.toFloat() }.let { v ->
+                c.refineUpdate(de.photographics.core.selection.RefineParams(radius = v[0], smartRadius = true, smooth = v[1].toInt(), feather = v[2], contrast = v[3].toInt(), shiftEdge = v[4].toInt(), decontaminate = v[5] > 0))
+            }
+            name.startsWith("refineview:") -> c.refineView = Controller.RefineView.valueOf(name.substring(11))
+            name == "tcommit" -> c.text.finish(true)
             name.startsWith("click:") -> name.substring(6).split(';').map { it.toDouble() }.let { (x, y) -> c.press(x, y, 1f, emptySet()); c.release(x, y, emptySet()) }
+            // Bedienfeld Farbton/Sättigung: „hs:range:2“, „hs:pick:set|add|sub|target|none“
+            name.startsWith("hs:") -> props.hueSat?.debug(name.substring(3))
+            name.startsWith("gm:") -> props.gradientMap?.debug(name.substring(3))
+            name.startsWith("fp:") -> props.fillPanel?.debug(name.substring(3))
+            // Pipetten Tonwerte/Kurven: „tone:0“ Bildregler, 1 Schwarz, 2 Grau, 3 Weiß, -1 aus
+            name.startsWith("tone:") -> props.tone?.activate(name.substring(5).toInt())
+            // Zug im Bild in Dokumentpixeln: „dragx:x;y;dx[;ctrl]“
+            name.startsWith("dragy:") -> name.substring(6).split(';').let { v ->
+                val x = v[0].toDouble(); val y = v[1].toDouble(); val dy = v[2].toDouble()
+                c.press(x, y, 1f, emptySet())
+                org.gnome.glib.GLib.timeoutAddOnce(400) { c.drag(x, y + dy / 2, 1f, emptySet()); c.drag(x, y + dy, 1f, emptySet()); c.release(x, y + dy, emptySet()) }
+            }
+            name.startsWith("dragx:") -> name.substring(6).split(';').let { v ->
+                val x = v[0].toDouble(); val y = v[1].toDouble(); val dx = v[2].toDouble()
+                val mods = if (v.getOrNull(3) == "ctrl") setOf(ModifierType.CONTROL_MASK) else emptySet()
+                c.press(x, y, 1f, mods)
+                org.gnome.glib.GLib.timeoutAddOnce(400) { c.drag(x + dx / 2, y, 1f, mods); c.drag(x + dx, y, 1f, mods); c.release(x + dx, y, mods) }
+            }
             name == "release" -> heldAt?.let { (x, y) -> c.release(x, y, emptySet()); heldAt = null }
             name.startsWith("color:") -> name.substring(6).toLongOrNull(16)?.let { col -> c.setOptions { it.copy(color = col.toInt()) } }
             name == "apply" -> if (props.open) props.close(true) else c.confirm()
@@ -1556,7 +1784,7 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
             }
             name.startsWith("picker") -> brushPicker(400.0, 300.0)
             name.startsWith("opacity:") -> LayerActions().opacity(name.substring(8).toFloat())
-            name.startsWith("tab:") -> name.substring(4).let { n -> if (n == "history" || n == "swatches") tabs2.visibleChildName = n else tabs.visibleChildName = n }
+            name.startsWith("tab:") -> name.substring(4).let { n -> if (n == "history" || n == "swatches" || n == "info") tabs2.visibleChildName = n else tabs.visibleChildName = n }
             name.startsWith("cropangle:") -> c.setOptions { it.copy(cropAngle = name.substring(10).toFloat()) }
             name == "cropstraighten" -> c.setOptions { it.copy(cropStraighten = true) }
             name == "cropperspective" -> c.setOptions { it.copy(cropPerspective = true) }

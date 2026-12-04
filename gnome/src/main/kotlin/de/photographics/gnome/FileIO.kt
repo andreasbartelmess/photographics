@@ -31,11 +31,12 @@ import java.util.Base64
 object FileIO {
     /** Ebenen-Formate des Kerns; alles andere liest GdkPixbuf (PNG, JPEG, WebP, …). */
     enum class Format(val ext: String, val layered: Boolean) {
-        PSD("psd", true), TIFF("tif", true), XCF("xcf", true), PNG("png", false), JPEG("jpg", false);
+        PSD("psd", true), PSB("psb", true), TIFF("tif", true), XCF("xcf", true), PNG("png", false), JPEG("jpg", false);
 
         companion object {
             fun of(f: File): Format? = when (f.extension.lowercase()) {
-                "psd", "psb" -> PSD
+                "psd" -> PSD
+                "psb" -> PSB
                 "tif", "tiff" -> TIFF
                 "xcf" -> XCF
                 "png" -> PNG
@@ -130,7 +131,7 @@ object FileIO {
         val spool = File(cacheDir, "spool").apply { mkdirs() }
         try {
             when (format) {
-                Format.PSD -> tmp.outputStream().buffered(1 shl 16).use { PsdWriter.write(doc, it, spool) }
+                Format.PSD, Format.PSB -> tmp.outputStream().buffered(1 shl 16).use { PsdWriter.write(doc, it, spool, big = format == Format.PSB) }
                 Format.TIFF -> tmp.outputStream().buffered(1 shl 16).use { TiffWriter.write(doc, it, spool, Settings.tiffCompression) }
                 Format.XCF -> tmp.outputStream().buffered(1 shl 16).use { XcfWriter.write(doc, it, spool) }
                 Format.PNG, Format.JPEG -> { export(doc, f, format); return }

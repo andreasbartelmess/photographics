@@ -32,13 +32,53 @@ data class Anchor(
     fun moved(dx: Double, dy: Double) = Anchor(x + dx, y + dy, inX + dx, inY + dy, outX + dx, outY + dy, smooth)
 }
 
-data class SubPath(val anchors: List<Anchor>, val closed: Boolean)
+/**
+ * Verknüpfung eines Teilpfads mit den Teilpfaden davor wie Photoshops Pfadvorgänge (Werte = PSD-Code):
+ * Formen kombinieren, Vordere Form subtrahieren, Schnittmenge, Überlappende Formbereiche ausschließen.
+ */
+enum class PathOp(val psd: Int, val label: String) {
+    XOR(0, tr("Überlappende Formbereiche ausschließen")), ADD(1, tr("Formen kombinieren")),
+    SUBTRACT(2, tr("Vordere Form subtrahieren")), INTERSECT(3, tr("Schnittmenge von Formbereichen"));
+
+    fun apply(a: Boolean, b: Boolean) = when (this) { ADD -> a || b; SUBTRACT -> a && !b; INTERSECT -> a && b; XOR -> a != b }
+
+    companion object { fun ofPsd(v: Int) = entries.firstOrNull { it.psd == v } ?: ADD }
+}
+
+data class SubPath(val anchors: List<Anchor>, val closed: Boolean, val op: PathOp = PathOp.ADD)
 
 /** Pfad aus Bézier-Teilpfaden (wie Photoshops Pfade und Form-Vektormasken). */
 data class VectorPath(val subpaths: List<SubPath>) {
     val isEmpty get() = subpaths.all { it.anchors.isEmpty() }
 
-    fun map(m: Affine) = VectorPath(subpaths.map { s -> SubPath(s.anchors.map { it.map(m) }, s.closed) })
+    fun map(m: Affine) = VectorPath(subpaths.map { s -> s.copy(anchors = s.anchors.map { it.map(m) }) })
+
+    /**
+     * Füllfläche wie Photoshop (Formebenen, Pfad füllen, Pfad als Auswahl): jeder Teilpfad (offene
+     * gelten als geschlossen) für sich nach der Nonzero-Regel, der Reihe nach über seine [PathOp]
+     * mit dem Ergebnis davor verknüpft.
+     */
+    fun fillMask(w: Int, h: Int, clip: IntRect = IntRect.ofSize(w, h), tolerance: Double = 0.2, startFull: Boolean = false): TileGrid {
+        val parts = subpaths.filter { it.anchors.size >= 3 || (it.closed && it.anchors.size >= 2) }
+        val polys = VectorPath(parts).flatten(tolerance).map { it.first }
+        // Photoshop-Anfangsfüllung „alle Pixel“ (Pfad-Datensatz 8 = 1, z. B. Vektormaske „Alles einblenden“)
+        if (startFull) {
+            val all = IntRect.ofSize(w, h).intersect(clip)
+            if (parts.isEmpty()) return TileGrid(w, h, 255)
+            val full = floatArrayOf(all.left.toFloat(), all.top.toFloat(), all.right.toFloat(), all.top.toFloat(), all.right.toFloat(), all.bottom.toFloat(), all.left.toFloat(), all.bottom.toFloat())
+            return PathRaster.fill(w, h, listOf(full) + polys, clip = clip, ops = listOf(PathOp.ADD) + parts.map { it.op })
+        }
+        // Ein Teilpfad: Nonzero; mehrere: jeder für sich (überlappende „kombinieren“-Formen mit
+        // gegenläufiger Richtung ergeben bei Photoshop kein Loch). Beginnt der Pfad mit „subtrahieren“,
+        // startet Photoshop mit voller Fläche (in Photoshop 2026 nachgeprüft).
+        if (parts.isEmpty()) return TileGrid(w, h, 0)
+        if (parts.size == 1 && parts[0].op != PathOp.SUBTRACT) return PathRaster.fill(w, h, polys, clip = clip)
+        if (parts[0].op != PathOp.SUBTRACT) return PathRaster.fill(w, h, polys, clip = clip, ops = parts.map { it.op })
+        // Volle Fläche als erster, kombinierter Teil
+        val all = IntRect.ofSize(w, h).intersect(clip)
+        val full = floatArrayOf(all.left.toFloat(), all.top.toFloat(), all.right.toFloat(), all.top.toFloat(), all.right.toFloat(), all.bottom.toFloat(), all.left.toFloat(), all.bottom.toFloat())
+        return PathRaster.fill(w, h, listOf(full) + polys, clip = clip, ops = listOf(PathOp.ADD) + parts.map { it.op })
+    }
 
     /** Begrenzung (über Anker und Griffe, also etwas großzügig): minX, minY, maxX, maxY. */
     fun bounds(): DoubleArray {
@@ -130,7 +170,7 @@ data class VectorPath(val subpaths: List<SubPath>) {
         fun fromOutlines(outlines: List<FloatArray>, tolerance: Double = 1.0): VectorPath = VectorPath(outlines.mapNotNull { poly ->
             val pts = simplify(poly, tolerance)
             if (pts.size < 6) null else SubPath((0 until pts.size / 2).map { Anchor(pts[it * 2].toDouble(), pts[it * 2 + 1].toDouble()) }, true)
-        })
+        }.map { it.copy(op = PathOp.XOR) })   // Löcher und Inseln: ausschließen (wie Photoshops „Arbeitspfad erstellen“)
 
         /** Douglas-Peucker für geschlossene Polygone. */
         private fun simplify(p: FloatArray, tol: Double): FloatArray {
@@ -166,22 +206,22 @@ data class ShapeStroke(val width: Float, val color: Int, val align: Align = Alig
 /** Kantengeglättetes Rastern von Pfaden in Deckungsmasken (0..255). */
 object PathRaster {
     /**
-     * Füllt Polygone (Nonzero-Regel, wie Photoshop; mit [evenOdd] gerade-ungerade) mit 4-fachem
+     * Füllt Polygone (Nonzero-Regel, wie Photoshop; mit [evenOdd] gerade-ungerade) mit 16-fachem
      * vertikalem Supersampling und exakter waagerechter Abdeckung. Nur Zeilen in [clip].
      */
-    fun fill(w: Int, h: Int, polys: List<FloatArray>, evenOdd: Boolean = false, clip: IntRect = IntRect.ofSize(w, h)): TileGrid {
+    fun fill(w: Int, h: Int, polys: List<FloatArray>, evenOdd: Boolean = false, clip: IntRect = IntRect.ofSize(w, h), ops: List<PathOp>? = null): TileGrid {
         val grid = TileGrid(w, h, 0)
         // Kanten (x0, y0, x1, y1, Richtung) nach oberem Ende sortiert
         val edges = ArrayList<FloatArray>()
         var minX = Float.MAX_VALUE; var maxX = -Float.MAX_VALUE; var minY = Float.MAX_VALUE; var maxY = -Float.MAX_VALUE
-        for (p in polys) {
+        for ((pi, p) in polys.withIndex()) {
             val n = p.size / 2
             if (n < 3) continue
             for (i in 0 until n) {
                 val ax = p[i * 2]; val ay = p[i * 2 + 1]; val j = (i + 1) % n
                 val bx = p[j * 2]; val by = p[j * 2 + 1]
                 if (ay == by) continue
-                edges += if (ay < by) floatArrayOf(ax, ay, bx, by, 1f) else floatArrayOf(bx, by, ax, ay, -1f)
+                edges += if (ay < by) floatArrayOf(ax, ay, bx, by, 1f, pi.toFloat()) else floatArrayOf(bx, by, ax, ay, -1f, pi.toFloat())
                 minX = min(minX, min(ax, bx)); maxX = max(maxX, max(ax, bx)); minY = min(minY, min(ay, by)); maxY = max(maxY, max(ay, by))
             }
         }
@@ -191,10 +231,18 @@ object PathRaster {
         if (area.isEmpty) return grid
         val bw = area.width
         val cov = FloatArray(bw); val row = IntArray(bw)
-        val xs = FloatArray(edges.size); val dirs = IntArray(edges.size)
+        val xs = FloatArray(edges.size); val dirs = IntArray(edges.size); val comps = IntArray(edges.size)
+        // Verknüpfte Teilpfade: Umlaufzahl je Teilpfad, Ergebnis der Reihe nach über die Vorgänge
+        val opList = ops?.takeIf { it.size == polys.size }
+        val winds = IntArray(if (opList != null) polys.size else 0)
+        fun insideOps(): Boolean {
+            var r = false
+            for (k in winds.indices) r = opList!![k].apply(r, winds[k] != 0)
+            return r
+        }
         val active = ArrayList<FloatArray>()
         var next = 0
-        val sub = 4
+        val sub = 16
         for (y in area.top until area.bottom) {
             cov.fill(0f)
             for (s in 0 until sub) {
@@ -203,13 +251,21 @@ object PathRaster {
                 active.removeAll { it[3] <= sy }
                 var cnt = 0
                 for (e in active) if (e[1] <= sy && e[3] > sy) {
-                    xs[cnt] = e[0] + (sy - e[1]) / (e[3] - e[1]) * (e[2] - e[0]); dirs[cnt] = e[4].toInt(); cnt++
+                    xs[cnt] = e[0] + (sy - e[1]) / (e[3] - e[1]) * (e[2] - e[0]); dirs[cnt] = e[4].toInt(); comps[cnt] = e[5].toInt(); cnt++
                 }
                 // Nach x sortieren (Einfügesortierung: meist wenige Schnittpunkte)
                 for (i in 1 until cnt) {
-                    val x = xs[i]; val d = dirs[i]; var j = i - 1
-                    while (j >= 0 && xs[j] > x) { xs[j + 1] = xs[j]; dirs[j + 1] = dirs[j]; j-- }
-                    xs[j + 1] = x; dirs[j + 1] = d
+                    val x = xs[i]; val d = dirs[i]; val c = comps[i]; var j = i - 1
+                    while (j >= 0 && xs[j] > x) { xs[j + 1] = xs[j]; dirs[j + 1] = dirs[j]; comps[j + 1] = comps[j]; j-- }
+                    xs[j + 1] = x; dirs[j + 1] = d; comps[j + 1] = c
+                }
+                if (opList != null) {
+                    winds.fill(0)
+                    for (i in 0 until cnt - 1) {
+                        winds[comps[i]] += dirs[i]
+                        if (xs[i + 1] > xs[i] && insideOps()) span(cov, xs[i] - area.left, xs[i + 1] - area.left, 1f / sub)
+                    }
+                    continue
                 }
                 var wind = 0
                 for (i in 0 until cnt - 1) {
@@ -289,7 +345,11 @@ object PathRaster {
 }
 
 /** Gesicherter Pfad des Dokuments (Pfade-Bedienfeld). */
-data class NamedPath(val name: String, val path: VectorPath)
+/**
+ * Gesicherter Pfad. [clipFlatness] ≠ null: Beschneidungspfad des Dokuments (Photoshop: höchstens
+ * einer; Kurvennäherung in Gerätepixeln, 0 = Standard des Druckers).
+ */
+data class NamedPath(val name: String, val path: VectorPath, val clipFlatness: Float? = null)
 
 /** Rechenhilfe: Deckung [cov] (0..255) mit Farbe [color] als ARGB. */
 internal fun tint(color: Int, cov: Int): Int = if (cov == 0) 0 else ((((color ushr 24) * cov + 127) / 255) shl 24) or (color and 0xFFFFFF)

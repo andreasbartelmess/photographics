@@ -179,6 +179,28 @@ class GpuVsCpuTest {
         assertTrue(errors.toString(), errors.isEmpty())
     }
 
+    @Test fun hueSaturationRangesMatch() {
+        assumeTrue(gpu != null)
+        val errors = StringBuilder()
+        val d = de.photographics.core.adjust.HueRange.DEFAULTS
+        val cases = listOf(
+            "Rot +60/+100/0" to de.photographics.core.adjust.HueSaturationAdj(ranges = d.toMutableList().also { it[0] = it[0].copy(hue = 60, saturation = 100) }),
+            "Gelb, Blau, Master" to de.photographics.core.adjust.HueSaturationAdj(15, -20, 10, false, d.toMutableList().also {
+                it[1] = it[1].copy(hue = -30, lightness = 40); it[4] = it[4].copy(saturation = -70, lightness = -30) }),
+            "alle Bereiche" to de.photographics.core.adjust.HueSaturationAdj(ranges = d.map { it.copy(hue = 25, saturation = 35, lightness = -15) }),
+            "eigener Bereich über 0°" to de.photographics.core.adjust.HueSaturationAdj(ranges = d.toMutableList().also {
+                it[0] = de.photographics.core.adjust.HueRange(340, 350, 10, 30, -40, 50, 20) }),
+        )
+        for ((label, adj) in cases) {
+            val doc = Document(w, h)
+            doc.root.add(PixelLayer("Hintergrund", backdrop()))
+            doc.root.add(PixelLayer("Basis", layer()))
+            doc.root.add(AdjustmentLayer("FS", adj))
+            errors.append(compare(doc, "Farbton/Sättigung $label", steps = intArrayOf(1, 2)))
+        }
+        assertTrue(errors.toString(), errors.isEmpty())
+    }
+
     /** Testdokument für Sichttests der Anzeige: PG_GPU_PSD=datei.psd. */
     @Test fun writeFixture() {
         val out = System.getenv("PG_GPU_PSD")?.takeIf { it.isNotBlank() } ?: return

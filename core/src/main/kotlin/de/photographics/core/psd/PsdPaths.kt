@@ -1,6 +1,7 @@
 package de.photographics.core.psd
 
 import de.photographics.core.vector.Anchor
+import de.photographics.core.vector.PathOp
 import de.photographics.core.vector.ShapeStroke
 import de.photographics.core.vector.SubPath
 import de.photographics.core.vector.VectorPath
@@ -14,20 +15,36 @@ object PsdPaths {
     const val WORK_PATH = 1025
     const val FIRST_SAVED = 2000
     const val LAST_SAVED = 2997
+    /** Beschneidungspfad: Pascal-Name des Pfads, Kurvennäherung 16.16, Füllregel (Photoshop 2026: 1). */
+    const val CLIPPING_PATH = 2999
+
+    fun readClippingPath(data: ByteArray): Pair<String, Float>? = runCatching {
+        val r = BinaryReader(data)
+        val name = r.pascal(1)
+        name to (if (r.remaining >= 4) r.i32() / 65536f else 0f)
+    }.getOrNull()
+
+    fun clippingPath(name: String, flatness: Float): ByteArray = BinaryWriter().also {
+        it.pascal(name, 1); it.i32(Math.round(flatness * 65536.0).toInt()); it.u16(1)
+    }.toByteArray()
 
     fun decode(data: ByteArray, w: Int, h: Int): VectorPath {
         val r = BinaryReader(data)
         val subs = ArrayList<SubPath>()
         var cur: ArrayList<Anchor>? = null
         var closed = false
+        var op = PathOp.ADD
         var remaining = 0
         fun fix() = r.i32() / 16777216.0
         while (r.pos + 26 <= data.size) {
             val start = r.pos
             when (val sel = r.u16()) {
                 0, 3 -> {
-                    cur?.let { if (it.isNotEmpty()) subs += SubPath(it, closed) }
+                    cur?.let { if (it.isNotEmpty()) subs += SubPath(it, closed, op) }
+                    // Längendatensatz: Anzahl, Pfadvorgang (Photoshop: 0 = ausschließen, 1 = kombinieren,
+                    // 2 = subtrahieren, 3 = Schnittmenge; ältere Dateien 0xFFFF = kombinieren)
                     remaining = r.u16(); closed = sel == 0; cur = ArrayList()
+                    op = r.i16().let { if (it < 0) PathOp.ADD else PathOp.ofPsd(it) }
                 }
                 1, 2, 4, 5 -> {
                     val iy = fix() * h; val ix = fix() * w
@@ -39,18 +56,32 @@ object PsdPaths {
             }
             r.pos = start + 26
         }
-        cur?.let { if (it.isNotEmpty()) subs += SubPath(it, closed) }
+        cur?.let { if (it.isNotEmpty()) subs += SubPath(it, closed, op) }
         return VectorPath(subs)
     }
 
-    fun encode(p: VectorPath, w: Int, h: Int): ByteArray {
+    /** Anfangsfüllregel (Datensatz 8): true = Füllung beginnt mit allen Pixeln. */
+    fun initialFillAll(data: ByteArray): Boolean {
+        var pos = 0
+        while (pos + 26 <= data.size) {
+            val sel = ((data[pos].toInt() and 0xFF) shl 8) or (data[pos + 1].toInt() and 0xFF)
+            if (sel == 8) return (((data[pos + 2].toInt() and 0xFF) shl 8) or (data[pos + 3].toInt() and 0xFF)) == 1
+            pos += 26
+        }
+        return false
+    }
+
+    fun encode(p: VectorPath, w: Int, h: Int, startFull: Boolean = false): ByteArray {
         val b = BinaryWriter()
-        // Füllregel-Datensatz am Anfang
+        // Füllregel- und Anfangsfüllregel-Datensatz am Anfang (wie Photoshop 2026)
         b.u16(6); b.zeros(24)
+        b.u16(8); b.u16(if (startFull) 1 else 0); b.zeros(22)
         fun fix(v: Double, size: Int) = Math.round(v / size * 16777216.0).toInt()
+        var index = 0
         for (s in p.subpaths) {
             if (s.anchors.isEmpty()) continue
-            b.u16(if (s.closed) 0 else 3); b.u16(s.anchors.size); b.zeros(22)
+            // Längendatensatz wie Photoshop: Anzahl, Pfadvorgang, 1, 6 × 0, Nummer des Teilpfads
+            b.u16(if (s.closed) 0 else 3); b.u16(s.anchors.size); b.u16(s.op.psd); b.u16(1); b.zeros(6); b.u16(index++); b.zeros(10)
             for (a in s.anchors) {
                 b.u16(if (s.closed) (if (a.smooth) 1 else 2) else (if (a.smooth) 4 else 5))
                 b.i32(fix(a.inY, h)); b.i32(fix(a.inX, w))

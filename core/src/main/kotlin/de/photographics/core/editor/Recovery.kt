@@ -38,7 +38,7 @@ class Recovery(private val dir: File) {
     fun write(doc: Document, name: String, target: String?, format: String?, tmpDir: File) {
         dir.mkdirs()
         val tmp = File(dir, "recovery.psd.tmp")
-        tmp.outputStream().buffered(1 shl 16).use { PsdWriter.write(doc, it, tmpDir) }
+        tmp.outputStream().buffered(1 shl 16).use { PsdWriter.write(doc, it, tmpDir, big = doc.width > PsdWriter.PSD_MAX_SIZE || doc.height > PsdWriter.PSD_MAX_SIZE) }
         val p = Properties().apply {
             setProperty("name", name); setProperty("time", System.currentTimeMillis().toString())
             setProperty("width", doc.width.toString()); setProperty("height", doc.height.toString())

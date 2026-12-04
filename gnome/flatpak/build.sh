@@ -9,13 +9,16 @@
 # signiert, und das Bundle verweist auf das eigene Repository – installierte Fassungen bekommen Updates.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-APP_ID=de.andreasbartelmess.Photographics
+BASE_ID=de.andreasbartelmess.Photographics
+# PG_FLATPAK_DEVEL=1: Testfassung mit eigener ID (….Devel) neben der installierten, ohne Signatur/Update-Quelle
+DEVEL="${PG_FLATPAK_DEVEL:-}"
+APP_ID=$BASE_ID${DEVEL:+.Devel}
 RUNTIME=51
 VERSION=$(sed -n 's/^const val VERSION = "\(.*\)"/\1/p' gnome/src/main/kotlin/de/photographics/gnome/Main.kt)
 export JAVA_HOME="${JAVA_HOME_PHOTOGRAPHICS:-$HOME/Android/jdk}"
 ./gradlew :gnome:installDist --console=plain -q
 
-WORK=gnome/build/flatpak
+WORK=gnome/build/flatpak${DEVEL:+-devel}
 APP="$WORK/app"
 rm -rf "$APP" && mkdir -p "$WORK" dist
 flatpak build-init --sdk-extension=org.freedesktop.Sdk.Extension.openjdk25 \
@@ -29,10 +32,14 @@ F="$APP/files"
 mkdir -p "$F/share/photographics" "$F/bin"
 cp -r gnome/build/install/photographics/. "$F/share/photographics/"
 install -Dm755 gnome/flatpak/photographics.sh "$F/bin/photographics"
-install -Dm644 gnome/data/$APP_ID.desktop "$F/share/applications/$APP_ID.desktop"
-install -Dm644 gnome/data/$APP_ID.metainfo.xml "$F/share/metainfo/$APP_ID.metainfo.xml"
-install -Dm644 gnome/src/main/resources/icons/hicolor/scalable/apps/$APP_ID.svg "$F/share/icons/hicolor/scalable/apps/$APP_ID.svg"
-install -Dm644 gnome/src/main/resources/icons/hicolor/symbolic/apps/$APP_ID-symbolic.svg "$F/share/icons/hicolor/symbolic/apps/$APP_ID-symbolic.svg"
+install -Dm644 gnome/data/$BASE_ID.desktop "$F/share/applications/$APP_ID.desktop"
+install -Dm644 gnome/data/$BASE_ID.metainfo.xml "$F/share/metainfo/$APP_ID.metainfo.xml"
+install -Dm644 gnome/src/main/resources/icons/hicolor/scalable/apps/$BASE_ID.svg "$F/share/icons/hicolor/scalable/apps/$APP_ID.svg"
+install -Dm644 gnome/src/main/resources/icons/hicolor/symbolic/apps/$BASE_ID-symbolic.svg "$F/share/icons/hicolor/symbolic/apps/$APP_ID-symbolic.svg"
+if [ -n "$DEVEL" ]; then
+    sed -i -e "s/^Name=photographics$/Name=photographics (Test)/" -e "s/^Icon=.*/Icon=$APP_ID/" -e "s/^StartupWMClass=.*/StartupWMClass=$APP_ID/" "$F/share/applications/$APP_ID.desktop"
+    sed -i -e "s|<id>$BASE_ID</id>|<id>$APP_ID</id>|" -e "s|<name>photographics</name>|<name>photographics (Test)</name>|" -e "s|$BASE_ID.desktop|$APP_ID.desktop|g" "$F/share/metainfo/$APP_ID.metainfo.xml"
+fi
 
 # Rechte wie im Manifest (finish-args)
 # Katalogdaten (Name, Beschreibung, Symbol, Bildschirmfotos) für GNOME Software und KDE Discover:
@@ -75,6 +82,7 @@ flatpak build-finish "$APP" --command=photographics \
 
 REPO_URL=https://photographics.andreasbartelmess.de/flatpak/repo/
 GPG_HOME="${PG_FLATPAK_GPG_HOME:-$PWD/flatpak-signing}"
+[ -n "$DEVEL" ] && GPG_HOME=/nonexistent
 SIGN=() BUNDLE_SIGN=()
 if [ -d "$GPG_HOME" ]; then
     KEY=$(gpg --homedir "$GPG_HOME" --list-keys --with-colons | awk -F: '/^fpr/{print $10; exit}')
@@ -90,5 +98,5 @@ rm -rf "$WORK/repo"
 flatpak build-export "${SIGN[@]}" "$WORK/repo" "$APP" stable
 flatpak build-update-repo "${SIGN[@]}" --title=photographics --default-branch=stable --prune "$WORK/repo"
 flatpak build-bundle "${BUNDLE_SIGN[@]}" --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-    "$WORK/repo" "dist/photographics-$VERSION.flatpak" $APP_ID stable
-echo "Fertig: dist/photographics-$VERSION.flatpak"
+    "$WORK/repo" "dist/photographics-$VERSION${DEVEL:+-test}.flatpak" $APP_ID stable
+echo "Fertig: dist/photographics-$VERSION${DEVEL:+-test}.flatpak"

@@ -84,8 +84,19 @@ class PropertiesPanel(private val onClosed: () -> Unit) {
         onClosed()
     }
 
+    /** Offenes Bedienfeld Farbton/Sättigung (für Testaktionen). */
+    var hueSat: HueSatPanel? = null
+        private set
+    /** Offenes Bedienfeld Verlaufsumsetzung (für Testaktionen). */
+    var gradientMap: GradientMapPanel? = null
+        private set
+    /** Pipetten des offenen Bedienfelds Tonwerte/Kurven (für Testaktionen). */
+    var tone: ToneDroppers? = null
+        private set
+
     private fun reset(heading: String, done: (Boolean) -> Unit) {
         finish?.invoke(false)
+        hueSat = null; tone = null; gradientMap = null; fillPanel = null
         compareWith = null
         var c = content.firstChild
         while (c != null) { val n = c.nextSibling; content.remove(c); c = n }
@@ -176,38 +187,62 @@ class PropertiesPanel(private val onClosed: () -> Unit) {
         c.filterPreview(AdjustmentFilter(def))
     }
 
+    /** Offenes Bedienfeld Verlaufsfüllung (für Testaktionen). */
+    var fillPanel: GradientMapPanel? = null
+        private set
+
+    /** Füllebene bearbeiten: Volltonfarbe oder Verlauf (Art, Winkel, Skalierung, Versatz) wie Photoshops Dialoge. */
+    fun showFill(id: Int, f: de.photographics.core.doc.Fill, c: Controller) {
+        reset(if (f is de.photographics.core.doc.Fill.Solid) tr("Volltonfarbe") else tr("Verlaufsfüllung")) { apply -> c.finishFill(id, apply) }
+        when (f) {
+            is de.photographics.core.doc.Fill.Solid -> {
+                val btn = org.gnome.gtk.ColorDialogButton(org.gnome.gtk.ColorDialog().apply { withAlpha = false })
+                btn.rgba = org.gnome.gdk.RGBA(((f.color shr 16) and 0xFF) / 255f, ((f.color shr 8) and 0xFF) / 255f, (f.color and 0xFF) / 255f, 1f)
+                btn.onNotify("rgba") { _ -> btn.rgba?.let { c.previewFill(id, de.photographics.core.doc.Fill.Solid(argbOf(it) and 0xFFFFFF)) } }
+                val row = Box(Orientation.HORIZONTAL, 6)
+                row.append(Label(tr("Farbe")).apply { xalign = 0f; hexpand = true; addCssClass("dim-label") })
+                row.append(btn)
+                content.append(row)
+            }
+            is de.photographics.core.doc.Fill.Gradient -> {
+                var cur = f.g
+                fun push() = c.previewFill(id, de.photographics.core.doc.Fill.Gradient(cur))
+                fillPanel = GradientMapPanel(cur.gradient, content, withOpacity = true) { g -> cur = cur.copy(gradient = g); push() }
+                content.append(org.gnome.gtk.Separator(Orientation.HORIZONTAL))
+                val shapes = de.photographics.core.doc.GradientShape.entries
+                val shapeRow = Box(Orientation.HORIZONTAL, 6)
+                shapeRow.append(Label(tr("Art")).apply { xalign = 0f; hexpand = true; addCssClass("dim-label") })
+                shapeRow.append(DropDown.fromStrings(shapes.map { it.label }.toTypedArray()).apply {
+                    selected = cur.shape.ordinal
+                    onNotify("selected") { _ -> cur = cur.copy(shape = shapes[selected]); push() }
+                })
+                content.append(shapeRow)
+                fun spin(label: String, v: Double, min: Double, max: Double, unit: String, set: (Double) -> Unit) {
+                    val adj = GtkAdjustment(v, min, max, 1.0, 10.0, 0.0)
+                    val row = Box(Orientation.HORIZONTAL, 6)
+                    row.append(Label(label).apply { xalign = 0f; hexpand = true; addCssClass("dim-label") })
+                    row.append(SpinButton(adj, 1.0, 1).apply { widthChars = 6; valign = Align.CENTER })
+                    row.append(Label(unit).apply { addCssClass("dim-label") })
+                    content.append(row)
+                    adj.onValueChanged { set(adj.value); push() }
+                }
+                spin(tr("Winkel"), cur.angle, -180.0, 180.0, "°") { cur = cur.copy(angle = it) }
+                spin(tr("Skalierung"), cur.scale, 10.0, 1000.0, "%") { cur = cur.copy(scale = it) }
+                spin(tr("Versatz waagerecht"), cur.offsetX, -1000.0, 1000.0, "%") { cur = cur.copy(offsetX = it) }
+                spin(tr("Versatz senkrecht"), cur.offsetY, -1000.0, 1000.0, "%") { cur = cur.copy(offsetY = it) }
+            }
+        }
+    }
+
     /** Einstellungsebene bearbeiten (nicht destruktiv). */
     fun showAdjustment(id: Int, a: Adjustment, histogram: IntArray?, c: Controller) {
         reset(a.label) { apply -> c.finishAdjustment(id, apply) }
         compareWith = c
-        if (a is CurvesAdj) {
-            var cur: CurvesAdj = a
-            val editor = CurveEditor()
-            editor.histogram = histogram
-            var channel = 0
-            fun pts() = when (channel) { 1 -> cur.red; 2 -> cur.green; 3 -> cur.blue; else -> cur.master } ?: listOf(0 to 0, 255 to 255)
-            editor.points = pts()
-            editor.onChange = { p ->
-                cur = when (channel) { 1 -> cur.copy(red = p); 2 -> cur.copy(green = p); 3 -> cur.copy(blue = p); else -> cur.copy(master = p) }
-                c.previewAdjustment(id, cur)
-            }
-            val chans = Box(Orientation.HORIZONTAL, 0).apply { addCssClass("linked"); halign = Align.CENTER }
-            val btns = listOf("RGB", tr("Rot"), tr("Grün"), tr("Blau")).mapIndexed { i, n -> ToggleButton.withLabel(n).apply { active = i == 0 } }
-            for ((i, b) in btns.withIndex()) {
-                b.onToggled {
-                    if (!b.active) { if (channel == i) b.active = true; return@onToggled }
-                    channel = i
-                    for ((j, o) in btns.withIndex()) if (j != i) o.active = false
-                    editor.channel = i; editor.points = pts()
-                }
-                chans.append(b)
-            }
-            content.append(chans)
-            content.append(editor)
-            content.append(Label(tr("Klicken: Punkt hinzufügen · aus dem Feld ziehen: entfernen")).apply { addCssClass("dim-label"); wrap = true; xalign = 0f })
-            return
-        }
+        if (a is CurvesAdj) { tone = CurvesPanel(id, a, histogram, c, content).droppers; return }
+        if (a is de.photographics.core.adjust.LevelsAdj) { tone = LevelsPanel(id, a, c, content).droppers; return }
         if (a is de.photographics.core.adjust.ColorLookupAdj) { lookup(id, a, c); return }
+        if (a is de.photographics.core.adjust.HueSaturationAdj) { hueSat = HueSatPanel(id, a, c, content); return }
+        if (a is de.photographics.core.adjust.GradientMapAdj) { gradientMap = GradientMapPanel(a, content) { c.previewAdjustment(id, it) }; return }
         val ps = a.params().map { it.toFilterParam() }
         if (ps.isEmpty()) content.append(Label(tr("Keine Einstellungen")).apply { addCssClass("dim-label") })
         params(ps) { v -> c.previewAdjustment(id, a.withValues(v)) }
@@ -290,6 +325,40 @@ class PropertiesPanel(private val onClosed: () -> Unit) {
         content.append(row(tr("Zeilenabstand"), SpinButton.withRange(0.5, 4.0, 0.05).apply { digits = 2; value = style.lineHeight.toDouble(); onValueChanged { upd(style.copy(lineHeight = value.toFloat())) } }))
         content.append(row(tr("Laufweite (em)"), SpinButton.withRange(-0.5, 2.0, 0.01).apply { digits = 2; value = style.letterSpacing.toDouble(); onValueChanged { upd(style.copy(letterSpacing = value.toFloat())) } }))
         tv.grabFocus()
+    }
+
+    /** Auswählen und maskieren (Photoshop): Ansicht, Kante verbessern, globale Verbesserungen, Ausgabe. */
+    fun showSelectAndMask(c: Controller) {
+        var p = de.photographics.core.selection.RefineParams()
+        var output = de.photographics.core.editor.Editor.RefineOutput.SELECTION
+        reset(tr("Auswählen und maskieren")) { apply -> c.refineFinish(apply, output) }
+        fun upd(np: de.photographics.core.selection.RefineParams) { p = np; c.refineUpdate(p) }
+        fun scale(min: Double, max: Double, v: Double, digits: Int, set: (Double) -> Unit) = org.gnome.gtk.Scale.withRange(Orientation.HORIZONTAL, min, max, if (digits == 0) 1.0 else 0.1).apply {
+            value = v; this.digits = digits; drawValue = true; hexpand = true; setSizeRequest(160, -1); onValueChanged { set(value) }
+        }
+        fun head(t: String) = content.append(Label(t).apply { addCssClass("heading"); xalign = 0f; marginTop = 4 })
+        head(tr("Ansicht"))
+        content.append(row(tr("Ansicht"), DropDown.fromStrings(Controller.RefineView.entries.map { it.label }.toTypedArray()).apply {
+            selected = c.refineView.ordinal; onNotify("selected") { _ -> c.refineView = Controller.RefineView.entries[selected] }
+        }))
+        content.append(Button.withLabel(tr("Motiv auswählen")).apply {
+            actionName = "win.select-subject"; tooltipText = tr("Auswahl durch das Hauptmotiv ersetzen, danach verfeinern")
+        })
+        head(tr("Kantenerkennung"))
+        content.append(row(tr("Radius (px)"), scale(0.0, 250.0, 0.0, 0) { upd(p.copy(radius = it.toFloat())) }))
+        content.append(CheckButton.withLabel(tr("Smartradius")).apply { onToggled { upd(p.copy(smartRadius = active)) } })
+        head(tr("Globale Verbesserungen"))
+        content.append(row(tr("Abrunden"), scale(0.0, 100.0, 0.0, 0) { upd(p.copy(smooth = it.toInt())) }))
+        content.append(row(tr("Weiche Kante (px)"), scale(0.0, 250.0, 0.0, 1) { upd(p.copy(feather = it.toFloat())) }))
+        content.append(row(tr("Kontrast (%)"), scale(0.0, 100.0, 0.0, 0) { upd(p.copy(contrast = it.toInt())) }))
+        content.append(row(tr("Kante verschieben (%)"), scale(-100.0, 100.0, 0.0, 0) { upd(p.copy(shiftEdge = it.toInt())) }))
+        head(tr("Ausgabe"))
+        val amount = scale(0.0, 100.0, 100.0, 0) { upd(p.copy(decontaminateAmount = it.toInt())) }.apply { sensitive = false }
+        content.append(CheckButton.withLabel(tr("Farben dekontaminieren")).apply { onToggled { amount.sensitive = active; upd(p.copy(decontaminate = active)) } })
+        content.append(row(tr("Stärke (%)"), amount))
+        content.append(row(tr("Ausgabe in"), DropDown.fromStrings(de.photographics.core.editor.Editor.RefineOutput.entries.map { it.label }.toTypedArray()).apply {
+            onNotify("selected") { _ -> output = de.photographics.core.editor.Editor.RefineOutput.entries[selected] }
+        }))
     }
 
     private fun row(label: String, w: Widget) = Box(Orientation.HORIZONTAL, 8).apply {

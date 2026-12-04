@@ -13,7 +13,11 @@ import org.gnome.gtk.RecentManager
 import java.io.File
 import java.nio.ByteBuffer
 
-const val APP_ID = "de.andreasbartelmess.Photographics"
+/** Name der Symbole und Ressourcen (gleich für stabile und Testfassung). */
+const val ICON_ID = "de.andreasbartelmess.Photographics"
+
+/** Anwendungs-ID (D-Bus); im Flatpak die des Pakets – die Testfassung heißt „….Devel“. */
+val APP_ID: String = System.getenv("PG_APP_ID")?.takeIf { it.isNotBlank() } ?: ICON_ID
 const val VERSION = "0.5.2"
 
 class PhotographicsApp {
@@ -83,14 +87,14 @@ class PhotographicsApp {
         runCatching {
             // Ohne index.theme sucht GTK Symbole direkt im Suchpfad (nicht in hicolor/…)
             val dir = File(FileIO.cacheDir, "icons").apply { deleteRecursively(); mkdirs() }
-            val actionIcons = (Tool.entries.map { it.icon } + listOf("pg-mask-symbolic", "pg-fx-symbolic", "pg-adjust-symbolic", "pg-smart-symbolic", "pg-ai-remove-symbolic", "pg-lock-alpha-symbolic", "pg-clip-symbolic", "pg-hidden-symbolic")).distinct()
-            for (name in listOf("scalable/apps/$APP_ID.svg", "symbolic/apps/$APP_ID-symbolic.svg") + actionIcons.map { "symbolic/actions/$it.svg" }) {
+            val actionIcons = (Tool.entries.map { it.icon } + listOf("pg-mask-symbolic", "pg-fx-symbolic", "pg-adjust-symbolic", "pg-smart-symbolic", "pg-ai-remove-symbolic", "pg-lock-alpha-symbolic", "pg-clip-symbolic", "pg-hidden-symbolic", "pg-hand-symbolic", "pg-eyedropper-add-symbolic", "pg-eyedropper-subtract-symbolic", "pg-eyedropper-black", "pg-eyedropper-gray", "pg-eyedropper-white")).distinct()
+            for (name in listOf("scalable/apps/$ICON_ID.svg", "symbolic/apps/$ICON_ID-symbolic.svg") + actionIcons.map { "symbolic/actions/$it.svg" }) {
                 val out = File(dir, name.substringAfterLast('/'))
                 PhotographicsApp::class.java.getResourceAsStream("/icons/hicolor/$name")?.use { i -> out.outputStream().use { i.copyTo(it) } }
             }
             org.gnome.gtk.IconTheme.getForDisplay(display).addSearchPath(dir.path)
         }
-        org.gnome.gtk.Window.setDefaultIconName(APP_ID)
+        org.gnome.gtk.Window.setDefaultIconName(ICON_ID)
     }
 
     private var recoveryChecked = false
@@ -148,7 +152,7 @@ class PhotographicsApp {
     private fun showAbout() {
         val d = AboutDialog()
         d.applicationName = "photographics"
-        d.applicationIcon = APP_ID
+        d.applicationIcon = ICON_ID
         d.version = VERSION
         d.developerName = "Andreas Bartelmess"
         d.comments = tr("Ebenenbasierte Bildbearbeitung für GNOME")
@@ -208,15 +212,75 @@ class PhotographicsApp {
     }
 }
 
+/**
+ * `photographics --gpu-check`: ohne Fenster prüfen, ob die KI-Hochskalierung auf der Grafikkarte
+ * läuft (Grafikkarte, Zeit für ein Testbild, Abweichung zum Prozessor nicht nötig). Für Fehlersuche
+ * auf fremden Rechnern und im Flatpak.
+ */
+private fun gpuCheck(): Int {
+    val m = de.photographics.gnome.ai.AiModelManager.firstReady(de.photographics.gnome.ai.AiPurpose.UPSCALE)
+        ?: run { println("Kein Hochskalierungsmodell installiert."); return 1 }
+    val f = de.photographics.gnome.ai.AiModelManager.modelFile(m)!!
+    val w = 800; val h = 600
+    val px = IntArray(w * h) { i -> val x = i % w; val y = i / w; (0xFF shl 24) or ((x * 255 / w) shl 16) or ((((x * 7) xor (y * 13)) and 255) shl 8) or (y * 255 / h) }
+    val src = de.photographics.core.image.TileGrid.fromPixels(w, h, px)
+    // Wie in der App: die Anzeige hat ihren Kontext schon auf diesem Thread, die Hochskalierung kommt dazu
+    val display = de.photographics.core.gpu.GpuDisplay { de.photographics.gpu.HeadlessEgl.open()?.let { de.photographics.gpu.LwjglGles() to it } }
+    val doc = de.photographics.core.doc.Document(w, h).also { it.root.add(de.photographics.core.doc.PixelLayer("Test", src.copy())) }
+    val rect = de.photographics.core.image.IntRect(0, 0, w, h)
+    val shown = display.render(doc, rect, 1) != null
+    val up = de.photographics.core.ai.GpuUpscaler(f, { de.photographics.gpu.HeadlessEgl.open()?.let { de.photographics.gpu.LwjglGles() to it } })
+    val t0 = System.nanoTime()
+    val code = runCatching { up.upscale(src, w * 4, h * 4) }.fold(
+        { println("GPU-Hochskalierung (${m.title}) auf ${up.renderer}: ${w}×$h → 4× in ${(System.nanoTime() - t0) / 1_000_000} ms"); 0 },
+        { e -> println("GPU-Hochskalierung nicht möglich: $e"); 2 })
+    if (!shown) { println("GPU-Anzeige: nicht verfügbar (${display.broken})"); return code }
+    // Anzeige danach mit einem geänderten Bild gegen den Prozessor prüfen
+    (doc.root.children[0] as de.photographics.core.doc.PixelLayer).pixels = de.photographics.core.image.TileGrid.fromPixels(w, h, IntArray(w * h) { px[it] xor 0x00A5A5A5 })
+    val after = display.render(doc, rect, 1)
+    de.photographics.core.render.Compositor.prepare(doc, 1, rect)
+    val cpu = de.photographics.core.render.Compositor.renderArgbSampled(doc, rect, 1)
+    var worst = 0
+    if (after != null) for (i in cpu.indices) for (sh in intArrayOf(24, 16, 8, 0)) worst = maxOf(worst, kotlin.math.abs(((cpu[i] shr sh) and 0xFF) - ((after[i] shr sh) and 0xFF)))
+    display.close()
+    return when {
+        after == null -> { println("GPU-Anzeige nach der Hochskalierung abgeschaltet: ${display.broken}"); 3 }
+        worst > 2 -> { println("GPU-Anzeige nach der Hochskalierung FALSCH (Abweichung $worst)"); 3 }
+        else -> { println("GPU-Anzeige nach der Hochskalierung: in Ordnung"); code }
+    }
+}
+
 fun main(args: Array<String>) {
+    if ("--gpu-check" in args) {
+        de.photographics.core.image.TileMemory.current = SlabTileMemory(limitBytes = 4L shl 30, newSlab = { bytes -> ByteBuffer.allocateDirect(bytes) })
+        System.exit(gpuCheck())
+    }
     org.gnome.glib.GLib.setApplicationName("photographics")
     I18n.lang = when (Settings.language) { Settings.Language.DE -> I18n.Lang.DE; Settings.Language.EN -> I18n.Lang.EN; else -> systemLanguage() }
     de.photographics.core.doc.TextRasterizer.current = PangoText
+    de.photographics.core.text.TextSystem.catalog = fontCatalog()
     TileMemory.current = SlabTileMemory(
         limitBytes = tileBudget(),
         newSlab = { bytes -> ByteBuffer.allocateDirect(bytes) },
     )
     System.exit(PhotographicsApp().run(args))
+}
+
+/**
+ * Schriften für den eigenen Textsatz: System (im Flatpak zusätzlich die des Rechners unter /run/host),
+ * Benutzer und in photographics importierte Schriften. Der Index liegt im Cache-Ordner.
+ */
+fun fontDir(): java.io.File {
+    val data = System.getenv("XDG_DATA_HOME")?.takeIf { it.isNotBlank() } ?: (System.getProperty("user.home") + "/.local/share")
+    return java.io.File(data, "photographics/fonts")
+}
+
+private fun fontCatalog(): de.photographics.core.text.FontCatalog {
+    val home = System.getProperty("user.home")
+    val cache = System.getenv("XDG_CACHE_HOME")?.takeIf { it.isNotBlank() } ?: "$home/.cache"
+    val dirs = listOf("/usr/share/fonts", "/usr/local/share/fonts", "/run/host/fonts", "/run/host/user-fonts", "/run/host/local-fonts",
+        "$home/.local/share/fonts", "$home/.fonts").map { java.io.File(it) } + fontDir()
+    return de.photographics.core.text.FontCatalog(dirs, java.io.File(cache, "photographics/fonts.idx"))
 }
 
 private fun systemLanguage(): I18n.Lang {

@@ -51,6 +51,7 @@ class PathsPanel(private val c: Controller, private val window: () -> org.gnome.
         Button.withLabel(tr("Kontur")).apply { tooltipText = tr("Pfadkontur mit Vordergrundfarbe und Pinselgröße füllen"); onClicked { val col = c.opts.color; val w = c.opts.brush.size; withPath { p -> c.edit(tr("Pfadkontur füllen")) { it.strokePath(p, col, w) } } } },
         Button.withLabel(tr("Aus Auswahl")).apply { tooltipText = tr("Arbeitspfad aus der Auswahl erstellen"); onClicked { c.selectedPath = -1; c.edit(tr("Arbeitspfad erstellen")) { it.pathFromSelection(); de.photographics.core.image.IntRect.EMPTY } } },
         Button.withLabel(tr("Speichern")).apply { tooltipText = tr("Arbeitspfad als Pfad speichern"); onClicked { saveWork() } },
+        Button.withLabel(tr("Beschneidungspfad")).apply { tooltipText = tr("Pfad als Beschneidungspfad festlegen (Freisteller für Layout-Programme, in der PSD gespeichert)"); onClicked { clippingDialog() } },
         Button.withLabel(tr("Löschen")).apply {
             onClicked {
                 val sel = c.selectedPath
@@ -83,6 +84,30 @@ class PathsPanel(private val c: Controller, private val window: () -> org.gnome.
         ask(tr("Pfad umbenennen"), old) { n -> c.edit(tr("Pfad umbenennen")) { e -> e.setPaths(e.doc.paths.toMutableList().also { it[i] = it[i].copy(name = n) }, tr("Pfad umbenennen")); de.photographics.core.image.IntRect.EMPTY } }
     }
 
+    /** Photoshop „Beschneidungspfad …“: Pfad (oder ohne) und Kurvennäherung in Gerätepixeln (leer/0 = Drucker). */
+    private fun clippingDialog() {
+        val st = lastState ?: return
+        if (st.paths.isEmpty()) { c.toastError(tr("Zuerst den Arbeitspfad speichern – nur gesicherte Pfade können Beschneidungspfad sein.")); return }
+        val current = st.paths.indexOfFirst { it.clipFlatness != null }
+        val pick = org.gnome.gtk.DropDown.fromStrings((listOf(tr("Ohne")) + st.paths.map { it.name }).toTypedArray()).apply {
+            selected = (if (current >= 0) current else c.selectedPath.coerceAtLeast(0)) + 1
+        }
+        val flat = org.gnome.gtk.SpinButton(org.gnome.gtk.Adjustment((st.paths.getOrNull(current)?.clipFlatness ?: 0f).toDouble(), 0.0, 100.0, 0.1, 1.0, 0.0), 0.1, 1)
+        val box = Box(Orientation.VERTICAL, 8)
+        box.append(Label(tr("Pfad")).apply { xalign = 0f; addCssClass("dim-label") }); box.append(pick)
+        box.append(Label(tr("Kurvennäherung (Gerätepixel, 0 = Standard des Druckers)")).apply { xalign = 0f; addCssClass("dim-label"); wrap = true }); box.append(flat)
+        val d = org.gnome.adw.AlertDialog(tr("Beschneidungspfad"), null)
+        d.extraChild = box
+        d.addResponse("cancel", tr("Abbrechen")); d.addResponse("ok", tr("OK"))
+        d.setResponseAppearance("ok", org.gnome.adw.ResponseAppearance.SUGGESTED); d.defaultResponse = "ok"; d.closeResponse = "cancel"
+        d.onResponse(null) { r ->
+            if (r != "ok") return@onResponse
+            val idx = pick.selected - 1; val f = flat.value.toFloat()
+            c.edit(tr("Beschneidungspfad")) { e -> e.setClippingPath(idx, f); de.photographics.core.image.IntRect.EMPTY }
+        }
+        d.present(window())
+    }
+
     private fun ask(title: String, initial: String, ok: (String) -> Unit) {
         val entry = org.gnome.gtk.Entry().apply { text = initial; activatesDefault = true }
         val d = org.gnome.adw.AlertDialog(title, null)
@@ -96,12 +121,12 @@ class PathsPanel(private val c: Controller, private val window: () -> org.gnome.
     fun update(st: DocState) {
         val old = lastState
         lastState = st
-        if (old != null && old.workPath == st.workPath && old.paths.map { it.name } == st.paths.map { it.name } && entries.contains(c.selectedPath)) return
+        if (old != null && old.workPath == st.workPath && old.paths.map { it.name to it.clipFlatness } == st.paths.map { it.name to it.clipFlatness } && entries.contains(c.selectedPath)) return
         updating = true
         list.removeAll()
         val e = ArrayList<Int>()
         if (st.workPath != null) { list.append(row(tr("Arbeitspfad"), italic = true)); e += -1 }
-        for ((i, p) in st.paths.withIndex()) { list.append(row(p.name)); e += i }
+        for ((i, p) in st.paths.withIndex()) { list.append(row(if (p.clipFlatness != null) p.name + " · " + tr("Beschneidungspfad") else p.name)); e += i }
         if (e.isEmpty()) list.append(ListBoxRow().apply { activatable = false; selectable = false; child = Label(tr("Noch keine Pfade – Zeichenstift (P) oder Formwerkzeuge im Modus „Pfad“")).apply { wrap = true; maxWidthChars = 24; widthChars = 10; justify = org.gnome.gtk.Justification.CENTER; marginTop = 12; marginStart = 8; marginEnd = 8; addCssClass("dim-label") } })
         entries = e
         if (c.selectedPath !in e) c.selectedPath = e.firstOrNull() ?: -1

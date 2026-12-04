@@ -279,6 +279,15 @@ object Compositor {
                 px[k] = (((a * mv[k] + 127) / 255) shl 24) or (c and 0xFFFFFF)
             }
         }
+        layer.vectorMask?.takeIf { it.enabled }?.let { vm ->
+            val mv = IntArray(n)
+            area.read(vm.grid(area.docRect.right, area.docRect.bottom), 0, 0, mv, scalar = true)
+            for (k in 0 until n) {
+                val c = px[k]; val a = c ushr 24
+                if (a == 0) continue
+                px[k] = (((a * mv[k] + 127) / 255) shl 24) or (c and 0xFFFFFF)
+            }
+        }
         return px
     }
 
@@ -407,7 +416,29 @@ object Compositor {
     @Suppress("NOTHING_TO_INLINE")
     private inline fun to8(v: Float): Int { val x = (v + 0.5f).toInt(); return if (x < 0) 0 else if (x > 255) 255 else x }
 
-    private fun compositeChildren(children: List<Layer>, dst: FloatArray, rect: Area) {
+    /**
+     * Ziele der Aussparung (vormultipliziert, null = transparent): [shallow] = Anfang der umgebenden Gruppe,
+     * [deep] = Hintergrundebene (endet an einer isolierten Gruppe). Gegen Photoshop 2026 vermessen
+     * (~/vm-tools/pg/blend): Durchreichen-Gruppe flach → was unter der Gruppe liegt; Normal-Gruppe flach und
+     * tief → transparent (danach die Gruppe über das Darunter); oberste Ebene flach und tief → Hintergrundebene.
+     */
+    private class Knock(val shallow: FloatArray?, val deep: FloatArray?) {
+        companion object { val NONE = Knock(null, null) }
+    }
+
+    private fun hasKnockout(layers: List<Layer>): Boolean = layers.any { it.knockout != 0 || (it is GroupLayer && hasKnockout(it.children)) }
+
+    /** Aussparungsziele auf oberster Ebene: die Hintergrundebene allein (oder transparent). */
+    private fun rootKnock(children: List<Layer>, rect: Area): Knock {
+        val bg = children.firstOrNull() as? de.photographics.core.doc.PixelLayer
+        if (bg == null || !bg.isBackground || !bg.visible) return Knock.NONE
+        val buf = FloatArray(rect.width * rect.height * 4)
+        drawLayer(bg, buf, rect, atop = false, ko = Knock.NONE)
+        return Knock(buf, buf)
+    }
+
+    private fun compositeChildren(children: List<Layer>, dst: FloatArray, rect: Area, knock: Knock? = null) {
+        val ko = knock ?: if (hasKnockout(children)) rootKnock(children, rect) else Knock.NONE
         var i = 0
         while (i < children.size) {
             val base = children[i]
@@ -416,7 +447,30 @@ object Compositor {
             val clippedLayers = children.subList(i + 1, j).filter { it.visible }
             if (base.visible) {
                 if (clippedLayers.isEmpty()) {
-                    drawLayer(base, dst, rect, atop = false)
+                    drawLayer(base, dst, rect, atop = false, ko = ko)
+                } else if (!base.blendClipped) {
+                    // „Schnittmaske als Gruppe füllen“ aus (Photoshop, vermessen): Basis mit voller Deckung im
+                    // eigenen Modus auf das Darunter, die Schnittebenen je mit eigenem Modus darauf; das Ganze
+                    // mit Alpha × Deckkraft der Basis über das Darunter blenden.
+                    val pool = pools.get()
+                    val iso = pool.floats(dst.size)
+                    java.util.Arrays.fill(iso, 0f)
+                    drawLayer(base, iso, rect, atop = false, forceNormalOpaque = true)
+                    val full = pool.floats(dst.size)
+                    for (k in 0 until rect.width * rect.height) {
+                        val o = k * 4; val a = iso[o + 3]
+                        if (a <= 0f) { full[o] = 0f; full[o + 1] = 0f; full[o + 2] = 0f; full[o + 3] = 0f; continue }
+                        full[o] = iso[o] / a; full[o + 1] = iso[o + 1] / a; full[o + 2] = iso[o + 2] / a; full[o + 3] = 1f
+                    }
+                    val g = dst.copyOf()
+                    blendBuffer(full, g, base.blendMode.normalizedForBuffer(), base.fillOpacity, rect.rect, null)
+                    for (c in clippedLayers) drawLayer(c, g, rect, atop = false)
+                    for (k in 0 until rect.width * rect.height) {
+                        val t = iso[k * 4 + 3] * base.opacity
+                        if (t <= 0f) continue
+                        for (c in 0..3) { val o = k * 4 + c; dst[o] += (g[o] - dst[o]) * t }
+                    }
+                    pool.release(iso); pool.release(full)
                 } else {
                     // Schnittmaske: Basis isoliert rendern, darüberliegende Ebenen "atop" einmischen,
                     // dann das Ergebnis mit Modus/Deckkraft der Basis auf den Hintergrund bringen.
@@ -432,9 +486,29 @@ object Compositor {
         }
     }
 
+    /**
+     * Aussparung (vermessen): Ergebnis = lerp(darunter, Ebene mit Fläche [fill] über dem Ziel [kb],
+     * Pixelalpha × Deckkraft × Maske). [src] vormultipliziert; [kb] null = transparent.
+     */
+    private fun knockOut(src: FloatArray, dst: FloatArray, kb: FloatArray?, opacity: Float, fill: Float, mask: FloatArray?, n: Int) {
+        for (k in 0 until n) {
+            val o = k * 4
+            val a = src[o + 3]
+            if (a <= 0f) continue
+            val t = a * opacity * (mask?.get(k) ?: 1f)
+            if (t <= 0f) continue
+            for (c in 0..3) {
+                val s = if (c == 3) 1f else src[o + c] / a
+                val kv = kb?.get(o + c) ?: 0f
+                val cv = kv * (1f - fill) + s * fill
+                dst[o + c] += (cv - dst[o + c]) * t
+            }
+        }
+    }
+
     private fun BlendMode.normalizedForBuffer() = if (this == BlendMode.PASS_THROUGH) BlendMode.NORMAL else this
 
-    private fun drawLayer(layer: Layer, dst: FloatArray, rect: Area, atop: Boolean, forceNormalOpaque: Boolean = false) {
+    private fun drawLayer(layer: Layer, dst: FloatArray, rect: Area, atop: Boolean, forceNormalOpaque: Boolean = false, ko: Knock = Knock.NONE) {
         // Unbekannte Photoshop-Einstellungsebenen (als Pixelebene gelesen) werden übersprungen
         if (layer.kind == LayerKind.ADJUSTMENT && layer !is AdjustmentLayer) return
         val alpha = if (forceNormalOpaque) 1f else layer.opacity * layer.fillOpacity
@@ -479,7 +553,9 @@ object Compositor {
                     src[k * 4 + 2] = (c and 0xFF) / 255f * a
                     src[k * 4 + 3] = a
                 }
-                if (atop) blendAtop(src, dst, mode, alpha, maskBuf) else blendBuffer(src, dst, mode, alpha, rect.rect, maskBuf)
+                val m = withBlendIf(layer, src, dst, n, maskBuf)
+                if (!atop && !forceNormalOpaque && layer.knockout != 0) knockOut(src, dst, if (layer.knockout == 1) ko.shallow else ko.deep, layer.opacity, layer.fillOpacity, m, n)
+                else if (atop) blendAtop(src, dst, mode, alpha, m) else blendBuffer(src, dst, mode, alpha, rect.rect, m)
                 pool.release(src); pool.release(px)
             }
             is AdjustmentLayer -> {
@@ -506,16 +582,18 @@ object Compositor {
                     src[o + 2] = (m and 0xFF) / 255f * a
                     src[o + 3] = a
                 }
-                if (atop) blendAtop(src, dst, mode, alpha, maskBuf) else blendAdjustment(src, dst, mode, alpha, maskBuf)
+                val m = withBlendIf(layer, src, dst, rect.width * rect.height, maskBuf)
+                if (atop) blendAtop(src, dst, mode, alpha, m) else blendAdjustment(src, dst, mode, alpha, m)
                 pool.release(src)
             }
             is GroupLayer -> {
                 if (layer.blendMode == BlendMode.PASS_THROUGH && !atop && !forceNormalOpaque) {
+                    val inner = if (hasKnockout(layer.children)) Knock(dst.copyOf(), ko.deep) else Knock.NONE
                     if (alpha >= 1f && maskBuf == null) {
-                        compositeChildren(layer.children, dst, rect)
+                        compositeChildren(layer.children, dst, rect, inner)
                     } else {
                         val copy = dst.copyOf()
-                        compositeChildren(layer.children, copy, rect)
+                        compositeChildren(layer.children, copy, rect, inner)
                         for (k in 0 until rect.width * rect.height) {
                             val t = alpha * (if (maskBuf != null) maskBuf[k] else 1f)
                             for (c in 0..3) {
@@ -526,28 +604,50 @@ object Compositor {
                     }
                 } else {
                     val tmp = FloatArray(dst.size)
-                    compositeChildren(layer.children, tmp, rect)
-                    if (atop) blendAtop(tmp, dst, mode, alpha, maskBuf) else blendBuffer(tmp, dst, mode, alpha, rect.rect, maskBuf)
+                    compositeChildren(layer.children, tmp, rect, Knock.NONE)
+                    val m = withBlendIf(layer, tmp, dst, rect.width * rect.height, maskBuf)
+                    if (atop) blendAtop(tmp, dst, mode, alpha, m) else blendBuffer(tmp, dst, mode, alpha, rect.rect, m)
                 }
             }
         }
     }
 
+    /**
+     * „Mischen, wenn“: Maske × Gewicht aus der Farbe der Ebene ([src], vormultipliziert) und der
+     * darunter ([dst]) – in 8 Bit wie Photoshop. Ohne wirksame Bereiche bleibt [mask] unverändert.
+     */
+    private fun withBlendIf(layer: Layer, src: FloatArray, dst: FloatArray, n: Int, mask: FloatArray?): FloatArray? {
+        val br = layer.blendRanges?.takeUnless { it.isDefault } ?: return mask
+        val out = FloatArray(n)
+        fun rgb(a: FloatArray, o: Int): Int {
+            val al = a[o + 3]; if (al <= 0f) return 0
+            val inv = 255f / al
+            return (to8(a[o] * inv) shl 16) or (to8(a[o + 1] * inv) shl 8) or to8(a[o + 2] * inv)
+        }
+        for (k in 0 until n) {
+            val o = k * 4
+            val m = mask?.get(k) ?: 1f
+            out[k] = if (m <= 0f || src[o + 3] <= 0f) 0f else m * br.weight(rgb(src, o), rgb(dst, o))
+        }
+        return out
+    }
+
     // ---------------------------------------------------------------- Ebeneneffekte
 
     /** Ein Effekt in Zeichenreihenfolge; [exterior] = unter dem Inhalt (Schlagschatten, Schein außen). */
-    private class FxPart(val color: Int, val opacity: Float, val blend: BlendMode, val exterior: Boolean)
+    /** [place]: 0 Schatten mit Aussparen, 1 sonst außen (unter der Ebene), 2 innen (in der Form), 3 obenauf (Kontur, Kante). */
+    private class FxPart(val color: Int, val opacity: Float, val blend: BlendMode, val exterior: Boolean, val place: Int = if (exterior) 1 else 2)
 
     private fun fxParts(fx: de.photographics.core.doc.LayerEffects): List<FxPart> = buildList {
-        for (s in fx.dropShadows) add(FxPart(s.color, s.opacity, s.blend, true))
+        for (s in fx.dropShadows) add(FxPart(s.color, s.opacity, s.blend, true, if (s.knockOut) 0 else 1))
         fx.outerGlow?.let { add(FxPart(it.color, it.opacity, it.blend, true)) }
         fx.innerGlow?.let { add(FxPart(it.color, it.opacity, it.blend, false)) }
         for (s in fx.innerShadows) add(FxPart(s.color, s.opacity, s.blend, false))
-        for (s in fx.strokes) add(FxPart(s.color, s.opacity, s.blend, false))
+        for (s in fx.strokes) add(FxPart(s.color, s.opacity, s.blend, false, 3))
         fx.satin?.let { add(FxPart(it.color, it.opacity, it.blend, false)) }
         fx.bevel?.let { b ->
-            add(FxPart(b.highlightColor, b.highlightOpacity, b.highlightBlend, false))
-            add(FxPart(b.shadowColor, b.shadowOpacity, b.shadowBlend, false))
+            add(FxPart(b.highlightColor, b.highlightOpacity, b.highlightBlend, false, 3))
+            add(FxPart(b.shadowColor, b.shadowOpacity, b.shadowBlend, false, 3))
         }
     }
 
@@ -631,6 +731,7 @@ object Compositor {
             val ldx = if (m.linked) layer.previewDx else 0; val ldy = if (m.linked) layer.previewDy else 0
             mix(m.grid, docR.offset(-m.previewDx - ldx, -m.previewDy - ldy))
         }
+        layer.vectorMask?.takeIf { it.enabled }?.let { h = h * 31 + System.identityHashCode(it) }
         return h
     }
 
@@ -754,6 +855,7 @@ object Compositor {
                 FloatArray(w * h).also { o -> for (y in 0 until h) System.arraycopy(e, (y + margin) * ew + margin, o, y * w, w) }
             }
         }
+        if (!atop && !forceNormalOpaque && mode == BlendMode.NORMAL) { drawEffectsGrouped(layer, fx, dst, rect, px, a, maps); return }
         val layerAlpha = if (forceNormalOpaque) 1f else layer.opacity
         fun put(e: FloatArray, color: Int, opacity: Float, m: BlendMode) {
             val src = FloatArray(w * h * 4)
@@ -817,16 +919,108 @@ object Compositor {
         for ((k, p) in parts.withIndex()) if (!p.exterior) put(maps[k], p.color, p.opacity, p.blend)
     }
 
+    /**
+     * Normal gemischte Ebene mit Effekten wie Photoshop (vermessen, ~/vm-tools/pg/blend): Innenleben I =
+     * Inhalt mit Fläche + Innen-Effekte (Überlagerungen, Schein/Schatten innen, Glanz) im Einheitsraum der
+     * Form; „Interne Effekte als Gruppe“ skaliert I samt Effekten mit der Fläche, sonst nur den Inhalt.
+     * B′ = Darunter mit nicht aussparenden Außeneffekten, E = B′ mit aussparenden Schlagschatten (Karte schon
+     * × (1 − α)): Ergebnis = E + I − α(I)·B′ (= lerp(B′+Schatten, I über B′, α)); Kontur und Kante obenauf;
+     * zuletzt die Ebenendeckkraft auf das Ganze.
+     */
+    private fun drawEffectsGrouped(layer: RasterLayer, fx: de.photographics.core.doc.LayerEffects, dst: FloatArray, rect: Area,
+                                   px: IntArray, a: FloatArray, maps: List<FloatArray>) {
+        val r = rect.rect
+        val w = r.width; val h = r.height; val n = w * h
+        val parts = fxParts(fx)
+        fun src(e: FloatArray?, color: Int, opacity: Float, unit: Boolean): FloatArray? {
+            val out = FloatArray(n * 4)
+            val cr = ((color shr 16) and 0xFF) / 255f; val cg = ((color shr 8) and 0xFF) / 255f; val cb = (color and 0xFF) / 255f
+            var any = false
+            for (k in 0 until n) {
+                var v = (e?.get(k) ?: a[k])
+                if (unit) { val ak = a[k]; if (ak <= 0f) continue; v = minOf(1f, v / ak) }
+                v *= opacity
+                if (v <= 0f) continue
+                any = true
+                out[k * 4] = cr * v; out[k * 4 + 1] = cg * v; out[k * 4 + 2] = cb * v; out[k * 4 + 3] = v
+            }
+            return if (any) out else null
+        }
+        // B′ und E
+        val bp = dst.copyOf()
+        for ((k, p) in parts.withIndex()) if (p.place == 1) src(maps[k], p.color, p.opacity, false)?.let { blendBuffer(it, bp, p.blend.normalizedForBuffer(), 1f, r, null) }
+        val e = bp.copyOf()
+        for ((k, p) in parts.withIndex()) if (p.place == 0) src(maps[k], p.color, p.opacity, false)?.let { blendBuffer(it, e, p.blend.normalizedForBuffer(), 1f, r, null) }
+        // Innenleben im Einheitsraum der Form
+        val fill = layer.fillOpacity
+        val contentAlpha = if (layer.blendInterior) 1f else fill
+        val iu = FloatArray(n * 4)
+        for (k in 0 until n) {
+            if (a[k] <= 0f) continue
+            val c = px[k]
+            iu[k * 4] = ((c shr 16) and 0xFF) / 255f * contentAlpha; iu[k * 4 + 1] = ((c shr 8) and 0xFF) / 255f * contentAlpha
+            iu[k * 4 + 2] = (c and 0xFF) / 255f * contentAlpha; iu[k * 4 + 3] = contentAlpha
+        }
+        fx.gradientOverlay?.let { g ->
+            val b = layer.raster.contentBounds()
+            if (!b.isEmpty) {
+                val out = FloatArray(n * 4)
+                val cx = (b.left + b.right) / 2.0; val cy = (b.top + b.bottom) / 2.0
+                val ang = Math.toRadians(g.angle); val ux = kotlin.math.cos(ang); val uy = -kotlin.math.sin(ang)
+                val half = (kotlin.math.abs(ux) * b.width + kotlin.math.abs(uy) * b.height) / 2 * g.scale
+                val radius = kotlin.math.hypot(b.width.toDouble(), b.height.toDouble()) / 2 * g.scale
+                for (k in 0 until n) {
+                    if (a[k] <= 0f) continue
+                    val v = g.opacity
+                    val dx = (r.left + k % w + 0.5) * rect.step - cx; val dy = (r.top + k / w + 0.5) * rect.step - cy
+                    val t = if (g.radial) (kotlin.math.hypot(dx, dy) / radius.coerceAtLeast(1.0)).toFloat()
+                        else ((dx * ux + dy * uy) / (2 * half.coerceAtLeast(1.0)) + 0.5).toFloat()
+                    val c = g.color(t)
+                    out[k * 4] = ((c shr 16) and 0xFF) / 255f * v; out[k * 4 + 1] = ((c shr 8) and 0xFF) / 255f * v; out[k * 4 + 2] = (c and 0xFF) / 255f * v; out[k * 4 + 3] = v
+                }
+                blendBuffer(out, iu, g.blend.normalizedForBuffer(), 1f, r, null)
+            }
+        }
+        for (o in fx.colorOverlays) src(null, o.color, o.opacity, true)?.let { blendBuffer(it, iu, o.blend.normalizedForBuffer(), 1f, r, null) }
+        for ((k, p) in parts.withIndex()) if (p.place == 2) src(maps[k], p.color, p.opacity, true)?.let { blendBuffer(it, iu, p.blend.normalizedForBuffer(), 1f, r, null) }
+        val scaleI = if (layer.blendInterior) fill else 1f
+        // Ergebnis: E + I − α(I)·B′ (I = Einheit × Formdeckung)
+        val fin = e
+        for (k in 0 until n) {
+            val ak = a[k] * scaleI
+            if (ak <= 0f) continue
+            val o = k * 4
+            val ia = iu[o + 3] * ak
+            for (c in 0..3) fin[o + c] += iu[o + c] * ak - ia * bp[o + c]
+        }
+        for ((k, p) in parts.withIndex()) if (p.place == 3) src(maps[k], p.color, p.opacity, false)?.let { blendBuffer(it, fin, p.blend.normalizedForBuffer(), 1f, r, null) }
+        val op = layer.opacity
+        for (i in dst.indices) dst[i] += (fin[i] - dst[i]) * op
+    }
+
     private fun maskValues(layer: Layer, rect: Area): FloatArray? {
-        val m = layer.mask ?: return null
-        if (!m.enabled) return null
+        val m = layer.mask?.takeIf { it.enabled }
+        val vm = layer.vectorMask?.takeIf { it.enabled }
+        if (m == null && vm == null) return null
         val n = rect.width * rect.height
         val raw = IntArray(n)
-        // Verbundene Masken bewegen sich in der Vorschau mit der Ebene, nicht verbundene einzeln
-        val linkedDx = if (m.linked && layer is RasterLayer) layer.previewDx else 0
-        val linkedDy = if (m.linked && layer is RasterLayer) layer.previewDy else 0
-        rect.read(m.grid, m.previewDx + linkedDx, m.previewDy + linkedDy, raw, scalar = true)
-        return FloatArray(n) { raw[it] / 255f }
+        val out = FloatArray(n) { 1f }
+        if (m != null) {
+            // Verbundene Masken bewegen sich in der Vorschau mit der Ebene, nicht verbundene einzeln
+            val linkedDx = if (m.linked && layer is RasterLayer) layer.previewDx else 0
+            val linkedDy = if (m.linked && layer is RasterLayer) layer.previewDy else 0
+            rect.read(m.grid, m.previewDx + linkedDx, m.previewDy + linkedDy, raw, scalar = true)
+            for (i in 0 until n) out[i] = raw[i] / 255f
+        }
+        if (vm != null) {
+            // Vektormaske: Pfad gerastert (kantengeglättet), mit der Pixelmaske multipliziert
+            val g = vm.grid(rect.docRect.right, rect.docRect.bottom)
+            val dx = if (vm.linked && layer is RasterLayer) layer.previewDx else 0
+            val dy = if (vm.linked && layer is RasterLayer) layer.previewDy else 0
+            rect.read(g, dx, dy, raw, scalar = true)
+            for (i in 0 until n) out[i] *= raw[i] / 255f
+        }
+        return out
     }
 
     /** W3C-Compositing: Quelle (vormultipliziert) mit Mischmodus über das Ziel legen. */

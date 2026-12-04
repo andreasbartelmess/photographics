@@ -2,7 +2,7 @@ package de.photographics.core.ai
 
 import de.photographics.core.tr
 
-enum class AiPurpose(val label: String) { INPAINT(tr("Objekte entfernen")), UPSCALE(tr("Hochskalieren")) }
+enum class AiPurpose(val label: String) { INPAINT(tr("Objekte entfernen")), UPSCALE(tr("Hochskalieren")), SUBJECT(tr("Motiv auswählen")), SKY(tr("Himmel auswählen")) }
 
 /**
  * Frei lizenzierte Modelle, die bei Bedarf heruntergeladen werden (nicht im Programm enthalten).
@@ -43,6 +43,16 @@ enum class AiModel(
         104f, tr("Apache 2.0 (Samsung AI)"), false,
         tr("Beste Qualität: rechnet in voller Auflösung bis 1024 Pixel und erhält Strukturen und Schärfe. Langsamer."),
         maxSide = 1024, mobileMaxSide = 768,
+    ),
+    BIREFNET_LITE(
+        "birefnet-lite", "BiRefNet lite", AiPurpose.SUBJECT,
+        "https://huggingface.co/onnx-community/BiRefNet_lite-ONNX/resolve/main/onnx/model.onnx",
+        224f, tr("MIT (ZhengPeng7)"), false, tr("Trennt das Hauptmotiv vom Hintergrund, mit feinen Rändern wie Haaren. Rechnet mit 1024 × 1024 Pixeln."),
+    ),
+    SKYSEG(
+        "skyseg", "SkySeg", AiPurpose.SKY,
+        "https://huggingface.co/JianyuanWang/skyseg/resolve/main/skyseg.onnx",
+        176f, tr("MIT (xiongzhu666)"), false, tr("Erkennt den Himmel, auch hinter Ästen und zwischen Bergen. Rechnet mit 320 × 320 Pixeln."),
     ),
     ESRGAN_GENERAL(
         "esrgan-general", tr("Real-ESRGAN General"), AiPurpose.UPSCALE,

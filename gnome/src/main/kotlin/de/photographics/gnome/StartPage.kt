@@ -82,7 +82,7 @@ class StartPage(
 
         // Kopf: Logo, Wortmarke, Untertitel – darunter die Hauptaktionen
         col.append(Box(Orientation.HORIZONTAL, 16).apply {
-            append(org.gnome.gtk.Image.fromIconName(APP_ID).apply { pixelSize = 64 })
+            append(org.gnome.gtk.Image.fromIconName(ICON_ID).apply { pixelSize = 64 })
             append(Box(Orientation.VERTICAL, 2).apply {
                 valign = Align.CENTER
                 append(Label("photographics").apply { xalign = 0f; addCssClass("wordmark") })

@@ -52,6 +52,16 @@ interface Gles {
     fun bindFramebuffer(target: Int, fb: Int)
     fun framebufferTexture2D(target: Int, attachment: Int, texTarget: Int, texture: Int, level: Int)
     fun checkFramebufferStatus(target: Int): Int
+    fun framebufferTextureLayer(target: Int, attachment: Int, texture: Int, level: Int, layer: Int)
+    fun drawBuffers(buffers: IntArray)
+
+    fun genBuffer(): Int
+    fun deleteBuffer(buffer: Int)
+    fun bindBuffer(target: Int, buffer: Int)
+    fun bufferData(target: Int, data: ByteBuffer, usage: Int)
+    fun bindBufferRange(target: Int, index: Int, buffer: Int, offset: Int, size: Int)
+    fun getUniformBlockIndex(program: Int, name: String): Int
+    fun uniformBlockBinding(program: Int, blockIndex: Int, binding: Int)
 
     fun genVertexArray(): Int
     fun bindVertexArray(vao: Int)
@@ -103,5 +113,23 @@ interface Gles {
         const val SCISSOR_TEST = 0x0C11
         const val DEPTH_TEST = 0x0B71
         const val TRIANGLE_STRIP = 0x0005
+        const val UNIFORM_BUFFER = 0x8A11
+        const val STATIC_DRAW = 0x88E4
+        const val MAX_UNIFORM_BLOCK_SIZE = 0x8A30
+        const val UNIFORM_BUFFER_OFFSET_ALIGNMENT = 0x8A34
+        const val INVALID_INDEX = -1
+        const val TEXTURE_2D_ARRAY = 0x8C1A
+        const val MAX_DRAW_BUFFERS = 0x8824
+        const val MAX_COLOR_ATTACHMENTS = 0x8CDF
     }
+}
+
+/**
+ * GL-Kontext einer Plattform (das Aufräumen aus `open`-Funktionen wie bei [GpuDisplay]). Laufen
+ * mehrere Kontexte auf einem Thread (Anzeige und KI-Hochskalierung auf dem Engine-Thread), macht
+ * sich jeder Nutzer vor seinen Aufrufen mit [makeCurrent] wieder aktuell.
+ */
+interface GlContext : AutoCloseable {
+    /** Diesen Kontext auf dem aufrufenden Thread aktuell machen; false = Kontext nicht mehr nutzbar. */
+    fun makeCurrent(): Boolean
 }

@@ -202,6 +202,16 @@ fun CanvasArea(
     /** Auswahlwerkzeug in der Auswahl gezogen: nur den Auswahlrahmen verschieben (wie Photoshop). */
     var movingSelection by remember { mutableStateOf(false) }
 
+    /** Bildschirmpunkt, an dem eine Korrektur-Pipette bzw. der Bildregler gedrückt wurde. */
+    var pickStart by remember { mutableStateOf<Offset?>(null) }
+
+    /** Farbaufnahme-Werkzeug: gezogener Punkt (-1 = neuer) und seine Lage (Dokument). */
+    var samplerIndex by remember { mutableStateOf(-1) }
+    var samplerAt by remember { mutableStateOf<Offset?>(null) }
+    val markerPaint = remember {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE; textAlign = android.graphics.Paint.Align.CENTER }
+    }
+
     fun insideOutlines(outlines: List<FloatArray>, p: Offset): Boolean {
         var inside = false
         for (poly in outlines) {
@@ -230,6 +240,12 @@ fun CanvasArea(
         val tool = override ?: s.tool
         activeToolRef[0] = tool
         cursor = p
+        // Pipette/Bildregler einer Korrektur aktiv: der Klick gehört dem Bedienfeld
+        if (s.adjustPicking && override == null) {
+            pickStart = viewport.toScreen(p)
+            vm.adjustPickPress(p.x, p.y, mods.shift, mods.alt)
+            return
+        }
         when {
             (tool == Tool.CLONE || tool == Tool.HEAL) && (s.settingCloneSource || mods.alt) -> vm.setCloneSource(p.x, p.y)
             tool == Tool.BRUSH && mods.alt -> { activeToolRef[0] = Tool.EYEDROPPER; vm.pickColor(p.x, p.y) }
@@ -301,7 +317,16 @@ fun CanvasArea(
                         ?.takeIf { i -> (viewport.toScreen(Offset(q[i * 2], q[i * 2 + 1])) - sp).getDistance() < 40f * density.density }
                 } ?: -1
             }
-            tool == Tool.EYEDROPPER -> vm.pickColor(p.x, p.y, background = mods.alt && s.tool == Tool.EYEDROPPER)
+            tool == Tool.EYEDROPPER -> { vm.pickColor(p.x, p.y, background = mods.alt && s.tool == Tool.EYEDROPPER); vm.infoCursor(p.x, p.y) }
+            tool == Tool.COLOR_SAMPLER -> {
+                // Punkt in 16 dp Nähe anfassen (Alt: löschen), sonst neuen setzen
+                val tol = 16f * density.density / viewport.scale
+                val hit = s.colorSamplers.withIndex().filter { (_, c) -> kotlin.math.hypot(c.x + 0.5 - p.x, c.y + 0.5 - p.y) <= tol }
+                    .minByOrNull { (_, c) -> kotlin.math.hypot(c.x + 0.5 - p.x, c.y + 0.5 - p.y) }?.index ?: -1
+                if (mods.alt) { if (hit >= 0) vm.deleteSampler(hit) }
+                else { samplerIndex = hit; samplerAt = Offset(kotlin.math.floor(p.x), kotlin.math.floor(p.y)) }
+                vm.infoCursor(p.x, p.y)
+            }
         }
     }
 
@@ -309,9 +334,15 @@ fun CanvasArea(
         val s = current
         val tool = activeToolRef[0]
         cursor = p
+        pickStart?.let { st ->
+            val sp = viewport.toScreen(p)
+            vm.adjustPickDrag((sp.x - st.x) / density.density, (sp.y - st.y) / density.density, mods.ctrl)
+            return
+        }
         when {
             (tool == Tool.CLONE || tool == Tool.HEAL) && s.settingCloneSource -> {}
-            tool == Tool.EYEDROPPER -> vm.pickColor(p.x, p.y, background = mods.alt && s.tool == Tool.EYEDROPPER)
+            tool == Tool.EYEDROPPER -> { vm.pickColor(p.x, p.y, background = mods.alt && s.tool == Tool.EYEDROPPER); vm.infoCursor(p.x, p.y) }
+            tool == Tool.COLOR_SAMPLER -> if (samplerAt != null) { samplerAt = Offset(kotlin.math.floor(p.x), kotlin.math.floor(p.y)); vm.infoCursor(p.x, p.y) }
             tool == Tool.TRANSFORM -> {
                 val box = s.transform; val h = handle; val t0 = handleStartT; val a = dragStart
                 val q0 = handleStartQuad
@@ -378,6 +409,12 @@ fun CanvasArea(
     fun toolEnd(cancelled: Boolean) {
         val s = current
         val tool = activeToolRef[0]
+        if (pickStart != null) {
+            pickStart = null
+            vm.adjustPickRelease()
+            activeToolRef[0] = s.tool
+            return
+        }
         when {
             tool.isPaintTool -> if (cancelled) vm.strokeCancel() else vm.strokeEnd()
             tool == Tool.MOVE -> {
@@ -385,6 +422,11 @@ fun CanvasArea(
                 if (gd != null) { if (!cancelled) vm.moveGuide(gd.first, gd.third); guideDrag = null; vm.endGuideDrag() } else vm.moveEnd()
             }
             tool == Tool.TRANSFORM -> { handle = null; handleStartT = null; handleStartQuad = null }
+            tool == Tool.COLOR_SAMPLER -> {
+                val at = samplerAt
+                if (!cancelled && at != null) vm.commitSampler(samplerIndex, at.x, at.y)
+                samplerAt = null; samplerIndex = -1
+            }
             tool == Tool.CROP -> {
                 val a = dragStart; val b = dragNow
                 if (s.cropStraighten && !cancelled && a != null && b != null) vm.straighten(a.x, a.y, b.x, b.y)
@@ -468,9 +510,10 @@ fun CanvasArea(
             .pointerHoverIcon(
                 when {
                     spacePressed -> PointerIcon.Hand
+                    state.adjustPicking -> PointerIcon.Crosshair
                     state.tool == Tool.TEXT -> PointerIcon.Text
                     state.tool == Tool.MOVE || state.tool == Tool.TRANSFORM -> PointerIcon.Hand
-                    state.tool.isPaintTool || state.tool in setOf(Tool.SELECT, Tool.GRADIENT, Tool.CROP, Tool.EYEDROPPER, Tool.RED_EYE, Tool.PATCH, Tool.BUCKET, Tool.MAGIC_ERASER) -> PointerIcon.Crosshair
+                    state.tool.isPaintTool || state.tool in setOf(Tool.SELECT, Tool.GRADIENT, Tool.CROP, Tool.EYEDROPPER, Tool.COLOR_SAMPLER, Tool.RED_EYE, Tool.PATCH, Tool.BUCKET, Tool.MAGIC_ERASER) -> PointerIcon.Crosshair
                     else -> PointerIcon.Default
                 },
             )
@@ -484,6 +527,7 @@ fun CanvasArea(
                             PointerEventType.Enter, PointerEventType.Move ->
                                 if (!ch.pressed && (ch.isPen() || ch.type == PointerType.Mouse)) {
                                     hover = viewport.toDoc(ch.position)
+                                    hover?.let { h -> vm.infoCursor(h.x, h.y) }
                                     if (ch.isPen()) vm.onStylusDetected()
                                 }
                             PointerEventType.Exit -> hover = null
@@ -790,6 +834,25 @@ fun CanvasArea(
                 val path = Path()
                 pathPoints.forEachIndexed { i, p -> if (i == 0) path.moveTo(s(p).x, s(p).y) else path.lineTo(s(p).x, s(p).y) }
                 drawPath(path, Color(0x66FF3B30), style = Stroke(width = state.brush.size * scale, cap = StrokeCap.Round))
+            }
+
+            // Farbaufnahmepunkte: Fadenkreuz mit Nummer (wie Photoshop); der gezogene folgt dem Finger
+            if (showGuides || state.tool == Tool.COLOR_SAMPLER) {
+                val pts = state.colorSamplers.map { Offset(it.x.toFloat(), it.y.toFloat()) }.toMutableList()
+                samplerAt?.let { a -> if (samplerIndex in pts.indices) pts[samplerIndex] = a else pts += a }
+                val dp = density.density
+                markerPaint.textSize = 11f * dp
+                for ((i, pt) in pts.withIndex()) {
+                    val c = s(Offset(pt.x + 0.5f, pt.y + 0.5f))
+                    for ((w, col) in listOf(3f * dp to Color.Black.copy(alpha = 0.5f), 1.2f * dp to Color.White)) {
+                        drawCircle(col, 5f * dp, c, style = Stroke(w))
+                        for ((dx, dy) in listOf(-1f to 0f, 1f to 0f, 0f to -1f, 0f to 1f))
+                            drawLine(col, Offset(c.x + dx * 7f * dp, c.y + dy * 7f * dp), Offset(c.x + dx * 12f * dp, c.y + dy * 12f * dp), w)
+                    }
+                    val lx = c.x + 14f * dp; val ly = c.y + 14f * dp
+                    drawRoundRect(Color.Black.copy(alpha = 0.7f), Offset(lx - 8f * dp, ly - 9f * dp), Size(16f * dp, 18f * dp), androidx.compose.ui.geometry.CornerRadius(5f * dp))
+                    drawIntoCanvas { cv -> cv.nativeCanvas.drawText("${i + 1}", lx, ly + 4f * dp, markerPaint) }
+                }
             }
 
             // Hilfslinien (über die ganze Ansicht) und gerade gezogene Hilfslinie

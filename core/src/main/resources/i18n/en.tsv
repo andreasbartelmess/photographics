@@ -978,7 +978,6 @@ Keine Photoshop-Datei (Signatur fehlt)	Not a Photoshop file (signature missing)
 Unbekannte PSD-Version {0}	Unknown PSD version {0}
 Ungültige Bildgröße {0}x{1}	Invalid image size {0}x{1}
 Nicht unterstützte Farbtiefe {0} Bit	Unsupported bit depth {0} bit
-PSB (Großformat) – Zusatzdaten werden beim Speichern als PSD nicht übernommen.	PSB (large document) – additional data is not kept when saving as PSD.
 {0}-Bit-Dokument wurde in 8 Bit pro Kanal umgewandelt.	{0}-bit document was converted to 8 bits per channel.
 Ungültige Signatur im Ebeneneintrag: {0}	Invalid signature in layer record: {0}
 Adobe Photoshop Document Data Block	Adobe Photoshop Document Data Block
@@ -992,7 +991,6 @@ ZIP-Daten beschädigt	ZIP data damaged
 {0}-Dokument wurde mit dem eingebetteten Profil „{1}“ in „{2}“ umgewandelt.	{0} document was converted to “{2}” using the embedded profile “{1}”.
 Lab-Dokument wurde in „{0}“ umgewandelt.	Lab document was converted to “{0}”.
 Farbmodus {0} wurde ohne Farbprofil in RGB umgewandelt (Farben können abweichen).	Color mode {0} was converted to RGB without a color profile (colors may differ).
-Dokument zu groß für PSD (über 4 GB Ebenendaten)	Document too large for PSD (more than 4 GB of layer data)
 Hindurchwirken	Pass Through
 Normal	Normal
 Sprenkeln	Dissolve
@@ -1700,3 +1698,271 @@ Modell	Model
 {0} (nicht geladen)	{0} (not downloaded)
 KI-Modell für Entfernen und Füllen	AI model for removing and filling
 KI-Modelle verwalten …	Manage AI models …
+Textebene bearbeiten	Edit Type Layer
+Metrisch	Metrics
+Optisch	Optical
+Großbuchstaben	All Caps
+Hochgestellt	Superscript
+Tiefgestellt	Subscript
+Linksbündig	Left align
+Rechtsbündig	Right align
+Blocksatz, letzte Zeile links	Justify last left
+Blocksatz, letzte Zeile zentriert	Justify last centered
+Blocksatz, letzte Zeile rechts	Justify last right
+Blocksatz, alle Zeilen	Justify all
+Adobe-Alle-Zeilen-Setzer	Adobe Every-line Composer
+Adobe-Ein-Zeilen-Setzer	Adobe Single-line Composer
+Ohne	None
+Schärfer	Crisp
+Stark	Strong
+Abrunden	Smooth
+Bogen	Arc
+Bogen unten	Arc Lower
+Bogen oben	Arc Upper
+Torbogen	Arch
+Wulst	Bulge
+Muschel unten	Shell Lower
+Muschel oben	Shell Upper
+Flagge	Flag
+Welle	Wave
+Fisch	Fish
+Ansteigend	Rise
+Fischauge	Fisheye
+Stauchen	Squeeze
+Wirbel	Twist
+Zeichen und Absatz	Character and Paragraph
+Schriftfamilie	Font family
+Schriftschnitt	Font style
+Schriftgröße (pt)	Font size (pt)
+Verkrümmten Text erstellen	Create warped text
+Zeichen- und Absatzbedienfeld	Character and Paragraph panels
+Übernehmen (Strg+Eingabe)	Commit (Ctrl+Enter)
+Zeichen	Character
+Schnitt	Style
+Größe (pt)	Size (pt)
+Schriftgröße	Font size
+Auto	Auto
+Zeilenabstand (pt)	Leading (pt)
+Unterschneidung	Kerning
+Unterschneidung zwischen Zeichen	Kerning between characters
+Manuell (1/1000 Geviert)	Manual (1/1000 em)
+Abstand nach dem Zeichen vor dem Cursor	Space after the character before the cursor
+Laufweite (1/1000 Geviert)	Tracking (1/1000 em)
+Vertikal skalieren (%)	Vertical scale (%)
+Vertikal skalieren	Vertical scale
+Horizontal skalieren (%)	Horizontal scale (%)
+Horizontal skalieren	Horizontal scale
+Grundlinienversatz (pt)	Baseline shift (pt)
+Grundlinienversatz	Baseline shift
+Faux fett (Strg+Umschalt+B)	Faux Bold (Ctrl+Shift+B)
+Faux kursiv (Strg+Umschalt+I)	Faux Italic (Ctrl+Shift+I)
+Großbuchstaben (Strg+Umschalt+K)	All Caps (Ctrl+Shift+K)
+Kapitälchen (Strg+Umschalt+H)	Small Caps (Ctrl+Shift+H)
+Unterstrichen (Strg+Umschalt+U)	Underline (Ctrl+Shift+U)
+Durchgestrichen	Strikethrough
+Standardligaturen	Standard Ligatures
+Bedingte Ligaturen	Discretionary Ligatures
+Schwungschrift	Swash
+Stilistische Alternativen	Stylistic Alternates
+Titelschriftvarianten	Titling Alternates
+Ordinalzeichen	Ordinals
+Brüche	Fractions
+Mediävalziffern	Oldstyle figures
+Deutsch	German
+Deutsch (Schweiz)	German (Switzerland)
+Englisch (USA)	English (USA)
+Englisch (GB)	English (UK)
+Französisch	French
+Italienisch	Italian
+Spanisch	Spanish
+Niederländisch	Dutch
+Polnisch	Polish
+Portugiesisch	Portuguese
+Sprache (Silbentrennung)	Language (hyphenation)
+Absatz	Paragraph
+Einzug links (pt)	Indent left (pt)
+Einzug am linken Rand	Indent left margin
+Einzug rechts (pt)	Indent right (pt)
+Einzug am rechten Rand	Indent right margin
+Einzug erste Zeile (pt)	Indent first line (pt)
+Einzug erste Zeile	Indent first line
+Abstand davor (pt)	Space before (pt)
+Abstand vor dem Absatz	Space before paragraph
+Abstand danach (pt)	Space after (pt)
+Abstand nach dem Absatz	Space after paragraph
+Auto-Zeilenabstand (%)	Auto leading (%)
+Automatischer Zeilenabstand	Auto leading
+Setzer	Composer
+Absatzsetzer	Paragraph composer
+Silbentrennung	Hyphenate
+Blocksatz	Justification
+Min.	Min.
+Opt.	Desired
+Max.	Max.
+Wortabstand %	Word spacing %
+Zeichenabstand %	Letter spacing %
+Glyphenskalierung %	Glyph scaling %
+Textebene	Type layer
+In Absatztext umwandeln	Convert to Paragraph Text
+In Punkttext umwandeln	Convert to Point Text
+Text verkrümmen …	Warp Text …
+Text verkrümmen	Warp Text
+Biegung (%)	Bend (%)
+Horizontale Verzerrung (%)	Horizontal distortion (%)
+Vertikale Verzerrung (%)	Vertical distortion (%)
+Motiv auswählen	Select Subject
+Motiv	Subject
+Kein Motiv gefunden.	No subject found.
+Trennt das Hauptmotiv vom Hintergrund, mit feinen Rändern wie Haaren. Rechnet mit 1024 × 1024 Pixeln.	Separates the main subject from the background, with fine edges such as hair. Works at 1024 × 1024 pixels.
+Hauptmotiv per KI auswählen (Auswahl › Motiv)	Select the main subject with AI (Select › Subject)
+MIT (ZhengPeng7)	MIT (ZhengPeng7)
+Himmel auswählen	Select Sky
+Himmel	Sky
+MIT (xiongzhu666)	MIT (xiongzhu666)
+Erkennt den Himmel, auch hinter Ästen und zwischen Bergen. Rechnet mit 320 × 320 Pixeln.	Detects the sky, also behind branches and between mountains. Works at 320 × 320 pixels.
+Auswahl	Selection
+Ebenenmaske	Layer Mask
+Neue Ebene	New Layer
+Neue Ebene mit Ebenenmaske	New Layer with Layer Mask
+Auswählen und maskieren	Select and Mask
+Auswählen und maskieren …	Select and Mask …
+Überlagerung	Overlay
+Auf Schwarz	On Black
+Auf Weiß	On White
+Laufende Ameisen	Marching Ants
+Ansicht	View
+Auswahl durch das Hauptmotiv ersetzen, danach verfeinern	Replace the selection with the main subject, then refine it
+Kantenerkennung	Edge Detection
+Radius (px)	Radius (px)
+Smartradius	Smart Radius
+Globale Verbesserungen	Global Refinements
+Abrunden	Smooth
+Weiche Kante (px)	Feather (px)
+Kontrast (%)	Contrast (%)
+Kante verschieben (%)	Shift Edge (%)
+Ausgabe	Output Settings
+Farben dekontaminieren	Decontaminate Colors
+Stärke (%)	Amount (%)
+Ausgabe in	Output To
+Zuerst eine Auswahl erstellen (z. B. Auswahl › Motiv).	Make a selection first (e.g. Select › Subject).
+KI-Auswahl fehlgeschlagen: {0}	AI selection failed: {0}
+Aufnahmebereich	Sample Size
+1 Pixel	Point Sample
+{0} × {0} Durchschnitt	{0} by {0} Average
+Im Bild ziehen: Sättigung ändern, mit Strg den Farbton	Drag in image to change saturation, Ctrl-drag to change hue
+Pipette: Farbbereich aus dem Bild aufnehmen	Eyedropper: sample a color range from the image
+Zum Bereich hinzufügen (Umschalt+Klick)	Add to Sample (Shift-click)
+Vom Bereich abziehen (Alt+Klick)	Subtract from Sample (Alt-click)
+Pipetten und Bildregler nehmen die Farbe unter der Einstellungsebene auf. Aufnahmebereich wie bei der Pipette.	Eyedroppers and the on-image tool sample the color below the adjustment layer. Sample size as set for the Eyedropper tool.
+Grau hat keinen Farbton – bitte eine Farbe anklicken.	Gray has no hue – please click a color.
+Im Bild ziehen: Punkt der Kurve an dieser Stelle setzen und auf/ab bewegen	Drag in image: add a curve point for this tone and move it up or down
+Im Bild klicken, um den Schwarzpunkt festzulegen	Sample in image to set black point
+Im Bild klicken, um den Graupunkt festzulegen	Sample in image to set gray point
+Im Bild klicken, um den Weißpunkt festzulegen	Sample in image to set white point
+Pipetten: Schwarz-, Grau- und Weißpunkt wie in Photoshop (je Kanal). Aufnahmebereich wie bei der Pipette.	Eyedroppers: black, gray and white point as in Photoshop (per channel). Sample size as set for the Eyedropper tool.
+Klicken: Punkt hinzufügen · aus dem Feld ziehen: entfernen · Pipetten: Schwarz-, Grau-, Weißpunkt · Hand: im Bild ziehen	Click: add point · drag out of the field: remove · eyedroppers: black, gray, white point · hand: drag in image
+Pipetten: Schwarz-, Grau-, Weißpunkt · Hand: im Bild ziehen	Eyedroppers: black, gray, white point · hand: drag in image
+Überlappende Formbereiche ausschließen	Exclude Overlapping Shapes
+Formen kombinieren	Combine Shapes
+Vordere Form subtrahieren	Subtract Front Shape
+Schnittmenge von Formbereichen	Intersect Shape Areas
+Beschneidungspfad	Clipping Path
+Pfad als Beschneidungspfad festlegen (Freisteller für Layout-Programme, in der PSD gespeichert)	Use a path as clipping path (cut-out for layout applications, saved in the PSD)
+Zuerst den Arbeitspfad speichern – nur gesicherte Pfade können Beschneidungspfad sein.	Save the work path first – only saved paths can be a clipping path.
+Kurvennäherung (Gerätepixel, 0 = Standard des Druckers)	Flatness (device pixels, 0 = printer default)
+Pfadvorgang	Path Operations
+Farbaufnahme-Werkzeug	Color Sampler Tool
+Farbaufnahme löschen	Delete Color Sampler
+Höchstens {0} Farbaufnahmepunkte – mit Alt+Klick einen löschen.	At most {0} color samplers – Alt+click one to delete it.
+Farbaufnahme verschieben	Move Color Sampler
+Farbaufnahme setzen	Place Color Sampler
+Farbaufnahmen löschen	Delete Color Samplers
+Alle Farbaufnahmepunkte löschen	Delete all color samplers
+Klicken: Messpunkt setzen (bis 10) · ziehen: verschieben · Alt+Klick: löschen · Werte im Info-Bedienfeld	Click: place sampler (up to 10) · drag: move · Alt+click: delete · values in the Info panel
+Mit dem Farbaufnahme-Werkzeug (I) bis zu zehn Messpunkte setzen; Alt+Klick löscht, aus dem Bild ziehen ebenfalls.	Place up to ten samplers with the Color Sampler tool (I); Alt+click or dragging out of the image deletes them.
+RGB-Farbe	RGB Color
+HSB-Farbe	HSB Color
+Lab-Farbe	Lab Color
+Web-Farbe	Web Color
+Info	Info
+Tippen: Messpunkt setzen (bis 10) · ziehen: verschieben · aus dem Bild ziehen: löschen · Werte im Reiter „Info“	Tap: place sampler (up to 10) · drag: move · drag out of the image: delete · values in the “Info” tab
+Mit dem Farbaufnahme-Werkzeug bis zu zehn Messpunkte setzen; aus dem Bild ziehen löscht sie.	Place up to ten samplers with the Color Sampler tool; drag them out of the image to delete.
+Mischen, wenn	Blend If
+Diese Ebene	This Layer
+Darunter liegende Ebene	Underlying Layer
+Alt beim Ziehen teilt einen Regler für einen weichen Übergang.	Alt-drag splits a slider for a smooth transition.
+Transparenz	Transparency
+Graustufen (sRGB-Kurve)	Grayscale (sRGB curve)
+{0} (als RGB)	{0} (as RGB)
+Modus: RGB-Farbe	Mode: RGB Color
+Modus: Graustufen	Mode: Grayscale
+In Graustufen umgewandelt	Converted to grayscale
+In RGB-Farbe umgewandelt	Converted to RGB color
+Verlaufsumsetzung	Gradient Map
+Klassisch	Classic
+Glatt	Smooth
+Streifen	Stripes
+Benutzerdefiniert	Custom
+Glättung %	Smoothness %
+Dithern	Dither
+Schwarz, Weiß	Black, White
+Weiß, Schwarz	White, Black
+Kühles Blau	Cool Blue
+Teal und Orange	Teal and Orange
+Violett, Orange	Violet, Orange
+Infrarot	Infrared
+Vorgabe wählen …	Choose preset …
+Unter dem Balken tippen: Unterbrechung hinzufügen · nach unten wegziehen: löschen	Tap below the bar to add a stop · drag down to remove
+Farbunterbrechung {0} von {1}	Color stop {0} of {1}
+Unterbrechung löschen	Delete stop
+Mittelpunkt	Midpoint
+Farbe der Unterbrechung	Stop color
+Mittelpunkt zur vorigen Unterbrechung (%)	Midpoint to the previous stop (%)
+Vektormaske hinzufügen	Add Vector Mask
+Vektormaske löschen	Delete Vector Mask
+Vektormaske aktivieren	Enable Vector Mask
+Vektormaske deaktivieren	Disable Vector Mask
+Vektormaske bearbeiten	Edit Vector Mask
+Vektormaske rastern	Rasterize Vector Mask
+Vektormaske: alles einblenden	Vector mask: reveal all
+Vektormaske aus Pfad	Vector mask from path
+Kein Pfad gewählt – erst im Pfade-Bedienfeld einen Pfad wählen oder zeichnen.	No path selected – select or draw a path in the Paths panel first.
+Vektormaske – Klick: ein/aus	Vector mask – click: on/off
+Vektormaske	Vector Mask
+Alles einblenden	Reveal All
+Alles ausblenden	Hide All
+Aktueller Pfad	Current Path
+Vektormaske aktivieren/deaktivieren	Enable/Disable Vector Mask
+Reflektiert	Reflected
+Raute	Diamond
+Füllfarbe	Fill color
+Farbfüllung {0}	Color Fill {0}
+Verlaufsfüllung {0}	Gradient Fill {0}
+Neue Füllebene	New Fill Layer
+Füllung ändern	Change Fill
+Füllung bearbeiten	Edit fill
+Volltonfarbe	Solid Color
+Verlaufsfüllung	Gradient Fill
+Farbe antippen zum Ändern	Tap the color to change it
+Art	Style
+Versatz waagerecht	Horizontal offset
+Versatz senkrecht	Vertical offset
+Neue Füll- oder Einstellungsebene	New fill or adjustment layer
+Volltonfarbe …	Solid Color …
+Verlauf …	Gradient …
+Deckkraft der Unterbrechung (%)	Stop opacity (%)
+Füllebene	Fill layer
+Erweiterte Fülloptionen	Advanced Blending
+Aussparung	Knockout
+Flach	Shallow
+Interne Effekte als Gruppe füllen	Blend Interior Effects as Group
+Schnittmaske als Gruppe füllen	Blend Clipped Layers as Group
+Erweiterte Fülloptionen ausblenden	Hide advanced blending
+Erweiterte Fülloptionen …	Advanced blending …
+Breiter oder höher als {0} Pixel: als PSB (Großformat) speichern.	Wider or taller than {0} pixels: save as PSB (Large Document Format).
+Breiter oder höher als {0} Pixel: auch als PSB nicht speicherbar.	Wider or taller than {0} pixels: cannot be saved, not even as PSB.
+Dokument zu groß für PSD (über 4 GB Ebenendaten): als PSB (Großformat) speichern.	Document too large for PSD (over 4 GB of layer data): save as PSB (Large Document Format).
+Photoshop-Großformat (PSB)	Photoshop Large Document (PSB)
+Früheren Wert verwenden	Use Legacy
+Sättigung der Filterfarbe	Filter color saturation
+Helligkeit der Filterfarbe	Filter color lightness

@@ -91,6 +91,9 @@ fun AdjustmentPanel(
     clipped: Boolean? = null,
     onToggleClip: () -> Unit = {},
     onCompare: ((Boolean) -> Unit)? = null,
+    /** Pipette/Bildregler an- bzw. abmelden (Klicks im Bild gehen dann an das Bedienfeld). */
+    onPicker: (de.photographics.app.AdjustPicker?) -> Unit = {},
+    onHint: (String) -> Unit = {},
 ) {
     val current by rememberUpdatedState(adjustment)
     PanelCard(adjustment.type.icon, adjustment.label, modifier, onCompare = onCompare, actions = {
@@ -107,9 +110,45 @@ fun AdjustmentPanel(
         }
         if (adjustment is de.photographics.core.adjust.ColorLookupAdj) {
             LutChooser(adjustment, lutLibrary, onPick = onChange, onLoad = onLoadLut)
+        } else if (adjustment is de.photographics.core.adjust.HueSaturationAdj) {
+            HueSatControls(adjustment, onChange, onPicker, onHint)
+        } else if (adjustment is de.photographics.core.adjust.GradientMapAdj) {
+            GradientMapControls(adjustment, onChange)
+        } else if (adjustment is de.photographics.core.adjust.LevelsAdj) {
+            LevelsControls(adjustment, onChange, onPicker)
         } else if (adjustment is CurvesAdj) {
             // Kanal: 0 = RGB (Gesamtkurve), 1–3 = Rot/Grün/Blau
             var channel by remember { mutableStateOf(0) }
+            var mode by remember { mutableStateOf(-1) }
+            // Bildregler: angefasster Punkt (Index) und seine Ausgabe beim Drücken
+            var grab by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+            RegisterPicker(mode >= 0, onPicker, object : de.photographics.app.AdjustPicker {
+                override fun press(color: Int, shift: Boolean, alt: Boolean) {
+                    val a = current as? CurvesAdj ?: return
+                    val c = color and 0xFFFFFF
+                    when (mode) {
+                        TONE_TARGET -> {
+                            val (pts, i) = de.photographics.core.adjust.Eyedroppers.curveGrab(curveOf(a, channel) ?: IDENTITY,
+                                de.photographics.core.adjust.Eyedroppers.curveInput(c, channel))
+                            grab = i to pts[i].second
+                            onChange(withCurve(a, channel, pts))
+                        }
+                        TONE_BLACK -> onChange(de.photographics.core.adjust.Eyedroppers.curvesBlack(a, c))
+                        TONE_WHITE -> onChange(de.photographics.core.adjust.Eyedroppers.curvesWhite(a, c))
+                        else -> onChange(de.photographics.core.adjust.Eyedroppers.curvesGray(a, c))
+                    }
+                }
+                override fun drag(dx: Float, dy: Float, ctrl: Boolean) {
+                    val (i, y0) = grab ?: return
+                    val a = current as? CurvesAdj ?: return
+                    val pts = (curveOf(a, channel) ?: IDENTITY).sortedBy { it.first }.toMutableList()
+                    if (i !in pts.indices) return
+                    pts[i] = pts[i].first to (y0 - dy.roundToInt()).coerceIn(0, 255)
+                    onChange(withCurve(a, channel, pts))
+                }
+                override fun release() { grab = null }
+            })
+            ToneDropperRow(mode, { mode = it }, withTarget = true)
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 val labels = listOf(tr("RGB"), tr("Rot"), tr("Grün"), tr("Blau"))
                 labels.forEachIndexed { i, label ->
@@ -126,7 +165,8 @@ fun AdjustmentPanel(
                 onChange = { pts -> onChange(withCurve(current as CurvesAdj, ch, pts)) },
                 histogram = histogram, channel = ch,
             )
-            Text(tr("Punkt antippen/ziehen; neue Punkte durch Tippen auf die Kurve, entfernen durch Ziehen aus dem Feld."),
+            Text(tr("Punkt antippen/ziehen; neue Punkte durch Tippen auf die Kurve, entfernen durch Ziehen aus dem Feld.") + " " +
+                tr("Pipetten: Schwarz-, Grau-, Weißpunkt · Hand: im Bild ziehen"),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             val params = adjustment.params()

@@ -28,6 +28,7 @@ enum class Tool(val label: String, val icon: String, val key: Char?) {
     GRADIENT(tr("Verlauf"), "pg-gradient-symbolic", 'g'),
     BUCKET(tr("Füllwerkzeug"), "pg-bucket-symbolic", 'g'),
     EYEDROPPER(tr("Pipette"), "pg-eyedropper-symbolic", 'i'),
+    COLOR_SAMPLER(tr("Farbaufnahme-Werkzeug"), "pg-color-sampler-symbolic", 'i'),
     RULER(tr("Linealwerkzeug"), "pg-ruler-symbolic", 'i'),
     SPOT_HEAL(tr("Bereichsreparatur"), "pg-heal-symbolic", 'j'),
     HEAL(tr("Reparatur-Pinsel"), "pg-heal-symbolic", null),
@@ -67,7 +68,7 @@ enum class ToolGroup(val label: String, val tools: List<Tool>) {
     SELECT(tr("Auswahl"), listOf(Tool.SELECT, Tool.LASSO, Tool.POLY_LASSO)),
     OBJECT(tr("Objektauswahl"), listOf(Tool.OBJECT_SELECT, Tool.QUICK_SELECT, Tool.WAND)),
     CROP(tr("Zuschnitt"), listOf(Tool.CROP)),
-    PICK(tr("Pipette"), listOf(Tool.EYEDROPPER, Tool.RULER)),
+    PICK(tr("Pipette"), listOf(Tool.EYEDROPPER, Tool.COLOR_SAMPLER, Tool.RULER)),
     PAINT(tr("Malen"), listOf(Tool.BRUSH, Tool.PENCIL)),
     ERASE(tr("Radiergummi"), listOf(Tool.ERASER, Tool.BG_ERASER, Tool.MAGIC_ERASER)),
     FILL(tr("Verlauf und Füllen"), listOf(Tool.GRADIENT, Tool.BUCKET)),
@@ -116,6 +117,8 @@ data class ToolOptions(
     val spongeSaturate: Boolean = false,
     val liquifyMode: LiquifyMode = LiquifyMode.PUSH,
     val eyedropperToBg: Boolean = false,
+    /** Aufnahmebereich der Pipetten (Seitenlänge in Pixeln: 1 = Punkt, 3 = 3×3 …) wie in Photoshop. */
+    val sampleSize: Int = 1,
     val autoSelectLayer: Boolean = false,
     val cropAspect: CropAspect? = null,
     val cropDeleteCropped: Boolean = true,
@@ -125,6 +128,8 @@ data class ToolOptions(
     val cropPerspective: Boolean = false,
     /** Formwerkzeuge und Zeichenstift: Formebene anlegen (sonst Arbeitspfad). */
     val shapeLayerMode: Boolean = true,
+    /** Pfadvorgang neuer Teilpfade im Modus „Pfad“ (Photoshop: Formen kombinieren …). */
+    val pathOp: de.photographics.core.vector.PathOp = de.photographics.core.vector.PathOp.ADD,
     /** Füllung mit der Vordergrundfarbe; Kontur in [strokeColor]. */
     val shapeFill: Boolean = true,
     val shapeStroke: Boolean = false,

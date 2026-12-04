@@ -42,6 +42,7 @@ class Session(val editor: Editor, @Volatile var file: File?, @Volatile var name:
                     c.mask?.enabled ?: false, c.lockTransparency, c.fillOpacity, c.mask?.linked ?: true,
                     expanded = (c as? GroupLayer)?.expanded ?: false, parentId = if (g === doc.root) 0 else g.id, index = i,
                     childCount = (c as? GroupLayer)?.children?.size ?: 0,
+                    vectorMask = c.vectorMask?.enabled,
                     smartFilters = (c as? SmartLayer)?.smartFilters?.filters?.map { f ->
                         SmartFilterRow(f.label, f.enabled, f.blendMode, f.opacity, f.gallery != null || de.photographics.core.filters.FilterCatalog.byId(f.filterId) != null)
                     } ?: emptyList(),
@@ -57,7 +58,8 @@ class Session(val editor: Editor, @Volatile var file: File?, @Volatile var name:
         dirty = !h.atSavedState || floating != null
         return DocState(doc.width, doc.height, rows, h.undoLabel, h.redoLabel, dirty,
             sel?.outlines ?: emptyList(), sel != null, doc.dpi, doc.colorProfile.description, h.entries, doc.guides,
-            doc.workPath, doc.paths, (doc.activeLayer as? de.photographics.core.doc.ShapeLayer)?.docPath(), doc.channels.map { it.name }, doc.bitDepth, h.changeCount)
+            doc.workPath, doc.paths, (doc.activeLayer as? de.photographics.core.doc.ShapeLayer)?.docPath(), doc.channels.map { it.name }, doc.bitDepth, h.changeCount,
+            doc.colorSamplers, doc.colorProfile, doc.grayMode != null)
     }
 
     private fun kindOf(l: Layer) = when (l) {
@@ -66,6 +68,7 @@ class Session(val editor: Editor, @Volatile var file: File?, @Volatile var name:
         is TextLayer -> LayerRow.Kind.TEXT
         is SmartLayer -> LayerRow.Kind.SMART
         is de.photographics.core.doc.ShapeLayer -> LayerRow.Kind.SHAPE
+        is de.photographics.core.doc.FillLayer -> LayerRow.Kind.FILL
         else -> LayerRow.Kind.PIXEL
     }
 }
@@ -89,6 +92,11 @@ data class DocState(
     val bitDepth: Int = 8,
     /** Änderungszähler des Verlaufs (automatisches Sichern nur nach echten Änderungen neu planen). */
     val changes: Long = 0,
+    /** Farbaufnahmepunkte (Info-Bedienfeld) und Dokumentprofil (für Lab-Werte). */
+    val colorSamplers: List<de.photographics.core.doc.ColorSampler> = emptyList(),
+    val profile: de.photographics.core.color.IccProfile? = null,
+    /** Graustufen-Dokument (Bild › Modus). */
+    val grayscale: Boolean = false,
 ) {
     val canUndo get() = undoLabel != null
     val canRedo get() = redoLabel != null
@@ -104,8 +112,10 @@ data class LayerRow(
     val expanded: Boolean = false, val parentId: Int = 0, val index: Int = 0, val childCount: Int = 0,
     /** Smartfilter (Smartobjekte), unten zuerst angewendet; [smartFiltersVisible] = Augensymbol „Smartfilter“. */
     val smartFilters: List<SmartFilterRow> = emptyList(), val smartFiltersVisible: Boolean = true, val filterMask: Boolean = false,
+    /** Vektormaske vorhanden (null = keine) und aktiv. */
+    val vectorMask: Boolean? = null,
 ) {
-    enum class Kind { PIXEL, GROUP, ADJUSTMENT, TEXT, SMART, SHAPE }
+    enum class Kind { PIXEL, GROUP, ADJUSTMENT, TEXT, SMART, SHAPE, FILL }
 }
 
 /** Ein Smartfilter in der Ebenenliste. */

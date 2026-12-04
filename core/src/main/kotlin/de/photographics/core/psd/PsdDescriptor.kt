@@ -24,6 +24,8 @@ class PsdDescriptor(
     data class EnumValue(val type: String, val value: String)
     data class ClassRef(val name: String, val classId: String)
     class RawData(val bytes: ByteArray)
+    /** Verweis aus genau einem Aufzählungsglied („obj “ mit „Enmr“), z. B. Kanal RGB in Tonwert-/Gradationsfiltern. */
+    data class EnumRef(val classId: String, val type: String, val value: String)
     /** Mehrere Werte mit Einheit („UnFl“), z. B. Koordinaten aller Gitterpunkte einer Verkrümmung. */
     class UnitFloats(val unit: String, val values: DoubleArray)
     /**
@@ -66,7 +68,7 @@ class PsdDescriptor(
             "type", "GlbC" -> ClassRef(r.unicode(), readKey(r))
             "alis" -> RawData(r.bytes(r.i32()))
             "tdta" -> RawData(r.bytes(r.i32()))
-            "obj " -> { readReference(r); null }
+            "obj " -> readReference(r)
             "ObAr" -> {
                 val count = r.i32()
                 val name = r.unicode()
@@ -85,18 +87,21 @@ class PsdDescriptor(
             else -> throw PsdFormatException(tr("Unbekannter Descriptor-Typ {0}", type))
         }
 
-        private fun readReference(r: BinaryReader) {
+        /** Nur ein einzelnes „Enmr“ wird behalten ([EnumRef]), andere Verweise lesen wir als null. */
+        private fun readReference(r: BinaryReader): EnumRef? {
             val n = r.i32()
+            var single: EnumRef? = null
             repeat(n) {
                 when (r.ascii(4)) {
                     "prop" -> { r.unicode(); readKey(r); readKey(r) }
                     "Clss" -> { r.unicode(); readKey(r) }
-                    "Enmr" -> { r.unicode(); readKey(r); readKey(r); readKey(r) }
+                    "Enmr" -> { r.unicode(); val c = readKey(r); val t = readKey(r); val v = readKey(r); if (n == 1) single = EnumRef(c, t, v) }
                     "rele" -> { r.unicode(); readKey(r); r.i32() }
                     "Idnt", "indx" -> r.i32()
                     "name" -> { r.unicode(); readKey(r); r.unicode() }
                 }
             }
+            return single
         }
 
         /** [terminatedName]: Name mit abschließender Null wie in Photoshops Ebenen-Metadaten. */
@@ -110,8 +115,14 @@ class PsdDescriptor(
             }
         }
 
+        /**
+         * Vierbuchstabige Schlüssel, die Photoshop als String-ID (mit Länge) schreibt – als Char-ID
+         * (Länge 0) wären sie eine andere Kennung (z. B. die Verkrümmung „warp“ von Textebenen).
+         */
+        private val STRING_IDS_4 = setOf("warp")
+
         private fun writeKey(w: BinaryWriter, k: String) {
-            if (k.length == 4) { w.i32(0); w.ascii(k) } else { w.i32(k.length); w.ascii(k) }
+            if (k.length == 4 && k !in STRING_IDS_4) { w.i32(0); w.ascii(k) } else { w.i32(k.length); w.ascii(k) }
         }
 
         private fun writeValue(w: BinaryWriter, v: Any?) {
@@ -127,6 +138,7 @@ class PsdDescriptor(
                 is Boolean -> { w.ascii("bool"); w.u8(if (v) 1 else 0) }
                 is ClassRef -> { w.ascii("type"); w.unicodeNoTerm(v.name); writeKey(w, v.classId) }
                 is RawData -> { w.ascii("tdta"); w.i32(v.bytes.size); w.bytes(v.bytes) }
+                is EnumRef -> { w.ascii("obj "); w.i32(1); w.ascii("Enmr"); w.unicodeNoTerm(""); writeKey(w, v.classId); writeKey(w, v.type); writeKey(w, v.value) }
                 is UnitFloats -> { w.ascii("UnFl"); w.ascii(v.unit); w.i32(v.values.size); v.values.forEach { w.f64(it) } }
                 is ObjectArray -> {
                     w.ascii("ObAr"); w.i32(v.count); w.unicode(v.name); writeKey(w, v.classId); w.i32(v.items.size)

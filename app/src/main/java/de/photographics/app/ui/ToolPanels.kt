@@ -59,6 +59,7 @@ import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Colorize
+import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.Healing
@@ -115,6 +116,7 @@ val Tool.icon: ImageVector
         Tool.BURN -> Icons.Filled.Brightness3
         Tool.SPONGE -> Icons.Filled.InvertColors
         Tool.EYEDROPPER -> Icons.Filled.Colorize
+        Tool.COLOR_SAMPLER -> Icons.Filled.GpsFixed
         Tool.TRANSFORM -> Icons.Filled.Transform
         Tool.TEXT -> Icons.Filled.TextFields
         Tool.SMUDGE -> Icons.Filled.Gesture
@@ -154,7 +156,7 @@ enum class ToolGroup(val label: String, val tools: List<Tool>) {
     MOVE(tr("Bewegen"), listOf(Tool.MOVE, Tool.TRANSFORM)),
     SELECT(tr("Auswahl"), listOf(Tool.SELECT)),
     CROP(tr("Zuschnitt"), listOf(Tool.CROP)),
-    PAINT(tr("Malen"), listOf(Tool.BRUSH, Tool.PENCIL, Tool.GRADIENT, Tool.BUCKET, Tool.EYEDROPPER)),
+    PAINT(tr("Malen"), listOf(Tool.BRUSH, Tool.PENCIL, Tool.GRADIENT, Tool.BUCKET, Tool.EYEDROPPER, Tool.COLOR_SAMPLER)),
     ERASE(tr("Radiergummi"), listOf(Tool.ERASER, Tool.BG_ERASER, Tool.MAGIC_ERASER)),
     RETOUCH(tr("Retusche"), listOf(Tool.SPOT_HEAL, Tool.AI_REMOVE, Tool.HEAL, Tool.CLONE, Tool.PATCH, Tool.RED_EYE)),
     FOCUS(tr("Schärfe"), listOf(Tool.BLUR, Tool.SHARPEN, Tool.SMUDGE, Tool.LIQUIFY)),
@@ -455,6 +457,7 @@ fun ToolOptionsBar(state: EditorUiState, vm: EditorViewModel, onFeatherClick: ()
                     Divider()
                     Segmented(listOf(tr("Form") to true, tr("Pfad") to false), o.layerMode) { v -> vm.setShapeOptions { it.copy(layerMode = v) } }
                     if (state.tool == Tool.SHAPE) Segmented(de.photographics.app.ShapeKind.entries.map { it.label to it }, o.kind) { v -> vm.setShapeOptions { it.copy(kind = v) } }
+                    if (!o.layerMode) PathOpChoice(o.pathOp) { v -> vm.setShapeOptions { it.copy(pathOp = v) } }
                     if (o.layerMode) {
                         ToggleChip(tr("Füllung"), o.fill) { vm.setShapeOptions { it.copy(fill = !it.fill) } }
                         ToggleChip(tr("Kontur"), o.stroke) { vm.setShapeOptions { it.copy(stroke = !it.stroke) } }
@@ -533,7 +536,13 @@ fun ToolOptionsBar(state: EditorUiState, vm: EditorViewModel, onFeatherClick: ()
                     Hint(if (state.autoSelectLayer) tr("Angetippte Ebene ziehen · Strg: aktive Ebene · zwei Finger: Ansicht")
                         else tr("Aktive Ebene ziehen · Strg: angetippte Ebene · zwei Finger: Ansicht"))
                 }
+                Tool.COLOR_SAMPLER -> {
+                    SampleSizeChoice(state.sampleSize, vm::setSampleSize)
+                    TextButton(onClick = { vm.clearSamplers() }, enabled = state.colorSamplers.isNotEmpty()) { Text(tr("Löschen")) }
+                    Hint(tr("Tippen: Messpunkt setzen (bis 10) · ziehen: verschieben · aus dem Bild ziehen: löschen · Werte im Reiter „Info“"))
+                }
                 Tool.EYEDROPPER -> {
+                    SampleSizeChoice(state.sampleSize, vm::setSampleSize)
                     FilterChip(
                         selected = state.eyedropperToBg, onClick = { vm.setEyedropperToBg(!state.eyedropperToBg) },
                         label = { Text(tr("In Hintergrundfarbe")) },
@@ -583,6 +592,34 @@ private fun OptionSlider(label: String, display: String, value: Float, range: Cl
             Text(display, style = MaterialTheme.typography.labelMedium)
         }
         Slider(value, onChange, valueRange = range)
+    }
+}
+
+/** Aufnahmebereich der Pipette (wie Photoshop): gilt auch für die Pipetten der Korrekturen. */
+@Composable
+fun SampleSizeChoice(size: Int, onChange: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { open = true }) { Text(sampleSizeName(size), maxLines = 1) }
+        DropdownMenu(open, { open = false }) {
+            for (n in SAMPLE_SIZES) DropdownMenuItem(text = { Text(sampleSizeName(n)) }, onClick = { open = false; onChange(n) })
+        }
+    }
+}
+
+val SAMPLE_SIZES = listOf(1, 3, 5, 11, 31, 51, 101)
+fun sampleSizeName(n: Int) = if (n <= 1) tr("1 Pixel") else tr("{0} × {0} Durchschnitt", n)
+
+/** Pfadvorgang neuer Teilpfade (wie Photoshops Optionsleiste). */
+@Composable
+private fun PathOpChoice(op: de.photographics.core.vector.PathOp, onChange: (de.photographics.core.vector.PathOp) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { open = true }) { Text(op.label, maxLines = 1) }
+        DropdownMenu(open, { open = false }) {
+            for (m in de.photographics.core.vector.PathOp.entries.sortedBy { listOf(1, 2, 3, 0).indexOf(it.psd) })
+                DropdownMenuItem(text = { Text(m.label) }, onClick = { open = false; onChange(m) })
+        }
     }
 }
 

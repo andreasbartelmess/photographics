@@ -86,11 +86,37 @@ object PsdLinked {
         val warp = d.descriptor("warp")
         val style = (warp?.get("warpStyle") as? PsdDescriptor.EnumValue)?.value
         val nonAffine = (d["nonAffineTransform"] as? List<*>)?.mapNotNull { (it as? Number)?.toDouble() }
-        // Verkrümmt (Photoshop-Verkrümmen oder Gitter) können wir nicht nachbilden
-        val warped = (style != null && style != "warpNone") || warp?.get("customEnvelopeWarp") != null ||
-            (nonAffine != null && nonAffine.size == 8 && nonAffine.indices.any { kotlin.math.abs(nonAffine[it] - corners[it]) > 1e-6 })
-        Placed(uuid, corners, w, h, warped, d["filterFX"] != null, d.string("placed") ?: uuid, d.descriptor("filterFX"))
+        // Verkrümmt (Photoshop-Verkrümmen oder Gitter) können wir nicht nachbilden. Photoshop speichert „warpCustom“
+        // auch mit unverändertem Gitter (Verkrümmen geöffnet, nichts verschoben) – das ist keine Verkrümmung.
+        val flatCustom = style == "warpCustom" && warp != null && isFlatMesh(warp)
+        val warped = (style != null && style != "warpNone" && !flatCustom) || (warp?.get("customEnvelopeWarp") != null && !flatCustom)
+        // Perspektivisch/Verzerren: „Trnf“ ist dann nur das umschließende Rechteck, das echte Viereck steht in
+        // „nonAffineTransform“ (Ecken der Quelle: oben links, oben rechts, unten rechts, unten links)
+        val quad = nonAffine?.takeIf { it.size == 8 && it.indices.any { i -> kotlin.math.abs(it[i] - corners[i]) > 1e-6 } }?.toDoubleArray()
+        Placed(uuid, quad ?: corners, w, h, warped, d["filterFX"] != null, d.string("placed") ?: uuid, d.descriptor("filterFX"))
     }.getOrNull()
+
+    /**
+     * Gitter von „warpCustom“ unverändert: alle 16 Punkte gleichmäßig über „bounds“ verteilt (auf 1/100 Pixel),
+     * ohne Biegung, Perspektive und Drehung.
+     */
+    internal fun isFlatMesh(warp: PsdDescriptor): Boolean {
+        if ((warp.double("warpValue") ?: 0.0) != 0.0 || (warp.double("warpPerspective") ?: 0.0) != 0.0 ||
+            (warp.double("warpPerspectiveOther") ?: 0.0) != 0.0) return false
+        val mp = warp.descriptor("customEnvelopeWarp")?.get("meshPoints") as? PsdDescriptor.ObjectArray ?: return false
+        val hx = (mp.items["Hrzn"] as? PsdDescriptor.UnitFloats)?.values ?: return false
+        val vy = (mp.items["Vrtc"] as? PsdDescriptor.UnitFloats)?.values ?: return false
+        val u = warp.int("uOrder") ?: 4; val v = warp.int("vOrder") ?: 4
+        if (hx.size != u * v || vy.size != u * v || u < 2 || v < 2) return false
+        val b = warp.descriptor("bounds") ?: return false
+        val l = b.double("Left") ?: return false; val t = b.double("Top ") ?: return false
+        val r = b.double("Rght") ?: return false; val bo = b.double("Btom") ?: return false
+        for (k in hx.indices) {
+            val i = k % u; val j = k / u
+            if (kotlin.math.abs(hx[k] - (l + (r - l) * i / (u - 1))) > 0.01 || kotlin.math.abs(vy[k] - (t + (bo - t) * j / (v - 1))) > 0.01) return false
+        }
+        return true
+    }
 
     /**
      * „SoLd“ für einen eingebetteten Inhalt [uuid] der Größe [w]×[h], dessen Ecken im Dokument bei
@@ -231,9 +257,37 @@ object PsdLinked {
                     p += n
                 }
             }
+            // 16 Bit, ZIP mit Prädiktion (Differenz je Zeile): oberes Byte genügt für die Maske
+            3 -> {
+                val raw = runCatching { java.util.zip.InflaterInputStream(body.inputStream()).readBytes() }.getOrNull() ?: return null
+                if (raw.size < w * h * 2) return null
+                for (y in 0 until h) {
+                    var v = 0
+                    for (x in 0 until w) {
+                        val i = (y * w + x) * 2
+                        v = (v + (((raw[i].toInt() and 0xFF) shl 8) or (raw[i + 1].toInt() and 0xFF))) and 0xFFFF
+                        out[y * w + x] = (v ushr 8).toByte()
+                    }
+                }
+            }
             else -> return null
         }
         return out
+    }
+
+    /** 16-Bit-Ebene als ZIP mit Prädiktion (wie Photoshop in „FEid“ bei 16 Bit): Werte 0..65535 je Zeile. */
+    private fun encodePlane16(w: Int, h: Int, row: (Int, IntArray) -> Unit): ByteArray {
+        val bos = java.io.ByteArrayOutputStream()
+        java.util.zip.DeflaterOutputStream(bos, java.util.zip.Deflater(6)).use { z ->
+            val vals = IntArray(w); val line = ByteArray(w * 2)
+            for (y in 0 until h) {
+                row(y, vals)
+                var prev = 0
+                for (x in 0 until w) { val d = (vals[x] - prev) and 0xFFFF; prev = vals[x]; line[x * 2] = (d ushr 8).toByte(); line[x * 2 + 1] = d.toByte() }
+                z.write(line)
+            }
+        }
+        return bos.toByteArray()
     }
 
     /** Zeilenweise RLE mit 4-Byte-Zeilenlängen (wie Photoshop in „FEid“). */
@@ -253,7 +307,9 @@ object PsdLinked {
      * „FEid“-Eintrag für ein Smartobjekt mit Filtermaske: Photoshop braucht dazu das Bild vor den Filtern
      * (RGB + Transparenz in Dokumentkoordinaten) – nur die Maske allein lässt Photoshop 2026 abstürzen.
      */
-    fun writeFilterEffect(placedId: String, unfiltered: de.photographics.core.image.TileGrid, mask: de.photographics.core.image.TileGrid, docW: Int, docH: Int): ByteArray {
+    fun writeFilterEffect(placedId: String, unfiltered: de.photographics.core.image.TileGrid, mask: de.photographics.core.image.TileGrid, docW: Int, docH: Int,
+                          deep: Boolean = false): ByteArray {
+        if (deep) return writeFilterEffect16(placedId, unfiltered, mask, docW, docH)
         val rect = de.photographics.core.image.IntRect(0, 0, docW, docH)
         val line = IntArray(docW)
         fun plane(shift: Int?) = encodePlane(docW, docH) { y, buf ->
@@ -282,6 +338,39 @@ object PsdLinked {
         val b = body.toByteArray(); e.i32(0); e.i32(b.size); e.bytes(b)
         e.u8(1); e.i32(rect.top); e.i32(rect.left); e.i32(rect.bottom); e.i32(rect.right)
         e.i32(0); e.i32(maskData.size + 2); e.u16(1); e.bytes(maskData)
+        return e.toByteArray()
+    }
+
+    /** Wie [writeFilterEffect] für 16-Bit-Dokumente: Tiefe 16, alle Ebenen ZIP mit Prädiktion (Photoshop 2026). */
+    private fun writeFilterEffect16(placedId: String, unfiltered: de.photographics.core.image.TileGrid, mask: de.photographics.core.image.TileGrid, docW: Int, docH: Int): ByteArray {
+        val rect = de.photographics.core.image.IntRect(0, 0, docW, docH)
+        val line = IntArray(docW)
+        fun plane(shift: Int?) = encodePlane16(docW, docH) { y, vals ->
+            unfiltered.readRect(de.photographics.core.image.IntRect(0, y, docW, y + 1), line)
+            for (x in 0 until docW) {
+                val c = line[x]; val a = c ushr 24
+                vals[x] = (if (shift == null) a else if (a == 0) 255 else (c shr shift) and 0xFF) * 257
+            }
+        }
+        val body = BinaryWriter()
+        body.i32(rect.top); body.i32(rect.left); body.i32(rect.bottom); body.i32(rect.right)
+        body.i32(16); body.i32(24)
+        for (ch in 0 until 26) {
+            val d = when (ch) { 0 -> plane(16); 1 -> plane(8); 2 -> plane(0); 25 -> plane(null); else -> null }
+            if (d == null) { body.i32(0); continue }
+            body.i32(1); body.i64(d.size + 2L); body.u16(3); body.bytes(d)
+        }
+        val maskData = encodePlane16(docW, docH) { y, vals ->
+            mask.readRect(de.photographics.core.image.IntRect(0, y, docW, y + 1), line)
+            for (x in 0 until docW) vals[x] = line[x].coerceIn(0, 255) * 257
+        }
+        val e = BinaryWriter()
+        val id = placedId.toByteArray(Charsets.US_ASCII)
+        e.u8(id.size); e.bytes(id)
+        e.i32(1)
+        val b = body.toByteArray(); e.i64(b.size.toLong()); e.bytes(b)
+        e.u8(1); e.i32(rect.top); e.i32(rect.left); e.i32(rect.bottom); e.i32(rect.right)
+        e.i64(maskData.size + 2L); e.u16(3); e.bytes(maskData)
         return e.toByteArray()
     }
 

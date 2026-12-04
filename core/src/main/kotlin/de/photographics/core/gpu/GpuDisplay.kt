@@ -37,7 +37,14 @@ class GpuDisplay(private val open: () -> Pair<Gles, AutoCloseable>?) {
     private fun compositor(): GpuCompositor? {
         if (!enabled) { close(); return null }
         if (broken != null) return null
-        gpu?.let { return it }
+        gpu?.let { g ->
+            // Ein anderer Kontext auf diesem Thread (KI-Hochskalierung) kann unseren abgehängt haben:
+            // ohne aktuellen Kontext liefen alle Aufrufe ins Leere und die Anzeige zeigte Reste
+            val c = ctx as? GlContext
+            if (c == null || c.makeCurrent()) return g
+            System.err.println("GL-Kontext der Anzeige verloren, wird neu angelegt")
+            close()
+        }
         return try {
             val opened = open()
             lastGl = opened
@@ -128,7 +135,8 @@ class GpuDisplay(private val open: () -> Pair<Gles, AutoCloseable>?) {
 
     /** GL-Objekte und Kontext freigeben (Engine-Thread). */
     fun close() {
-        runCatching { gpu?.dispose() }; gpu = null
+        if (gpu != null && (ctx as? GlContext)?.makeCurrent() != false) runCatching { gpu?.dispose() }
+        gpu = null
         runCatching { ctx?.close() }; ctx = null
         fast = false
     }

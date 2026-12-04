@@ -149,7 +149,7 @@ class PsParityTest {
             "colorize" to de.photographics.core.adjust.HueSaturationAdj(200, 40, 10, colorize = true),
             "balance" to de.photographics.core.adjust.ColorBalanceAdj(listOf(10, -20, 5), listOf(30, 0, -15), listOf(0, 10, 20), true),
             "brightness" to de.photographics.core.adjust.BrightnessContrastAdj(40, 30),
-            "photofilter" to de.photographics.core.adjust.PhotoFilterAdj(200, 40, true),
+            "photofilter" to de.photographics.core.adjust.PhotoFilterAdj(200f, 40, true),
         )
         for ((name, adj) in samples) {
             val doc = Document(w, h)

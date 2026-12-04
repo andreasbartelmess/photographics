@@ -83,6 +83,7 @@ val AdjustmentType.icon: ImageVector
         AdjustmentType.COLOR_LOOKUP -> Icons.Filled.Gradient
         AdjustmentType.CHANNEL_MIXER -> Icons.Filled.Tune
         AdjustmentType.SELECTIVE_COLOR -> Icons.Filled.Palette
+        AdjustmentType.GRADIENT_MAP -> Icons.Filled.Gradient
     }
 
 private val filterIcons: Map<String, ImageVector> = mapOf(

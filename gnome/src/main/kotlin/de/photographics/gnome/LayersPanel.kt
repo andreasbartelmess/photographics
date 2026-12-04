@@ -55,6 +55,7 @@ class LayersPanel(private val act: Actions) {
         fun toggleMaskEnabled(id: Int)
         fun loadSelection(id: Int, mask: Boolean, op: SelectionOp)
         fun toggleExpanded(id: Int)
+        fun toggleVectorMask(id: Int)
         fun drop(ids: List<Int>, parentId: Int, index: Int)
         fun deleteLayers(ids: List<Int>)
         fun duplicateLayers(ids: List<Int>)
@@ -169,9 +170,10 @@ class LayersPanel(private val act: Actions) {
         bar.append(action("pg-fx-symbolic", "win.layer-style", tr("Ebenenstil") + " …"))
         bar.append(action("pg-mask-symbolic", "win.add-mask", tr("Ebenenmaske hinzufügen")))
         bar.append(MenuButton().apply {
-            iconName = "pg-adjust-symbolic"; tooltipText = tr("Neue Einstellungsebene"); addCssClass("flat")
+            iconName = "pg-adjust-symbolic"; tooltipText = tr("Neue Füll- oder Einstellungsebene"); addCssClass("flat")
             setDirection(org.gnome.gtk.ArrowType.UP)
             menuModel = org.gnome.gio.Menu().apply {
+                append(tr("Volltonfarbe …"), "win.fill-layer::solid"); append(tr("Verlauf …"), "win.fill-layer::gradient")
                 for (t in de.photographics.core.adjust.AdjustmentType.entries) if (t != de.photographics.core.adjust.AdjustmentType.COLOR_LOOKUP)
                     append(t.label, "win.adjust-layer::${t.name}")
             }
@@ -344,6 +346,12 @@ class LayersPanel(private val act: Actions) {
         if (r.hasMask) box.append(thumb(r, "mask-thumb", thumbs[-r.id], maskTarget, mask = true).apply {
             tooltipText = tr("Ebenenmaske – Klick: auf der Maske malen · Umschalt+Klick: ein/aus · Strg+Klick: als Auswahl laden")
             if (!r.maskEnabled) opacity = 0.4
+        })
+        if (r.vectorMask != null) box.append(Button.fromIconName("pg-pen-symbolic").apply {
+            addCssClass("flat"); valign = Align.CENTER; focusOnClick = false
+            tooltipText = tr("Vektormaske – Klick: ein/aus")
+            if (r.vectorMask == false) opacity = 0.4
+            onClicked { act.toggleVectorMask(r.id) }
         })
         box.append(nameWidget(r))
         if (r.kind == LayerRow.Kind.TEXT) box.append(Image.fromIconName("pg-text-symbolic").apply { addCssClass("dim-label") })

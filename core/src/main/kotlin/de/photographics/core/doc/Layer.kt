@@ -34,6 +34,60 @@ class LayerMask(
     fun copy() = LayerMask(grid.copy(), enabled, linked)
 }
 
+/**
+ * Vektormaske einer gewöhnlichen Ebene (Photoshop „vmsk“): Pfad in Dokumentkoordinaten, kantengeglättet
+ * gerastert und mit der Pixelmaske multipliziert. Unveränderlich; das Raster wird je Dokumentgröße
+ * zwischengespeichert.
+ */
+class VectorMask(
+    val path: de.photographics.core.vector.VectorPath,
+    val invert: Boolean = false,
+    val enabled: Boolean = true,
+    /** Mit der Ebene verbunden (Photoshop-Flag „nicht verbunden“ = Bit 1). */
+    val linked: Boolean = true,
+    /** Anfangsfüllung „alle Pixel“ (leerer Pfad = alles sichtbar, Teilpfade wirken darauf). */
+    val startFull: Boolean = false,
+) {
+    @Volatile private var cache: Pair<Long, TileGrid>? = null
+
+    /**
+     * Deckung 0..255 als Graustufenraster, das mindestens [minW]×[minH] abdeckt (außerhalb 0 bzw. 255
+     * beim Umkehren); wächst bei Bedarf, sonst bleibt das zwischengespeicherte.
+     */
+    fun grid(minW: Int, minH: Int): TileGrid {
+        cache?.let { (k, g) -> if ((k ushr 32).toInt() >= minW && (k and 0xFFFFFFFFL).toInt() >= minH) return g }
+        val old = cache?.first ?: 0L
+        return raster(maxOf(minW, (old ushr 32).toInt()), maxOf(minH, (old and 0xFFFFFFFFL).toInt()))
+    }
+
+    /** Deckung 0..255 (Graustufenraster, Hintergrund 0 bzw. 255 beim Umkehren). */
+    fun raster(w: Int, h: Int): TileGrid {
+        val key = (w.toLong() shl 32) or h.toLong()
+        cache?.let { (k, g) -> if (k == key) return g }
+        var g = path.fillMask(w, h, startFull = startFull)
+        if (invert) {
+            val inv = TileGrid(w, h, 255)
+            val band = maxOf(1, (1 shl 18) / maxOf(1, w))
+            var y = 0
+            while (y < h) {
+                val r = IntRect(0, y, w, minOf(h, y + band)); val px = IntArray(r.width * r.height)
+                g.readRect(r, px)
+                for (i in px.indices) px[i] = 255 - (px[i] and 0xFF)
+                inv.writeRect(r, px)
+                y = r.bottom
+            }
+            g = inv
+        }
+        cache = key to g
+        return g
+    }
+
+    fun copy(path: de.photographics.core.vector.VectorPath = this.path, invert: Boolean = this.invert, enabled: Boolean = this.enabled, linked: Boolean = this.linked) =
+        VectorMask(path, invert, enabled, linked, startFull)
+
+    fun map(m: Affine) = copy(path = path.map(m))
+}
+
 sealed class Layer(var name: String) {
     val id: Int = nextId.incrementAndGet()
 
@@ -47,7 +101,17 @@ sealed class Layer(var name: String) {
     var clipped = false
     /** Transparente Pixel fixieren. */
     var lockTransparency = false
+    /** Aussparung (Photoshop „Aussparung“, Block knko): 0 keine, 1 flach, 2 tief. */
+    var knockout = 0
+    /** „Schnittmaske als Gruppe füllen“ (clbl, Standard an): Modus der Basis gilt für die ganze Schnittmaske. */
+    var blendClipped = true
+    /** „Interne Effekte als Gruppe füllen“ (infx): Fläche und Modus wirken auch auf Innen-Effekte. */
+    var blendInterior = false
+    /** „Mischen, wenn“ (null = Standard, wirkt nicht). */
+    var blendRanges: BlendRanges? = null
     var mask: LayerMask? = null
+    /** Vektormaske (Pfad); wirkt zusätzlich zur Pixelmaske. */
+    var vectorMask: VectorMask? = null
     var kind = LayerKind.PIXEL
     /** Photoshop-Ebenen-ID (lyid), bleibt beim Speichern erhalten. */
     var psdId: Int = 0
@@ -76,7 +140,9 @@ sealed class Layer(var name: String) {
     protected fun copyPropsTo(o: Layer) {
         o.visible = visible; o.opacity = opacity; o.fillOpacity = fillOpacity
         o.blendMode = blendMode; o.clipped = clipped; o.lockTransparency = lockTransparency
-        o.mask = mask?.copy(); o.kind = kind; o.preservedBlocks = preservedBlocks
+        o.mask = mask?.copy(); o.kind = kind; o.preservedBlocks = preservedBlocks; o.blendRanges = blendRanges
+        o.vectorMask = vectorMask
+        o.knockout = knockout; o.blendClipped = blendClipped; o.blendInterior = blendInterior
     }
 
     /** Momentaufnahme der veränderbaren Eigenschaften (für Undo). */
@@ -85,15 +151,20 @@ sealed class Layer(var name: String) {
         val blendMode: BlendMode, val clipped: Boolean, val lockTransparency: Boolean,
         val maskEnabled: Boolean?,
         val maskLinked: Boolean? = null,
+        val blendRanges: BlendRanges? = null,
+        val knockout: Int = 0, val blendClipped: Boolean = true, val blendInterior: Boolean = false,
     )
 
-    fun props() = Props(name, visible, opacity, fillOpacity, blendMode, clipped, lockTransparency, mask?.enabled, mask?.linked)
+    fun props() = Props(name, visible, opacity, fillOpacity, blendMode, clipped, lockTransparency, mask?.enabled, mask?.linked, blendRanges,
+        knockout, blendClipped, blendInterior)
 
     fun applyProps(p: Props) {
         name = p.name; visible = p.visible; opacity = p.opacity; fillOpacity = p.fillOpacity
         blendMode = p.blendMode; clipped = p.clipped; lockTransparency = p.lockTransparency
         if (p.maskEnabled != null) mask?.enabled = p.maskEnabled
         if (p.maskLinked != null) mask?.linked = p.maskLinked
+        blendRanges = p.blendRanges
+        knockout = p.knockout; blendClipped = p.blendClipped; blendInterior = p.blendInterior
     }
 
     companion object {
@@ -113,6 +184,12 @@ abstract class RasterLayer(name: String) : Layer(name) {
 
 class PixelLayer(name: String, var pixels: TileGrid) : RasterLayer(name) {
     override val raster: TileGrid get() = pixels
+
+    /**
+     * Photoshops Hintergrundebene (in PSD: unterste Ebene ohne Transparenzkanal). Ziel der Aussparung
+     * „tief“ und – auf oberster Ebene – „flach“.
+     */
+    var isBackground = false
 
     /**
      * 16-Bit-Dokumente: untere 8 Bit je Kanal (gleicher Aufbau wie [pixels]); 16-Bit-Wert =
@@ -141,30 +218,64 @@ class AdjustmentLayer(name: String, var adjustment: Adjustment) : Layer(name) {
 }
 
 /**
- * Textebene: bleibt editierbar; die Pixel werden über den [TextRasterizer] der Plattform erzeugt.
- * Aus Photoshop gelesene Texte behalten ihre Originalpixel, bis der Text geändert wird.
+ * Textebene: bleibt editierbar. Gesetzt und gezeichnet wird mit dem eigenen Textsatz
+ * ([de.photographics.core.text.TextSystem], gleich auf allen Plattformen); ohne Schriftkatalog mit
+ * dem [TextRasterizer] der Plattform. Aus Photoshop gelesene Texte behalten ihre Originalpixel,
+ * bis der Text geändert wird.
+ *
+ * Lage: [transform] bildet Textkoordinaten ins Dokument ab. Punkttext hat seinen Anker auf der
+ * Grundlinie der ersten Zeile (wie Photoshop), Absatztext die linke obere Ecke des Rahmens.
+ * [legacyOrigin]: ältere Ebenen, deren Ursprung die linke obere Ecke des Textblocks ist.
  */
-class TextLayer(name: String, style: TextStyle, transform: Affine, width: Int, height: Int) : RasterLayer(name) {
-    var style: TextStyle = style
-        set(v) { field = v; invalidate() }
+class TextLayer(name: String, content: de.photographics.core.text.TextContent, transform: Affine, width: Int, height: Int, legacyOrigin: Boolean = false) : RasterLayer(name) {
+    /** Ältere Form: einfacher Stil, Ursprung oben links. */
+    constructor(name: String, style: TextStyle, transform: Affine, width: Int, height: Int) :
+        this(name, de.photographics.core.text.TextSystem.fromStyle(style), transform, width, height, legacyOrigin = true) { legacyStyle = style }
+
+    var content: de.photographics.core.text.TextContent = content
+        set(v) { field = v; legacyStyle = null; invalidate() }
     var transform: Affine = transform
+        set(v) { field = v; invalidate() }
+    var legacyOrigin = legacyOrigin
         set(v) { field = v; invalidate() }
     var docWidth = width
     var docHeight = height
 
+    /** Stil, mit dem die Ebene als alte Form angelegt wurde (für den Rückfall ohne Schriftkatalog). */
+    private var legacyStyle: TextStyle? = null
+
+    /** Einfacher Stil (ganzer Text in einem Format) – für Oberflächen, die noch keinen formatierten Text kennen. */
+    var style: TextStyle
+        get() = legacyStyle ?: de.photographics.core.text.TextSystem.toStyle(content)
+        set(v) { content = de.photographics.core.text.TextSystem.applyStyle(content, v); legacyStyle = v }
+
     private var cache: TileGrid? = null
+    private var layoutCache: de.photographics.core.text.TextLayout? = null
     /** Pixel aus der PSD-Datei, solange der Text unverändert ist. */
     var originalRaster: TileGrid? = null
     /** true, solange Text und Lage noch dem Photoshop-Original entsprechen. */
     var unchangedFromPsd = false
 
-    fun invalidate() { cache = null; originalRaster = null; unchangedFromPsd = false }
+    fun invalidate() { cache = null; layoutCache = null; originalRaster = null; unchangedFromPsd = false }
+
+    /** Satz des Textes (null ohne Schriftkatalog). */
+    fun layout(): de.photographics.core.text.TextLayout? =
+        layoutCache ?: de.photographics.core.text.TextSystem.layout(content)?.also { layoutCache = it }
+
+    /** Abbildung Textkoordinaten (Anker-Konvention) → Dokument, auch für ältere Ebenen. */
+    fun anchorTransform(): Affine {
+        if (!legacyOrigin) return transform
+        val l = layout() ?: return transform
+        return de.photographics.core.text.TextSystem.legacyToAnchor(l, content.rich.paraStyleAt(0).align, transform)
+    }
 
     override val raster: TileGrid
         get() {
             originalRaster?.let { return it }
             cache?.let { return it }
-            val r = TextRasterizer.current?.render(style, transform, docWidth, docHeight) ?: TileGrid(docWidth, docHeight)
+            val l = layout()
+            val r = if (l != null) de.photographics.core.text.TextRender.render(l, anchorTransform(), content.antiAlias, docWidth, docHeight, content.warp)
+                else TextRasterizer.current?.render(style, transform, docWidth, docHeight) ?: TileGrid(docWidth, docHeight)
             cache = r
             return r
         }
@@ -172,8 +283,30 @@ class TextLayer(name: String, style: TextStyle, transform: Affine, width: Int, h
     /** Bereich, den der Text (ungefähr) einnimmt – für Auswahlrahmen und Transformieren. */
     fun bounds(): IntRect = raster.contentBounds().takeIf { !it.isEmpty } ?: IntRect.EMPTY
 
+    /** Grenzen des Satzes in Textkoordinaten (x0, y0, x1, y1). */
+    private fun layoutBounds(): DoubleArray? = layout()?.bounds?.let { b ->
+        doubleArrayOf(b[0], b[1], maxOf(b[2], b[0] + 1), maxOf(b[3], b[1] + 1))
+    }
+
+    /** Größe des Rahmens um den Satz (für das Transformieren). */
+    fun boxSize(): Pair<Double, Double> = layoutBounds()?.let { (it[2] - it[0]) to (it[3] - it[1]) }
+        ?: TextRasterizer.current?.measure(style)?.let { it.first.toDouble() to it.second.toDouble() } ?: (1.0 to 1.0)
+
+    /**
+     * Abbildung des Rahmens (0, 0)…[boxSize] ins Dokument. Setzen stellt die Ebene auf die
+     * Anker-Konvention um (ältere Ebenen werden dabei umgerechnet).
+     */
+    var boxTransform: Affine
+        get() = layoutBounds()?.let { b -> Affine.translate(b[0], b[1]).then(anchorTransform()) } ?: transform
+        set(v) {
+            val b = layoutBounds()
+            if (b == null) { transform = v; return }
+            legacyOrigin = false
+            transform = Affine.translate(-b[0], -b[1]).then(v)
+        }
+
     override fun deepCopy(): TextLayer =
-        TextLayer(tr("{0} Kopie", name), style, transform, docWidth, docHeight).also { copyPropsTo(it) }
+        TextLayer(tr("{0} Kopie", name), content, transform, docWidth, docHeight, legacyOrigin).also { it.legacyStyle = legacyStyle; copyPropsTo(it) }
 }
 
 /**
@@ -437,9 +570,9 @@ class ShapeLayer(
             IntRect(kotlin.math.floor(it[0]).toInt() - pad, kotlin.math.floor(it[1]).toInt() - pad, kotlin.math.ceil(it[2]).toInt() + pad, kotlin.math.ceil(it[3]).toInt() + pad)
         }.intersect(IntRect.ofSize(docWidth, docHeight))
         if (area.isEmpty) return out
-        val closed = polys.filter { it.second }.map { it.first }
-        val fillMask = if (closed.isNotEmpty() && (fill != null || (s != null && s.align != de.photographics.core.vector.ShapeStroke.Align.CENTER)))
-            de.photographics.core.vector.PathRaster.fill(docWidth, docHeight, closed, clip = area) else null
+        // Fläche wie Photoshop: auch offene Teilpfade, Pfadvorgänge (kombinieren, subtrahieren …) der Reihe nach
+        val fillMask = if (fill != null || (s != null && s.align != de.photographics.core.vector.ShapeStroke.Align.CENTER))
+            docPath().fillMask(docWidth, docHeight, area) else null
         val strokeMask = s?.takeIf { it.width > 0f }?.let {
             de.photographics.core.vector.PathRaster.stroke(docWidth, docHeight, polys, if (it.align == de.photographics.core.vector.ShapeStroke.Align.CENTER) it.width else it.width * 2, area)
         }

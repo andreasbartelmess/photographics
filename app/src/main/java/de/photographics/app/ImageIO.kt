@@ -181,8 +181,11 @@ object ImageIO {
     /** Speichert gestreamt; große Kanaldaten werden in [tmpDir] zwischengelagert. */
     fun savePsd(cr: ContentResolver, uri: Uri, doc: Document, tmpDir: File) {
         tmpDir.mkdirs()
+        // PSB (Großformat): nach Dateiendung oder wenn das Bild für PSD zu groß ist
+        val big = displayName(cr, uri).endsWith(".psb", ignoreCase = true) ||
+            doc.width > PsdWriter.PSD_MAX_SIZE || doc.height > PsdWriter.PSD_MAX_SIZE
         (cr.openOutputStream(uri, "wt") ?: throw IOException(tr("Speichern nicht möglich"))).buffered(1 shl 16).use { out ->
-            PsdWriter.write(doc, out, tmpDir)
+            PsdWriter.write(doc, out, tmpDir, big)
         }
     }
 

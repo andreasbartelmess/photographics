@@ -1,0 +1,40 @@
+op_classic_4096_A;classic;4096;0/50/100 2048/50/30 4096/50/100
+op_classic_4096_B;classic;4096;0/50/100 4096/50/0
+op_classic_4096_C;classic;4096;0/50/100 4096/30/0
+op_classic_0_A;classic;0;0/50/100 2048/50/30 4096/50/100
+op_classic_0_B;classic;0;0/50/100 4096/50/0
+op_classic_0_C;classic;0;0/50/100 4096/30/0
+op_perceptual_4096_A;perceptual;4096;0/50/100 2048/50/30 4096/50/100
+op_perceptual_4096_B;perceptual;4096;0/50/100 4096/50/0
+op_perceptual_4096_C;perceptual;4096;0/50/100 4096/30/0
+op_perceptual_0_A;perceptual;0;0/50/100 2048/50/30 4096/50/100
+op_perceptual_0_B;perceptual;0;0/50/100 4096/50/0
+op_perceptual_0_C;perceptual;0;0/50/100 4096/30/0
+op_linear_4096_A;linear;4096;0/50/100 2048/50/30 4096/50/100
+op_linear_4096_B;linear;4096;0/50/100 4096/50/0
+op_linear_4096_C;linear;4096;0/50/100 4096/30/0
+op_linear_0_A;linear;0;0/50/100 2048/50/30 4096/50/100
+op_linear_0_B;linear;0;0/50/100 4096/50/0
+op_linear_0_C;linear;0;0/50/100 4096/30/0
+op_smooth_4096_A;smooth;4096;0/50/100 2048/50/30 4096/50/100
+op_smooth_4096_B;smooth;4096;0/50/100 4096/50/0
+op_smooth_4096_C;smooth;4096;0/50/100 4096/30/0
+op_stripes_4096_A;stripes;4096;0/50/100 2048/50/30 4096/50/100
+op_stripes_4096_B;stripes;4096;0/50/100 4096/50/0
+op_stripes_4096_C;stripes;4096;0/50/100 4096/30/0
+oq_perceptual_10;perceptual;0;0/50/100 2048/50/10 4096/50/0
+oq_perceptual_20;perceptual;0;0/50/100 2048/50/20 4096/50/0
+oq_perceptual_40;perceptual;0;0/50/100 2048/50/40 4096/50/0
+oq_perceptual_50;perceptual;0;0/50/100 2048/50/50 4096/50/0
+oq_perceptual_60;perceptual;0;0/50/100 2048/50/60 4096/50/0
+oq_perceptual_70;perceptual;0;0/50/100 2048/50/70 4096/50/0
+oq_perceptual_80;perceptual;0;0/50/100 2048/50/80 4096/50/0
+oq_perceptual_90;perceptual;0;0/50/100 2048/50/90 4096/50/0
+oq_linear_10;linear;0;0/50/100 2048/50/10 4096/50/0
+oq_linear_20;linear;0;0/50/100 2048/50/20 4096/50/0
+oq_linear_40;linear;0;0/50/100 2048/50/40 4096/50/0
+oq_linear_50;linear;0;0/50/100 2048/50/50 4096/50/0
+oq_linear_60;linear;0;0/50/100 2048/50/60 4096/50/0
+oq_linear_70;linear;0;0/50/100 2048/50/70 4096/50/0
+oq_linear_80;linear;0;0/50/100 2048/50/80 4096/50/0
+oq_linear_90;linear;0;0/50/100 2048/50/90 4096/50/0

@@ -186,7 +186,7 @@ fun ParamControls(params: List<FilterParam>, values: MutableList<Float>, onChang
 
 /** Farbspektrum über einem Farbton-Regler. */
 @Composable
-private fun HueStrip(min: Float, max: Float) {
+internal fun HueStrip(min: Float, max: Float) {
     val colors = (0..12).map { k ->
         val h = ((min + (max - min) * k / 12f) % 360f + 360f) % 360f
         Color(android.graphics.Color.HSVToColor(floatArrayOf(h, 0.75f, 0.95f)))

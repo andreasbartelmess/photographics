@@ -53,6 +53,18 @@ class LwjglGles : Gles {
     override fun framebufferTexture2D(target: Int, attachment: Int, texTarget: Int, texture: Int, level: Int) =
         GLES20.glFramebufferTexture2D(target, attachment, texTarget, texture, level)
     override fun checkFramebufferStatus(target: Int) = GLES20.glCheckFramebufferStatus(target)
+    override fun framebufferTextureLayer(target: Int, attachment: Int, texture: Int, level: Int, layer: Int) =
+        GLES30.glFramebufferTextureLayer(target, attachment, texture, level, layer)
+    override fun drawBuffers(buffers: IntArray) = GLES30.glDrawBuffers(buffers)
+
+    override fun genBuffer() = GLES20.glGenBuffers()
+    override fun deleteBuffer(buffer: Int) = GLES20.glDeleteBuffers(buffer)
+    override fun bindBuffer(target: Int, buffer: Int) = GLES20.glBindBuffer(target, buffer)
+    override fun bufferData(target: Int, data: ByteBuffer, usage: Int) = GLES20.glBufferData(target, data, usage)
+    override fun bindBufferRange(target: Int, index: Int, buffer: Int, offset: Int, size: Int) =
+        GLES30.glBindBufferRange(target, index, buffer, offset.toLong(), size.toLong())
+    override fun getUniformBlockIndex(program: Int, name: String) = GLES30.glGetUniformBlockIndex(program, name)
+    override fun uniformBlockBinding(program: Int, blockIndex: Int, binding: Int) = GLES30.glUniformBlockBinding(program, blockIndex, binding)
 
     override fun genVertexArray() = GLES30.glGenVertexArrays()
     override fun bindVertexArray(vao: Int) = GLES30.glBindVertexArray(vao)

@@ -29,6 +29,10 @@ class OptionsBar(
     private val change: ((ToolOptions) -> ToolOptions) -> Unit,
     private val onApply: () -> Unit,
     private val onCancel: () -> Unit,
+    /** Optionen des Textwerkzeugs (Schrift, Größe, Ausrichtung …), vom Fenster gebaut. */
+    private val textBar: () -> Widget = { Label("") },
+    /** Farbaufnahme-Werkzeug: alle Messpunkte löschen. */
+    private val onClearSamplers: () -> Unit = {},
 ) {
     val widget = Box(Orientation.HORIZONTAL, 8)
     private var builtFor: Tool? = null
@@ -207,6 +211,8 @@ class OptionsBar(
             Tool.SELECT, Tool.LASSO, Tool.POLY_LASSO, Tool.WAND, Tool.OBJECT_SELECT, Tool.QUICK_SELECT -> {
                 if (t == Tool.SELECT) toggles(listOf(SelectionShape.RECT to tr("Rechteck"), SelectionShape.ELLIPSE to tr("Ellipse")), { it.selectionShape }) { o2, v -> o2.copy(selectionShape = v) }
                 if (t == Tool.OBJECT_SELECT) label(tr("Rechteck um das Objekt ziehen"))
+                // Wie Photoshop: „Motiv auswählen“ in der Optionsleiste der Auswahlwerkzeuge
+                if (t == Tool.OBJECT_SELECT || t == Tool.QUICK_SELECT) add(Button.withLabel(tr("Motiv auswählen")).apply { actionName = "win.select-subject"; tooltipText = tr("Hauptmotiv per KI auswählen (Auswahl › Motiv)") })
                 if (t == Tool.QUICK_SELECT) {
                     spin(tr("Größe"), 1.0, 2000.0, 1.0, get = { it.brush.size.toDouble() }) { o2, v -> o2.copy(brush = o2.brush.copy(size = v.toFloat())) }
                     check(tr("Alle Ebenen"), { it.sampleAll }) { o2, v -> o2.copy(sampleAll = v) }
@@ -229,7 +235,15 @@ class OptionsBar(
                 spin(tr("Deckkraft"), 1.0, 100.0, 5.0, get = { it.gradientOpacity * 100.0 }) { o2, v -> o2.copy(gradientOpacity = (v / 100).toFloat()) }
                 if (hasMask) { sep(); toggles(listOf(PaintTarget.PIXELS to tr("Pixel"), PaintTarget.MASK to tr("Maske")), { it.paintTarget }) { o2, v -> o2.copy(paintTarget = v) } }
             }
-            Tool.EYEDROPPER -> check(tr("In Hintergrundfarbe"), { it.eyedropperToBg }) { o2, v -> o2.copy(eyedropperToBg = v) }
+            Tool.EYEDROPPER -> {
+                choice(tr("Aufnahmebereich"), SAMPLE_SIZES, ::sampleSizeName, { it.sampleSize }) { o2, v -> o2.copy(sampleSize = v) }
+                check(tr("In Hintergrundfarbe"), { it.eyedropperToBg }) { o2, v -> o2.copy(eyedropperToBg = v) }
+            }
+            Tool.COLOR_SAMPLER -> {
+                choice(tr("Aufnahmebereich"), SAMPLE_SIZES, ::sampleSizeName, { it.sampleSize }) { o2, v -> o2.copy(sampleSize = v) }
+                add(org.gnome.gtk.Button.withLabel(tr("Löschen")).apply { tooltipText = tr("Alle Farbaufnahmepunkte löschen"); valign = Align.CENTER; onClicked { onClearSamplers() } })
+                label(tr("Klicken: Messpunkt setzen (bis 10) · ziehen: verschieben · Alt+Klick: löschen · Werte im Info-Bedienfeld"))
+            }
             Tool.BUCKET, Tool.MAGIC_ERASER -> {
                 if (t == Tool.BUCKET) choice(tr("Modus"), de.photographics.core.doc.LayerStyles.blendModes, { it.label }, { it.fillBlend }) { o2, v -> o2.copy(fillBlend = v) }
                 spin(tr("Deckkraft"), 1.0, 100.0, 5.0, get = { it.fillOpacity * 100.0 }) { o2, v -> o2.copy(fillOpacity = (v / 100).toFloat()) }
@@ -264,9 +278,15 @@ class OptionsBar(
                 label(tr("Ecken: skalieren (Umschalt: frei, Strg: verzerren) · außerhalb: drehen"))
                 applyCancel()
             }
-            Tool.TEXT -> label(tr("Ins Bild klicken, um Text zu setzen oder zu bearbeiten"))
+            Tool.TEXT -> add(textBar())
             Tool.SHAPE_RECT, Tool.SHAPE_ELLIPSE, Tool.SHAPE_POLYGON, Tool.SHAPE_LINE, Tool.PEN -> {
                 toggles(listOf(true to tr("Form"), false to tr("Pfad")), { it.shapeLayerMode }) { o2, v -> o2.copy(shapeLayerMode = v) }
+                // Pfadvorgang (nur im Modus „Pfad“, wie Photoshop)
+                val ops = de.photographics.core.vector.PathOp.entries.sortedBy { listOf(1, 2, 3, 0).indexOf(it.psd) }
+                val opBox = DropDown.fromStrings(ops.map { it.label }.toTypedArray()).apply { valign = Align.CENTER; tooltipText = tr("Pfadvorgang") }
+                opBox.onNotify("selected") { _ -> if (!updating) ops.getOrNull(opBox.selected)?.let { v -> change { it.copy(pathOp = v) } } }
+                updaters += { o -> opBox.visible = !o.shapeLayerMode; val i = ops.indexOf(o.pathOp); if (opBox.selected != i) opBox.selected = i }
+                add(opBox)
                 sep()
                 check(tr("Füllung"), { it.shapeFill }) { o2, v -> o2.copy(shapeFill = v) }
                 check(tr("Kontur"), { it.shapeStroke }) { o2, v -> o2.copy(shapeStroke = v) }
@@ -378,3 +398,7 @@ class OptionsBar(
         add(Button.fromIconName("object-select-symbolic").apply { tooltipText = tr("Anwenden (Eingabe)"); addCssClass("suggested-action"); onClicked { onApply() } })
     }
 }
+
+/** Aufnahmebereiche der Pipette wie in Photoshop. */
+val SAMPLE_SIZES = listOf(1, 3, 5, 11, 31, 51, 101)
+fun sampleSizeName(n: Int) = if (n <= 1) tr("1 Pixel") else tr("{0} × {0} Durchschnitt", n)

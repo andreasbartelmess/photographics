@@ -7,6 +7,7 @@ import de.photographics.core.doc.SmartLayer
 import de.photographics.core.doc.with
 import de.photographics.core.doc.TextLayer
 import de.photographics.core.doc.TextStyle
+import de.photographics.core.text.TextSystem
 import de.photographics.core.editor.Editor
 import de.photographics.core.editor.Gradient
 import de.photographics.core.image.Affine
@@ -55,6 +56,8 @@ class Controller(private val canvas: CanvasView, private val ui: Ui) : CanvasInp
         fun error(heading: String, e: Throwable)
         fun busy(on: Boolean)
         fun editText(layerId: Int, style: TextStyle)
+        /** Textbearbeitung hat begonnen/geendet oder Cursor/Format haben sich geändert. */
+        fun textChanged() {}
         fun requestAiModels()
     }
 
@@ -155,6 +158,7 @@ class Controller(private val canvas: CanvasView, private val ui: Ui) : CanvasInp
     // ------------------------------------------------------------ Werkzeugwechsel
 
     private fun toolChanged(old: Tool) {
+        if (old == Tool.TEXT) text.finish(true)
         if (old == Tool.CROP) crop = null
         poly = null
         if (old == Tool.PEN) penFinish(false)
@@ -173,7 +177,7 @@ class Controller(private val canvas: CanvasView, private val ui: Ui) : CanvasInp
 
     /** Laufender Zug: Art und Punkte in Dokumentkoordinaten. */
     private class Drag(val kind: Kind, val x0: Double, val y0: Double, val mods: Set<ModifierType>) {
-        enum class Kind { STROKE, MOVE, MOVE_SELECTION, SHAPE, PEN, ANCHOR, RECT, ELLIPSE, LASSO, OBJECT, QUICK, GRADIENT, PICK, CROP, TRANSFORM, PATCH, TEXT, RED_EYE, GUIDE, RULER, ZOOM, NONE }
+        enum class Kind { SAMPLER, ADJUST, STROKE, MOVE, MOVE_SELECTION, SHAPE, PEN, ANCHOR, RECT, ELLIPSE, LASSO, OBJECT, QUICK, GRADIENT, PICK, CROP, TRANSFORM, PATCH, TEXT, RED_EYE, GUIDE, RULER, ZOOM, NONE }
         var x = x0; var y = y0
         val points = ArrayList<Float>().apply { add(x0.toFloat()); add(y0.toFloat()) }
     }
@@ -186,8 +190,35 @@ class Controller(private val canvas: CanvasView, private val ui: Ui) : CanvasInp
         else -> opts.selectionOp
     }
 
+    // ------------------------------------------------------------ Pipetten der Korrekturen
+
+    /**
+     * Pipette oder Bildregler eines Korrektur-Bedienfelds (Farbton/Sättigung, Tonwerte, Kurven):
+     * solange gesetzt, gehen Klicks und Züge auf der Zeichenfläche dorthin statt an das Werkzeug.
+     * [press] bekommt die Farbe, die in die Korrektur hineingeht (ARGB, 0 = nichts), [drag] den
+     * Weg seit dem Drücken in Bildschirmpixeln (nur Bildregler).
+     */
+    class AdjustPick(
+        val layerId: Int?,
+        val press: (color: Int, mods: Set<ModifierType>) -> Unit,
+        val drag: ((dx: Double, dy: Double, mods: Set<ModifierType>) -> Unit)? = null,
+        val release: () -> Unit = {},
+    )
+
+    var adjustPick: AdjustPick? = null
+        set(v) { field = v; canvas.updateCursor() }
+
+    private fun adjustPress(ap: AdjustPick, x: Double, y: Double, mods: Set<ModifierType>) {
+        val s = session ?: return
+        val size = opts.sampleSize
+        Engine.call({ s.editor.sampleInput(ap.layerId?.let { s.editor.doc.findLayer(it) }, x.toInt(), y.toInt(), size) }) { r ->
+            if (adjustPick === ap) ap.press(r.getOrNull() ?: 0, mods)
+        }
+    }
+
     override fun press(x: Double, y: Double, pressure: Float, mods: Set<ModifierType>): Boolean {
         val st = state ?: return false
+        adjustPick?.let { ap -> adjustPress(ap, x, y, mods); drag = Drag(Drag.Kind.ADJUST, x, y, mods); return true }
         val kind = when (opts.tool) {
             Tool.HAND -> return false
             Tool.MOVE -> {
@@ -215,8 +246,9 @@ class Controller(private val canvas: CanvasView, private val ui: Ui) : CanvasInp
             Tool.CROP -> { cropPress(x, y); Drag.Kind.CROP }
             Tool.GRADIENT -> Drag.Kind.GRADIENT
             Tool.EYEDROPPER -> { pick(x, y, mods); Drag.Kind.PICK }
+            Tool.COLOR_SAMPLER -> if (samplerPress(x, y, mods)) Drag.Kind.SAMPLER else Drag.Kind.NONE
             Tool.PATCH -> if (st.selectionOutlines.isNotEmpty() && insideSelection(x, y)) Drag.Kind.PATCH else Drag.Kind.LASSO
-            Tool.TEXT -> Drag.Kind.TEXT
+            Tool.TEXT -> { text.press(x, y, mods); Drag.Kind.TEXT }
             Tool.RED_EYE -> Drag.Kind.RED_EYE
             Tool.CLONE, Tool.HEAL -> {
                 if (ModifierType.ALT_MASK in mods || ModifierType.CONTROL_MASK in mods) {
@@ -239,6 +271,7 @@ class Controller(private val canvas: CanvasView, private val ui: Ui) : CanvasInp
         val d = drag ?: return
         d.x = x; d.y = y
         when (d.kind) {
+            Drag.Kind.ADJUST -> adjustPick?.drag?.invoke((x - d.x0) * canvas.zoom, (y - d.y0) * canvas.zoom, mods)
             Drag.Kind.STROKE -> { strokeMove(x, y, pressure); d.points += x.toFloat(); d.points += y.toFloat() }
             Drag.Kind.MOVE -> moveTo(x - d.x0, y - d.y0)
             Drag.Kind.GUIDE -> state?.guides?.getOrNull(guideDrag)?.let { g -> guidePos = snapGuide(g.vertical, if (g.vertical) x else y) }
@@ -247,8 +280,10 @@ class Controller(private val canvas: CanvasView, private val ui: Ui) : CanvasInp
             Drag.Kind.PEN -> penDrag(x, y)
             Drag.Kind.ANCHOR -> anchorDrag(x, y)
             Drag.Kind.PICK -> pick(x, y, mods)
+            Drag.Kind.SAMPLER -> { samplerPos = kotlin.math.floor(x) to kotlin.math.floor(y); infoChanged() }
             Drag.Kind.CROP -> cropDrag(d, x, y, mods)
             Drag.Kind.TRANSFORM -> transformDrag(d, x, y, mods)
+            Drag.Kind.TEXT -> text.drag(x, y)
             else -> {}
         }
         canvas.queueDraw()
@@ -259,6 +294,8 @@ class Controller(private val canvas: CanvasView, private val ui: Ui) : CanvasInp
         drag = null
         val moved = hypot(x - d.x0, y - d.y0) * canvas.zoom > 3
         when (d.kind) {
+            Drag.Kind.ADJUST -> adjustPick?.release?.invoke()
+            Drag.Kind.SAMPLER -> samplerRelease()
             Drag.Kind.STROKE -> strokeEnd()
             Drag.Kind.MOVE -> moveEnd()
             Drag.Kind.GUIDE -> {
@@ -288,7 +325,7 @@ class Controller(private val canvas: CanvasView, private val ui: Ui) : CanvasInp
                 else canvas.zoomStepAt(ModifierType.ALT_MASK !in d.mods, x, y)
             Drag.Kind.GRADIENT -> if (moved) applyGradient(d.x0, d.y0, x, y)
             Drag.Kind.PATCH -> if (moved) edit(tr("Ausbessern"), busy = true) { it.patchSelection((x - d.x0).roundToInt(), (y - d.y0).roundToInt()) ?: IntRect.EMPTY }
-            Drag.Kind.TEXT -> textTap(x, y)
+            Drag.Kind.TEXT -> text.release(x, y)
             Drag.Kind.RED_EYE -> redEye(x, y)
             Drag.Kind.TRANSFORM -> transformRelease()
             Drag.Kind.CROP -> cropRelease(d, x, y)
@@ -298,6 +335,7 @@ class Controller(private val canvas: CanvasView, private val ui: Ui) : CanvasInp
     }
 
     override fun hover(x: Double, y: Double) {
+        infoChanged()
         if (opts.tool == Tool.MOVE) canvas.updateCursor()
         if (opts.tool.isPaintTool || opts.tool == Tool.CROP || opts.tool == Tool.TRANSFORM || poly != null || pen != null) canvas.queueDraw()
     }
@@ -307,19 +345,129 @@ class Controller(private val canvas: CanvasView, private val ui: Ui) : CanvasInp
             Tool.CROP -> applyCrop()
             Tool.TRANSFORM -> applyTransform()
             Tool.POLY_LASSO -> polyClose()
+            Tool.TEXT -> text.doubleClick(x, y)
             else -> {}
         }
     }
 
-    override fun cursor(): String? = when (opts.tool) {
+    override fun cursor(): String? = if (adjustPick != null) "crosshair" else when (opts.tool) {
         Tool.HAND -> "grab"
         Tool.MOVE -> if (canvas.pointerInside) when (state?.guides?.getOrNull(guideAt(canvas.pointerDocX, canvas.pointerDocY))?.vertical) { true -> "col-resize"; false -> "row-resize"; null -> "move" } else "move"
         Tool.TEXT -> "text"
         Tool.ZOOM -> "zoom-in"
         Tool.BUCKET, Tool.MAGIC_ERASER, Tool.RULER, Tool.OBJECT_SELECT, Tool.QUICK_SELECT,
-        Tool.EYEDROPPER, Tool.SELECT, Tool.LASSO, Tool.POLY_LASSO, Tool.WAND, Tool.SHAPE_RECT, Tool.SHAPE_ELLIPSE, Tool.SHAPE_POLYGON, Tool.SHAPE_LINE, Tool.PEN, Tool.GRADIENT, Tool.CROP, Tool.PATCH, Tool.RED_EYE -> "crosshair"
+        Tool.EYEDROPPER, Tool.COLOR_SAMPLER, Tool.SELECT, Tool.LASSO, Tool.POLY_LASSO, Tool.WAND, Tool.SHAPE_RECT, Tool.SHAPE_ELLIPSE, Tool.SHAPE_POLYGON, Tool.SHAPE_LINE, Tool.PEN, Tool.GRADIENT, Tool.CROP, Tool.PATCH, Tool.RED_EYE -> "crosshair"
         Tool.TRANSFORM -> transformCursor()
         else -> if (opts.tool.isPaintTool) "none" else null
+    }
+
+    // ------------------------------------------------------------ Fülloptionen „Mischen, wenn“
+
+    private var eBlendBefore: de.photographics.core.doc.Layer.Props? = null
+
+    /** Dialog öffnen: [open] bekommt die aktuellen Bereiche der Ebene [id]. */
+    fun startBlendIf(id: Int, open: (de.photographics.core.doc.BlendRanges?, Triple<Int, Boolean, Boolean>) -> Unit) {
+        val s = session ?: return
+        Engine.call({ s.doc.findLayer(id)?.let { l -> eBlendBefore = l.props(); l.blendRanges to Triple(l.knockout, l.blendInterior, l.blendClipped) } }) { r ->
+            r.getOrNull()?.let { (br, adv) -> open(br, adv) }
+        }
+    }
+
+    /** Erweiterte Fülloptionen live setzen (Aussparung, Interne Effekte / Schnittmaske als Gruppe). */
+    fun previewBlendOptions(id: Int, knockout: Int, interior: Boolean, clipped: Boolean) {
+        val s = session ?: return
+        Engine.call({ s.doc.findLayer(id)?.let { it.knockout = knockout; it.blendInterior = interior; it.blendClipped = clipped }; null }) { _ ->
+            state?.let { canvas.invalidate(null, it, live = true) }
+        }
+    }
+
+    fun previewBlendIf(id: Int, br: de.photographics.core.doc.BlendRanges?) {
+        val s = session ?: return
+        Engine.call({ s.doc.findLayer(id)?.blendRanges = br; null }) { _ -> state?.let { canvas.invalidate(null, it, live = true) } }
+    }
+
+    fun finishBlendIf(id: Int, commit: Boolean) = edit(tr("Fülloptionen")) { e ->
+        val l = e.doc.findLayer(id) ?: return@edit null
+        val before = eBlendBefore ?: return@edit null
+        eBlendBefore = null
+        if (commit) e.commitProps(l, before, tr("Fülloptionen")) else l.applyProps(before)
+        null
+    }
+
+    // ------------------------------------------------------------ Farbaufnahme (Info-Bedienfeld)
+
+    /** Gezogener Farbaufnahmepunkt (-1 = neuer) und seine Lage während des Ziehens. */
+    private var samplerDrag = -1
+    var samplerPos: Pair<Double, Double>? = null
+        private set
+
+    /** Info-Bedienfeld: neu messen (Zeiger bewegt, Bild oder Messpunkte geändert). */
+    var onInfoChanged: () -> Unit = {}
+    fun infoChanged() = onInfoChanged()
+
+    private fun samplerAt(x: Double, y: Double): Int {
+        val tol = 8.0 / canvas.zoom
+        return state?.colorSamplers?.withIndex()?.filter { (_, c) -> hypot(c.x + 0.5 - x, c.y + 0.5 - y) <= tol }
+            ?.minByOrNull { (_, c) -> hypot(c.x + 0.5 - x, c.y + 0.5 - y) }?.index ?: -1
+    }
+
+    /** Photoshop: Klick setzt einen Punkt (höchstens 10), Punkt ziehen verschiebt, Alt+Klick löscht. */
+    private fun samplerPress(x: Double, y: Double, mods: Set<ModifierType>): Boolean {
+        val st = state ?: return false
+        val hit = samplerAt(x, y)
+        if (ModifierType.ALT_MASK in mods) {
+            if (hit >= 0) edit(tr("Farbaufnahme löschen")) { it.setColorSamplers(tr("Farbaufnahme löschen"), it.doc.colorSamplers.filterIndexed { i, _ -> i != hit }); IntRect.EMPTY }
+            return false
+        }
+        if (hit < 0 && (x < 0 || y < 0 || x >= st.width || y >= st.height)) return false
+        if (hit < 0 && st.colorSamplers.size >= de.photographics.core.doc.ColorSampler.MAX) {
+            ui.toast(tr("Höchstens {0} Farbaufnahmepunkte – mit Alt+Klick einen löschen.", de.photographics.core.doc.ColorSampler.MAX)); return false
+        }
+        samplerDrag = hit
+        samplerPos = kotlin.math.floor(x) to kotlin.math.floor(y)
+        return true
+    }
+
+    private fun samplerRelease() {
+        val st = state ?: return
+        val pos = samplerPos ?: return
+        val i = samplerDrag
+        samplerPos = null; samplerDrag = -1
+        val inside = pos.first >= 0 && pos.second >= 0 && pos.first < st.width && pos.second < st.height
+        val list = st.colorSamplers.toMutableList()
+        val label: String
+        if (i >= 0) {
+            // Aus dem Bild gezogen: löschen (wie Photoshop)
+            if (inside) { list[i] = de.photographics.core.doc.ColorSampler(pos.first, pos.second); label = tr("Farbaufnahme verschieben") } else { list.removeAt(i); label = tr("Farbaufnahme löschen") }
+        } else {
+            if (!inside) return
+            list += de.photographics.core.doc.ColorSampler(pos.first, pos.second); label = tr("Farbaufnahme setzen")
+        }
+        edit(label) { it.setColorSamplers(label, list); IntRect.EMPTY }
+    }
+
+    /** Alle Farbaufnahmepunkte entfernen (Optionsleiste „Löschen“). */
+    fun clearSamplers() = edit(tr("Farbaufnahmen löschen")) { it.setColorSamplers(tr("Farbaufnahmen löschen"), emptyList()); IntRect.EMPTY }
+
+    /**
+     * Werte für das Info-Bedienfeld messen (Engine-Thread): Zeiger [cursor] (null = außerhalb) und
+     * Messpunkte; je Wert (nachher, vorher) – vorher nur, während eine Einstellungsebene offen ist.
+     */
+    fun infoSample(cursor: Pair<Int, Int>?, done: (cursor: Pair<Int, Int?>?, samplers: List<Pair<Int, Int?>>) -> Unit) {
+        val s = session ?: return
+        val size = opts.sampleSize
+        val open = adjustOpen
+        Engine.call({
+            val ed = s.editor
+            val adj = if (open && eAdjustId >= 0) ed.doc.findLayer(eAdjustId) as? de.photographics.core.doc.AdjustmentLayer else null
+            val before = if (eAdjustNew) null else eAdjustBefore
+            fun measure(x: Int, y: Int): Pair<Int, Int?> {
+                val now = ed.sampleInput(null, x, y, size)
+                return now to adj?.let { ed.sampleBefore(it, before, x, y, size) }
+            }
+            val c = cursor?.takeIf { (x, y) -> x >= 0 && y >= 0 && x < ed.doc.width && y < ed.doc.height }?.let { (x, y) -> measure(x, y) }
+            c to ed.doc.colorSamplers.map { measure(it.x.toInt(), it.y.toInt()) }
+        }) { r -> r.getOrNull()?.let { (c, l) -> done(c, l) } }
     }
 
     /** Escape: laufende Aktion abbrechen. */
@@ -358,6 +506,9 @@ class Controller(private val canvas: CanvasView, private val ui: Ui) : CanvasInp
     /** Pfade-Bedienfeld sichtbar: dann den gewählten Pfad auch ohne Pfadwerkzeug zeigen. */
     var pathsVisible = false
         set(v) { field = v; canvas.queueDraw() }
+
+    /** Gewählter Pfad (Pfade-Bedienfeld) oder Arbeitspfad – Quelle für „Vektormaske › Aktueller Pfad“. */
+    fun currentPath(): de.photographics.core.vector.VectorPath? = state?.let { st -> if (selectedPath >= 0) st.paths.getOrNull(selectedPath)?.path else st.workPath }
 
     /** Pfad, den Zeichenstift und Direktauswahl bearbeiten: aktive Formebene, sonst der gewählte Pfad. */
     private fun targetPath(st: DocState): de.photographics.core.vector.VectorPath? =
@@ -399,7 +550,7 @@ class Controller(private val canvas: CanvasView, private val ui: Ui) : CanvasInp
             selectedPath = -1
             edit(tr("Arbeitspfad")) { ed ->
                 // Neben einer Formebene entsteht der Arbeitspfad unabhängig von ihr
-                ed.setWorkPath(de.photographics.core.vector.VectorPath((ed.doc.workPath?.subpaths ?: emptyList()) + p.subpaths)); IntRect.EMPTY
+                ed.setWorkPath(de.photographics.core.vector.VectorPath((ed.doc.workPath?.subpaths ?: emptyList()) + p.subpaths.map { it.copy(op = o.pathOp) })); IntRect.EMPTY
             }
         }
     }
@@ -429,8 +580,9 @@ class Controller(private val canvas: CanvasView, private val ui: Ui) : CanvasInp
         pen = null
         canvas.queueDraw()
         if (p.size < 2) return
-        val sub = de.photographics.core.vector.SubPath(p.toList(), closed)
         val o = opts
+        // Pfadvorgang (Photoshop: Optionsleiste) gilt für neue Teilpfade im Modus „Pfad“
+        val sub = de.photographics.core.vector.SubPath(p.toList(), closed, if (o.shapeLayerMode) de.photographics.core.vector.PathOp.ADD else o.pathOp)
         if (o.shapeLayerMode) {
             val stroke = if (o.shapeStroke || !closed) de.photographics.core.vector.ShapeStroke(o.strokeWidth, o.strokeColor, if (closed) o.strokeAlign else de.photographics.core.vector.ShapeStroke.Align.CENTER) else null
             val fill = if (closed && (o.shapeFill || stroke == null)) o.color else null
@@ -745,7 +897,8 @@ class Controller(private val canvas: CanvasView, private val ui: Ui) : CanvasInp
     private fun pick(x: Double, y: Double, mods: Set<ModifierType>) {
         val s = session ?: return
         val toBg = opts.eyedropperToBg || ModifierType.ALT_MASK in mods
-        Engine.call({ s.editor.sampleColor(x.toInt(), y.toInt()) }) { r ->
+        val size = opts.sampleSize
+        Engine.call({ if (size > 1) s.editor.sampleInput(null, x.toInt(), y.toInt(), size) else s.editor.sampleColor(x.toInt(), y.toInt()) }) { r ->
             val c = r.getOrNull() ?: return@call
             if ((c ushr 24) == 0) return@call
             setOptions { if (toBg) it.copy(bgColor = c or 0xFF000000.toInt()) else it.copy(color = c or 0xFF000000.toInt()) }
@@ -1040,6 +1193,100 @@ class Controller(private val canvas: CanvasView, private val ui: Ui) : CanvasInp
         }
     }
 
+    /** Auswahl › Motiv: Hauptmotiv des sichtbaren Bildes (Modell [seg]), verrechnet wie die übrigen Auswahlwerkzeuge. */
+    fun selectSubject(seg: de.photographics.core.ai.Segmenter, mods: Set<ModifierType> = emptySet(), label: String = tr("Motiv auswählen")) {
+        val op = selectionOp(mods); val feather = opts.feather
+        edit(label, busy = true) { ed ->
+            val d = ed.doc
+            val t0 = System.nanoTime()
+            val sel = de.photographics.core.ai.SubjectSelect.select(d.width, d.height, { rr, st -> Compositor.renderArgbSampled(d, rr, st) }, seg)
+            println("$label: ${(System.nanoTime() - t0) / 1_000_000} ms")
+            if (sel.bounds.isEmpty) message(tr("Kein Motiv gefunden.")) else commitSelection(ed, sel, label, op, feather)
+            IntRect.EMPTY
+        }
+    }
+
+    // ------------------------------------------------------------ Auswählen und maskieren
+
+    /** Ansicht der Vorschau: Überlagerung (rot), auf Schwarz, auf Weiß, nur Ameisen. */
+    enum class RefineView(val label: String) { OVERLAY(tr("Überlagerung")), BLACK(tr("Auf Schwarz")), WHITE(tr("Auf Weiß")), ANTS(tr("Laufende Ameisen")) }
+
+    var refineView = RefineView.OVERLAY
+        set(v) { field = v; refineResult?.let { buildRefineTexture(it) } }
+    @Volatile private var refineWanted: de.photographics.core.selection.RefineParams? = null
+    @Volatile private var refineRunning = false
+    @Volatile private var refineResult: de.photographics.core.selection.RefineEdge.Result? = null
+    private var refineSource: Selection? = null
+    private var refineTexture: org.gnome.gdk.Texture? = null
+    val refining get() = refineSource != null
+
+    /** Beginnt mit der aktuellen Auswahl; false, wenn es keine gibt. */
+    fun refineStart(onReady: (Boolean) -> Unit) {
+        val s = session ?: return onReady(false)
+        Engine.call({ s.doc.selection }) { r ->
+            val sel = r.getOrNull()
+            refineSource = sel; refineResult = null; refineTexture = null
+            onReady(sel != null)
+            if (sel != null) refineUpdate(de.photographics.core.selection.RefineParams())
+        }
+    }
+
+    /** Neue Reglerwerte: rechnet im Hintergrund (nur der jeweils neueste Stand). */
+    fun refineUpdate(p: de.photographics.core.selection.RefineParams) {
+        refineWanted = p
+        if (refineRunning) return
+        val s = session ?: return
+        val src = refineSource ?: return
+        refineRunning = true
+        Engine.post {
+            while (true) {
+                val want = refineWanted ?: break
+                refineWanted = null
+                val d = s.doc
+                val res = runCatching { de.photographics.core.selection.RefineEdge.refine(src, d.width, d.height, { rr, st -> Compositor.renderArgbSampled(d, rr, st) }, want) }
+                    .onFailure { it.printStackTrace() }.getOrNull() ?: break
+                refineResult = res
+                onMain { if (refineSource != null) buildRefineTexture(res) }
+            }
+            refineRunning = false
+            if (refineWanted != null) onMain { refineWanted?.let { refineUpdate(it) } }
+        }
+    }
+
+    private fun buildRefineTexture(res: de.photographics.core.selection.RefineEdge.Result) {
+        val n = res.w * res.h
+        val bytes = ByteArray(n * 4)
+        val v = refineView
+        for (i in 0 until n) {
+            val a = res.alpha[i]
+            val o = i * 4
+            when (v) {
+                RefineView.OVERLAY -> { bytes[o] = 230.toByte(); bytes[o + 1] = 30; bytes[o + 2] = 40; bytes[o + 3] = ((1 - a) * 0.55f * 255).toInt().toByte() }
+                RefineView.BLACK -> { bytes[o + 3] = ((1 - a) * 255).toInt().toByte() }
+                RefineView.WHITE -> { bytes[o] = -1; bytes[o + 1] = -1; bytes[o + 2] = -1; bytes[o + 3] = ((1 - a) * 255).toInt().toByte() }
+                RefineView.ANTS -> {}
+            }
+        }
+        refineTexture = if (v == RefineView.ANTS) null else org.gnome.gdk.MemoryTexture(res.w, res.h, org.gnome.gdk.MemoryFormat.R8G8B8A8, bytes, res.w * 4L)
+        canvas.queueDraw()
+    }
+
+    /** Vorschau zeichnen (aus [drawOverlay]). */
+    private fun drawRefine(sn: Snapshot) {
+        val t = refineTexture ?: return
+        val st = state ?: return
+        sn.appendTexture(t, Draw.rect(canvas.viewX(0.0), canvas.viewY(0.0), (st.width * canvas.zoom).toFloat(), (st.height * canvas.zoom).toFloat()))
+    }
+
+    /** Beenden: [apply] übernimmt mit [output]. */
+    fun refineFinish(apply: Boolean, output: Editor.RefineOutput) {
+        val res = refineResult
+        refineSource = null; refineTexture = null; refineWanted = null
+        canvas.queueDraw()
+        if (!apply || res == null) return
+        edit(tr("Auswählen und maskieren"), busy = true) { ed -> ed.applyRefinedSelection(res, output); null }
+    }
+
     private fun insideSelection(x: Double, y: Double): Boolean {
         val outlines = state?.selectionOutlines ?: return false
         var inside = false
@@ -1290,7 +1537,7 @@ class Controller(private val canvas: CanvasView, private val ui: Ui) : CanvasInp
             }
             val box = when (l) {
                 is SmartLayer -> TransformBox(l.id, l.source.width.toDouble(), l.source.height.toDouble(), l.transform, true).also { b -> b.quad = l.warp?.copyOf() }
-                is TextLayer -> PangoText.measure(l.style).let { (w, h) -> TransformBox(l.id, w.toDouble(), h.toDouble(), l.transform, false) }
+                is TextLayer -> l.boxSize().let { (w, h) -> TransformBox(l.id, w, h, l.boxTransform, false) }
                 is de.photographics.core.doc.ShapeLayer -> l.boxSize().let { (w, h) -> TransformBox(l.id, w, h, l.boxTransform, false) }
                 else -> { message(tr("Diese Ebene kann nicht transformiert werden.")); return@call null }
             }
@@ -1471,80 +1718,35 @@ class Controller(private val canvas: CanvasView, private val ui: Ui) : CanvasInp
 
     // ------------------------------------------------------------ Text
 
-    private var eTextBefore: TextStyle? = null
-    private var lastTextStyle = TextStyle(sizePx = 96f)
-    private var textSizeChosen = false
-    var editingText: Int? = null
-        private set
+    /** Textwerkzeug (Bearbeiten auf der Leinwand). */
+    val text = TextTool(this, canvas).apply { onChanged = { ui.textChanged() } }
 
-    private fun textTap(x: Double, y: Double) {
-        val s = session ?: return
-        if (editingText != null) { ui.toast(tr("Text zuerst mit „Fertig“ abschließen.")); return }
-        val color = opts.color
-        Engine.call({
-            val ed = s.editor
-            val hit = ed.doc.allLayers().asReversed().firstOrNull { l ->
-                l is TextLayer && l.visible && l.bounds().inset(-8).contains(x.toInt(), y.toInt())
-            } as? TextLayer
-            val layer = hit ?: run {
-                val base = if (textSizeChosen) lastTextStyle else lastTextStyle.copy(sizePx = (min(ed.doc.width, ed.doc.height) / 12f).coerceIn(24f, 600f))
-                ed.addTextLayer(base.copy(color = color, text = tr("Text")), x, y)
-            }
-            ed.setActive(layer)
-            eTextBefore = layer.style
-            Triple(layer.id, layer.style, s.state())
-        }) { r ->
-            val (id, style, st) = r.getOrNull() ?: return@call
-            editingText = id
-            publish(st, null)
-            ui.editText(id, style)
-        }
-    }
+    /** Ebene, deren Text gerade bearbeitet wird. */
+    val editingText: Int? get() = text.edit?.layerId
 
-    /** Textebene [id] bearbeiten (Doppelklick in der Ebenenliste). */
+    /** Textebene [id] bearbeiten (Doppelklick in der Ebenenliste): Textwerkzeug wählen, Cursor ans Ende. */
     fun editTextLayer(id: Int) {
-        val s = session ?: return
-        Engine.call({
-            val l = s.doc.findLayer(id) as? TextLayer ?: return@call null
-            s.editor.setActive(l)
-            eTextBefore = l.style
-            l.style
-        }) { r ->
-            val style = r.getOrNull() ?: return@call
-            editingText = id
-            ui.editText(id, style)
-        }
+        if (opts.tool != Tool.TEXT) setOptions { it.copy(tool = Tool.TEXT) }
+        text.startOn(id)
     }
 
+    /** Alte Schnittstelle des Textbedienfelds: einfacher Stil auf den ganzen Text. */
     fun updateTextLive(style: TextStyle) {
-        val s = session ?: return
-        val id = editingText ?: return
-        Engine.post {
-            val l = s.doc.findLayer(id) as? TextLayer ?: return@post
-            val old = l.bounds()
-            l.style = style
-            l.unchangedFromPsd = false
-            repaint(old.union(l.bounds()).inset(-4))
-        }
+        val c = TextSystem.fromStyle(style)
+        text.applyContent { it.copy(rich = c.rich) }
     }
 
-    fun finishText(commit: Boolean) {
-        val id = editingText ?: return
-        editingText = null
-        edit(tr("Text")) { ed ->
-            val l = ed.doc.findLayer(id) as? TextLayer ?: return@edit null
-            val before = eTextBefore ?: return@edit null
-            eTextBefore = null
-            if (commit) {
-                val after = l.style
-                l.style = before
-                ed.updateText(l, after)
-                if (after.sizePx != before.sizePx) textSizeChosen = true
-                lastTextStyle = after
-            } else l.style = before
-            null
-        }
-    }
+    fun finishText(commit: Boolean) = text.finish(commit)
+
+    fun convertTextShape() = text.convertShape()
+
+    /** Für das Textwerkzeug: neuer Zustand im Hauptthread. */
+    internal fun publishState(st: DocState) = publish(st, IntRect.EMPTY)
+
+    /** Für das Textwerkzeug (Engine-Thread): Bereich neu zeichnen. */
+    internal fun repaintArea(r: IntRect) = repaint(r)
+
+    internal fun notifyTextMode() { ui.textChanged(); canvas.updateCursor() }
 
     // ------------------------------------------------------------ Filter und Korrekturen
 
@@ -1620,6 +1822,78 @@ class Controller(private val canvas: CanvasView, private val ui: Ui) : CanvasInp
             publish(st, null)
             adjustOpen = true
             open(l.id, l.adjustment, h)
+        }
+    }
+
+    // ------------------------------------------------------------ Füllebenen
+
+    private var eFillBefore: de.photographics.core.doc.Fill? = null
+    private var eFillNew = false
+    private var fillWanted: Pair<Int, de.photographics.core.doc.Fill>? = null
+    private var fillRunning = false
+
+    /** Neue Füllebene (Volltonfarbe mit Vordergrundfarbe, Verlauf Vorder-/Hintergrundfarbe) und ihre Regler öffnen. */
+    fun addFill(gradient: Boolean, open: (Int, de.photographics.core.doc.Fill) -> Unit) {
+        val s = session ?: return
+        val fg = opts.color and 0xFFFFFF; val bg = opts.bgColor and 0xFFFFFF
+        val fill = if (gradient) de.photographics.core.doc.Fill.Gradient(de.photographics.core.doc.GradientFill(
+            de.photographics.core.adjust.GradientMapAdj(listOf(de.photographics.core.adjust.GradientColorStop(0, 50, fg), de.photographics.core.adjust.GradientColorStop(4096, 50, bg)),
+                method = de.photographics.core.adjust.GradientMethod.PERCEPTUAL)))
+        else de.photographics.core.doc.Fill.Solid(fg)
+        Engine.call({
+            val l = s.editor.addFillLayer(fill)
+            eFillBefore = l.fill; eFillNew = true
+            l to s.state()
+        }) { r ->
+            val (l, st) = r.getOrNull() ?: return@call
+            publish(st, null)
+            open(l.id, l.fill)
+        }
+    }
+
+    fun openFill(id: Int, open: (Int, de.photographics.core.doc.Fill) -> Unit) {
+        val s = session ?: return
+        Engine.call({
+            val l = s.doc.findLayer(id) as? de.photographics.core.doc.FillLayer ?: return@call null
+            s.editor.setActive(l)
+            eFillBefore = l.fill; eFillNew = false
+            l.fill to s.state()
+        }) { r ->
+            val (f, st) = r.getOrNull() ?: return@call
+            publish(st, IntRect.EMPTY)
+            open(id, f)
+        }
+    }
+
+    fun previewFill(id: Int, f: de.photographics.core.doc.Fill) {
+        fillWanted = id to f
+        if (fillRunning) return
+        val s = session ?: return
+        val (lid, fill) = fillWanted ?: return
+        fillWanted = null
+        fillRunning = true
+        Engine.call({
+            (s.doc.findLayer(lid) as? de.photographics.core.doc.FillLayer)?.let { s.editor.previewFill(it, fill) }
+            null
+        }) { _ ->
+            fillRunning = false
+            state?.let { canvas.invalidate(null, it, live = true) }
+            fillWanted?.let { (i, f2) -> previewFill(i, f2) }
+        }
+    }
+
+    /** OK übernimmt (ein Verlaufsschritt), Abbrechen stellt zurück; eine eben angelegte Ebene verschwindet dann wie in Photoshop. */
+    fun finishFill(id: Int, commit: Boolean) {
+        val pending = fillWanted?.takeIf { it.first == id }?.second
+        fillWanted = null
+        val isNew = eFillNew
+        edit(tr("Füllebene")) { ed ->
+            val l = ed.doc.findLayer(id) as? de.photographics.core.doc.FillLayer ?: return@edit null
+            val before = eFillBefore ?: return@edit null
+            eFillBefore = null
+            if (commit) { pending?.let { ed.previewFill(l, it) }; ed.commitFill(l, before) }
+            else { ed.previewFill(l, before); if (isNew) ed.undo() }
+            null
         }
     }
 
@@ -1885,6 +2159,7 @@ class Controller(private val canvas: CanvasView, private val ui: Ui) : CanvasInp
         }) { _ ->
             adjustRunning = false
             state?.let { canvas.invalidate(null, it, live = true) }
+            infoChanged()
             if (adjustWanted != null) runAdjustPreview()
         }
     }
@@ -1893,6 +2168,7 @@ class Controller(private val canvas: CanvasView, private val ui: Ui) : CanvasInp
         // Letzte Reglerstellung, deren Vorschau noch nicht gelaufen ist, nicht verlieren
         val pending = adjustWanted?.takeIf { it.first == id }?.second
         adjustWanted = null
+        adjustPick = null
         compareOffNow(); adjustOpen = false
         edit(tr("Einstellungsebene")) { ed ->
             eCompareUndo?.invoke(); eCompareUndo = null
@@ -1910,6 +2186,8 @@ class Controller(private val canvas: CanvasView, private val ui: Ui) : CanvasInp
 
     fun drawOverlay(sn: Snapshot) {
         val st = state ?: return
+        if (opts.tool == Tool.TEXT) text.draw(sn)
+        if (refining) drawRefine(sn)
         val z = canvas.zoom
         fun vx(x: Double) = canvas.viewX(x)
         fun vy(y: Double) = canvas.viewY(y)
@@ -1917,11 +2195,30 @@ class Controller(private val canvas: CanvasView, private val ui: Ui) : CanvasInp
         // Hilfslinien (Cyan wie in Photoshop), beim Ziehen an der neuen Stelle
         val W = canvas.width.toFloat(); val H = canvas.height.toFloat()
         val cyan = org.gnome.gdk.RGBA(0f, 0.8f, 1f, 0.9f)
+        // Hilfslinien scharf: auf ganze Gerätepixel rechts bzw. unter der Pixelgrenze (wie Photoshop),
+        // sonst verteilt die Kantenglättung eine Linie auf ganzzahliger Lage blass auf zwei Pixel
+        val ds = canvas.deviceScale.toFloat()
+        val lineW = maxOf(1f, kotlin.math.round(ds)) / ds
+        fun snapDev(v: Float) = kotlin.math.floor(v * ds + 1e-3f) / ds
         fun guideLine(vertical: Boolean, pos: Double, color: org.gnome.gdk.RGBA) {
-            if (vertical) sn.appendColor(color, Draw.rect(vx(pos) - 0.5f, 0f, 1f, H)) else sn.appendColor(color, Draw.rect(0f, vy(pos) - 0.5f, W, 1f))
+            if (vertical) sn.appendColor(color, Draw.rect(snapDev(vx(pos)), 0f, lineW, H)) else sn.appendColor(color, Draw.rect(0f, snapDev(vy(pos)), W, lineW))
         }
         if (Settings.showGuides) for ((i, g) in st.guides.withIndex()) guideLine(g.vertical, if (i == guideDrag && drag?.kind == Drag.Kind.GUIDE) guidePos else g.position, cyan)
         pendingGuide?.let { (v, p) -> guideLine(v, p, cyan) }
+        // Farbaufnahmepunkte: Fadenkreuz mit Nummer (wie Photoshop); der gezogene folgt dem Zeiger
+        if (Settings.showGuides || opts.tool == Tool.COLOR_SAMPLER) {
+            val pts = st.colorSamplers.map { it.x to it.y }.toMutableList()
+            samplerPos?.let { p -> if (samplerDrag in pts.indices) pts[samplerDrag] = p else pts += p }
+            for ((i, p) in pts.withIndex()) {
+                val cx = vx(p.first + 0.5); val cy = vy(p.second + 0.5)
+                Draw.circle(sn, cx, cy, 5f)
+                for ((dx, dy) in listOf(-1 to 0, 1 to 0, 0 to -1, 0 to 1)) {
+                    Draw.line(sn, Draw.path(floatArrayOf(cx + dx * 7f, cy + dy * 7f, cx + dx * 12f, cy + dy * 12f), false)!!)
+                }
+                val layout = canvas.createPangoLayout("${i + 1}")
+                Draw.label(sn, cx + 14f, cy + 14f, layout)
+            }
+        }
         val magenta = org.gnome.gdk.RGBA(1f, 0.1f, 0.8f, 1f)
         for (l in smartLines) {
             if (l.vertical) sn.appendColor(magenta, Draw.rect(vx(l.pos) - 0.5f, vy(l.from), 1f, vy(l.to) - vy(l.from)))

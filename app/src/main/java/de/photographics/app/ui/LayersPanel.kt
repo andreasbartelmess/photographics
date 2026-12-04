@@ -160,9 +160,10 @@ fun LayersPanel(
         Column(Modifier.fillMaxSize()) {
             // Ebenen | Kanäle | Pfade (wie Photoshops Bedienfeldgruppe)
             androidx.compose.material3.SecondaryTabRow(selectedTabIndex = tab, containerColor = androidx.compose.ui.graphics.Color.Transparent) {
-                for ((k, t) in listOf(tr("Ebenen"), tr("Kanäle"), tr("Pfade")).withIndex()) androidx.compose.material3.Tab(tab == k, { tab = k }, text = { Text(t) })
+                for ((k, t) in listOf(tr("Ebenen"), tr("Kanäle"), tr("Pfade"), tr("Info")).withIndex()) androidx.compose.material3.Tab(tab == k, { tab = k }, text = { Text(t, maxLines = 1) })
             }
-            if (tab == 1) ChannelsPane(state, vm) else if (tab == 2) PathsPane(state, vm) else Column(Modifier.fillMaxSize()) {
+            androidx.compose.runtime.DisposableEffect(tab == 3) { vm.setInfoVisible(tab == 3); onDispose { vm.setInfoVisible(false) } }
+            if (tab == 1) ChannelsPane(state, vm) else if (tab == 2) PathsPane(state, vm) else if (tab == 3) InfoPane(state, vm) else Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.weight(1f))
                 if (active != null) {
@@ -381,6 +382,26 @@ private fun ActiveLayerProperties(item: LayerItem, vm: EditorViewModel) {
         }
         PropertySlider(tr("Deckkraft"), item.opacity, onDone = { vm.endOpacityEdit() }) { vm.setOpacityLive(item.id, opacity = it) }
         PropertySlider(tr("Fläche"), item.fillOpacity, onDone = { vm.endOpacityEdit() }) { vm.setOpacityLive(item.id, fill = it) }
+        var advanced by remember { mutableStateOf(false) }
+        androidx.compose.material3.TextButton(onClick = { advanced = !advanced }) {
+            Text(if (advanced) tr("Erweiterte Fülloptionen ausblenden") else tr("Erweiterte Fülloptionen …"))
+        }
+        if (advanced) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
+                Text(tr("Aussparung"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(76.dp))
+                for ((k, label) in listOf(tr("Ohne"), tr("Flach"), tr("Tief")).withIndex()) {
+                    androidx.compose.material3.FilterChip(selected = item.knockout == k, onClick = { vm.setBlendOptions(item.id, knockout = k) }, label = { Text(label) })
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Interne Effekte als Gruppe füllen"), Modifier.weight(1f))
+                androidx.compose.material3.Switch(item.blendInterior, { vm.setBlendOptions(item.id, interior = it) })
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Schnittmaske als Gruppe füllen"), Modifier.weight(1f))
+                androidx.compose.material3.Switch(item.blendClipped, { vm.setBlendOptions(item.id, clipped = it) })
+            }
+        }
         if (item.kind != LayerKind.PIXEL) {
             Text(item.kind.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
         }
@@ -623,6 +644,10 @@ private fun LayerRowMain(item: LayerItem, selected: Boolean, maskTargeted: Boole
                         act(tr("Ebene rastern")) { vm.rasterizeLayer(item.id) }
                     }
                     LayerType.ADJUSTMENT -> act(tr("Einstellungen bearbeiten")) { vm.openAdjustment(item.id) }
+                    LayerType.FILL -> {
+                        act(tr("Füllung bearbeiten")) { vm.openFill(item.id) }
+                        act(tr("Ebene rastern")) { vm.rasterizeLayer(item.id) }
+                    }
                     else -> {}
                 }
                 if (!item.isGroup) act(tr("Auf darunterliegende reduzieren")) { vm.mergeDown() }
@@ -634,6 +659,17 @@ private fun LayerRowMain(item: LayerItem, selected: Boolean, maskTargeted: Boole
                     act(if (item.maskEnabled) tr("Maske deaktivieren") else tr("Maske aktivieren")) { vm.toggleMaskEnabled(item.id) }
                     if (!item.isGroup) act(tr("Maske anwenden")) { vm.applyMask() }
                     act(tr("Maske löschen")) { vm.deleteMask() }
+                }
+                HorizontalDivider()
+                if (item.vectorMask == null) {
+                    if (item.type != LayerType.SHAPE) {
+                        act(tr("Vektormaske: alles einblenden")) { vm.addVectorMask(de.photographics.core.editor.Editor.VectorMaskKind.REVEAL_ALL) }
+                        act(tr("Vektormaske aus Pfad")) { vm.addVectorMask(de.photographics.core.editor.Editor.VectorMaskKind.CURRENT_PATH) }
+                    }
+                } else {
+                    act(if (item.vectorMask) tr("Vektormaske deaktivieren") else tr("Vektormaske aktivieren")) { vm.toggleVectorMask(item.id) }
+                    act(tr("Vektormaske rastern")) { vm.rasterizeVectorMask() }
+                    act(tr("Vektormaske löschen")) { vm.deleteVectorMask() }
                 }
                 HorizontalDivider()
                 act(tr("Duplizieren")) { vm.duplicateLayer() }

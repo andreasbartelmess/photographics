@@ -7,10 +7,16 @@ import de.photographics.core.adjust.ChannelMixerAdj
 import de.photographics.core.adjust.SelectiveColorAdj
 import de.photographics.core.adjust.ColorBalanceAdj
 import de.photographics.core.adjust.ColorLookupAdj
+import de.photographics.core.adjust.GradientColorStop
+import de.photographics.core.adjust.GradientMapAdj
+import de.photographics.core.adjust.GradientMethod
+import de.photographics.core.adjust.GradientOpacityStop
 import de.photographics.core.color.Lut3D
 import de.photographics.core.adjust.CurvesAdj
 import de.photographics.core.adjust.ExposureAdj
 import de.photographics.core.adjust.HueSaturationAdj
+import de.photographics.core.adjust.HueRange
+import de.photographics.core.adjust.LevelsChannel
 import de.photographics.core.adjust.InvertAdj
 import de.photographics.core.adjust.LevelsAdj
 import de.photographics.core.adjust.PhotoFilterAdj
@@ -22,20 +28,27 @@ import kotlin.math.roundToInt
 
 /** Einstellungsebenen im PSD-Format (Blöcke levl, curv, hue2, brit/CgEd, expA, vibA, blnc, blwh, phfl, nvrt, post, thrs). */
 object PsdAdjustments {
-    val KEYS = setOf("levl", "curv", "hue2", "hue ", "brit", "CgEd", "expA", "vibA", "blnc", "blwh", "phfl", "nvrt", "post", "thrs", "clrL", "mixr", "selc")
+    val KEYS = setOf("levl", "curv", "hue2", "hue ", "brit", "CgEd", "expA", "vibA", "blnc", "blwh", "phfl", "nvrt", "post", "thrs", "clrL", "mixr", "selc", "grdm")
 
     fun read(blocks: Map<String, PsdTaggedBlock>): Adjustment? = runCatching { readUnsafe(blocks) }.getOrNull()
 
     private fun readUnsafe(b: Map<String, PsdTaggedBlock>): Adjustment? {
         b["CgEd"]?.let { blk ->
             val d = PsdDescriptor.readVersioned(blk.data) ?: return@let
-            return BrightnessContrastAdj(d.int("Brgh") ?: 0, d.int("Cntr") ?: 0)
+            return BrightnessContrastAdj(d.int("Brgh") ?: 0, d.int("Cntr") ?: 0, d.bool("useLegacy") ?: false)
         }
-        b["brit"]?.let { blk -> val r = BinaryReader(blk.data); return BrightnessContrastAdj(r.i16(), r.i16()) }
+        // Nur „brit“ (sehr alte Dateien): immer das frühere Verfahren
+        b["brit"]?.let { blk -> val r = BinaryReader(blk.data); return BrightnessContrastAdj(r.i16(), r.i16(), legacy = true) }
         b["levl"]?.let { blk ->
             val r = BinaryReader(blk.data); r.u16()
-            val inLo = r.u16(); val inHi = r.u16(); val outLo = r.u16(); val outHi = r.u16(); val gamma = r.u16()
-            return LevelsAdj(inLo, inHi, gamma / 100f, outLo, outHi)
+            // Datensatz 0 = RGB, 1..3 = Rot, Grün, Blau (je Eingabe Schwarz/Weiß, Ausgabe Schwarz/Weiß, Gamma·100)
+            val ch = List(4) { runCatching {
+                val inLo = r.u16(); val inHi = r.u16(); val outLo = r.u16(); val outHi = r.u16(); val gamma = r.u16()
+                LevelsChannel(inLo, inHi, gamma / 100f, outLo, outHi)
+            }.getOrNull() }
+            val c0 = ch[0] ?: LevelsChannel()
+            fun opt(c: LevelsChannel?) = c?.takeUnless { it.isIdentity }
+            return LevelsAdj(c0.inBlack, c0.inWhite, c0.gamma, c0.outBlack, c0.outWhite, opt(ch[1]), opt(ch[2]), opt(ch[3]))
         }
         b["curv"]?.let { blk ->
             val r = BinaryReader(blk.data)
@@ -62,8 +75,12 @@ object PsdAdjustments {
             val colorize = r.u8() != 0; r.u8()
             val cHue = r.i16(); val cSat = r.i16(); val cLight = r.i16()
             val mHue = r.i16(); val mSat = r.i16(); val mLight = r.i16()
-            return if (colorize) HueSaturationAdj(cHue, cSat, cLight, colorize = true)
-            else HueSaturationAdj(mHue, mSat, mLight, false)
+            // Sechs Farbbereiche: Grenzen (Anfang Übergang, Anfang voll, Ende voll, Ende Übergang), Werte
+            val ranges = runCatching {
+                List(6) { HueRange(r.i16(), r.i16(), r.i16(), r.i16(), r.i16(), r.i16(), r.i16()) }
+            }.getOrNull()?.takeIf { rs -> rs.all { x -> listOf(x.b1, x.b2, x.b3, x.b4).all { it in 0..360 } } } ?: HueRange.DEFAULTS
+            return if (colorize) HueSaturationAdj(cHue, cSat, cLight, colorize = true, ranges = ranges)
+            else HueSaturationAdj(mHue, mSat, mLight, false, ranges)
         }
         b["expA"]?.let { blk -> val r = BinaryReader(blk.data); r.u16(); return ExposureAdj(r.f32(), r.f32(), r.f32()) }
         b["vibA"]?.let { blk ->
@@ -81,9 +98,8 @@ object PsdAdjustments {
             val tintColor = d.descriptor("tintColor")
             var hue = 35; var sat = 25
             if (tintColor != null) {
-                val hsl = FloatArray(3)
-                Colors.rgbToHsl(((tintColor.double("Rd  ") ?: 0.0) / 255).toFloat(), ((tintColor.double("Grn ") ?: 0.0) / 255).toFloat(), ((tintColor.double("Bl  ") ?: 0.0) / 255).toFloat(), hsl)
-                hue = hsl[0].roundToInt(); sat = (hsl[1] * 100).roundToInt()
+                val t = BlackWhiteAdj.tintFromRgb(tintColor.double("Rd  ") ?: 0.0, tintColor.double("Grn ") ?: 0.0, tintColor.double("Bl  ") ?: 0.0)
+                hue = t.first; sat = t.second
             }
             return BlackWhiteAdj(
                 d.int("Rd  ") ?: 40, d.int("Yllw") ?: 60, d.int("Grn ") ?: 40, d.int("Cyn ") ?: 60, d.int("Bl  ") ?: 20, d.int("Mgnt") ?: 80,
@@ -93,23 +109,22 @@ object PsdAdjustments {
         b["phfl"]?.let { blk ->
             val r = BinaryReader(blk.data)
             val version = r.u16()
-            var hue = 30
+            var rgb: FloatArray? = null
             if (version == 3) {
                 val x = r.i32() / 100.0; val y = r.i32() / 100.0; val z = r.i32() / 100.0
-                hue = hueFromXyz(x, y, z)
+                rgb = srgbFromXyz(x, y, z)
             } else {
                 val space = r.u16(); val c1 = r.u16(); val c2 = r.u16(); val c3 = r.u16(); r.u16()
-                if (space == 0) {
-                    val hsl = FloatArray(3); Colors.rgbToHsl(c1 / 65535f, c2 / 65535f, c3 / 65535f, hsl); hue = hsl[0].roundToInt()
-                }
+                if (space == 0) rgb = floatArrayOf(c1 / 65535f, c2 / 65535f, c3 / 65535f)
             }
             val density = r.i32()
             val keep = r.u8() != 0
-            return PhotoFilterAdj(hue, density, keep)
+            return rgb?.let { PhotoFilterAdj.withColor(it[0], it[1], it[2], density, keep) } ?: PhotoFilterAdj(density = density, preserveLuminosity = keep)
         }
         if (b.containsKey("nvrt")) return InvertAdj
         b["post"]?.let { blk -> return PosterizeAdj(BinaryReader(blk.data).u16().coerceIn(2, 255)) }
         b["thrs"]?.let { blk -> return ThresholdAdj(BinaryReader(blk.data).u16().coerceIn(1, 255)) }
+        b["grdm"]?.let { blk -> return readGradientMap(blk.data) }
         b["clrL"]?.let { blk -> return readColorLookup(blk.data) }
         // Kanalmixer: Version, Monochrom, 4 Ausgabekanäle × (R, G, B, K, Konstante) – nur RGB genutzt
         b["mixr"]?.let { blk ->
@@ -146,6 +161,67 @@ object PsdAdjustments {
         return ColorLookupAdj(name, lut, file, if (is3dl) "3DL" else "CUBE")
     }
 
+    /**
+     * Verlaufsumsetzung „grdm“: Version (1 oder 3), Umkehren, Dithern, ab Version 3 Methode (4 Zeichen), Name (Unicode),
+     * Farbunterbrechungen (Lage, Mittelpunkt, Farbraum + 4 Werte, 2 Füllbytes), Deckkraftunterbrechungen,
+     * dann 40 Bytes Verlaufseinstellungen (darin die Glättung „Interpolation“ 0..4096).
+     */
+    private fun readGradientMap(data: ByteArray): GradientMapAdj {
+        val r = BinaryReader(data)
+        val version = r.u16()
+        val reverse = r.u8() != 0; val dither = r.u8() != 0
+        val method = if (version >= 3) GradientMethod.fromPsKey(r.ascii(4)) else GradientMethod.CLASSIC
+        val name = r.unicode()
+        val stops = List(r.u16()) {
+            val loc = r.i32(); val mid = r.i32(); val space = r.u16()
+            val c = IntArray(4) { r.u16() }; r.u16()
+            GradientColorStop(loc, mid, colorStructToRgb(space, c))
+        }
+        val opacity = List(r.u16()) { GradientOpacityStop(r.i32(), r.i32(), (r.u16() * 100 + 127) / 255) }
+        val smooth = runCatching { r.u16(); r.u16() }.getOrDefault(4096)
+        return GradientMapAdj(stops, opacity, method, smooth.coerceIn(0, 4096), reverse, dither, name)
+    }
+
+    /** Photoshop-Farbstruktur (Farbraum + 4 × 16 Bit) → RGB; CMYK und Lab vereinfacht (ohne Profil). */
+    internal fun colorStructToRgb(space: Int, c: IntArray): Int {
+        fun q(v: Double) = (v.coerceIn(0.0, 1.0) * 255.0).roundToInt()
+        return when (space) {
+            0 -> (q(c[0] / 65535.0) shl 16) or (q(c[1] / 65535.0) shl 8) or q(c[2] / 65535.0)
+            1 -> Colors.hsbToRgb(c[0] / 65535f, c[1] / 65535f, c[2] / 65535f) and 0xFFFFFF
+            2 -> {
+                // Photoshop speichert CMYK invertiert (65535 = keine Farbe)
+                val k = c[3] / 65535.0
+                val r = q(c[0] / 65535.0 * k); val g = q(c[1] / 65535.0 * k); val b = q(c[2] / 65535.0 * k)
+                (r shl 16) or (g shl 8) or b
+            }
+            7 -> {
+                val xyz = DoubleArray(3); de.photographics.core.color.Pcs.labToXyz(c[0] / 100.0, c[1].toShort() / 100.0, c[2].toShort() / 100.0, xyz)
+                val lin = doubleArrayOf(3.1339 * xyz[0] - 1.6169 * xyz[1] - 0.4906 * xyz[2], -0.9788 * xyz[0] + 1.9161 * xyz[1] + 0.0335 * xyz[2], 0.0719 * xyz[0] - 0.2290 * xyz[1] + 1.4052 * xyz[2])
+                fun e(v: Double) = if (v <= 0.0031308) v * 12.92 else 1.055 * Math.pow(v.coerceAtLeast(0.0), 1 / 2.4) - 0.055
+                (q(e(lin[0])) shl 16) or (q(e(lin[1])) shl 8) or q(e(lin[2]))
+            }
+            8 -> { val v = q(1 - c[0] / 10000.0); v * 0x010101 }
+            else -> 0
+        }
+    }
+
+    private fun writeGradientMap(a: GradientMapAdj): ByteArray {
+        val w = BinaryWriter()
+        w.u16(3); w.u8(if (a.reverse) 1 else 0); w.u8(if (a.dither) 1 else 0); w.ascii(a.method.psKey)
+        w.unicode(a.name)
+        w.u16(a.stops.size)
+        for (s in a.stops.sortedBy { it.location }) {
+            w.i32(s.location); w.i32(s.midpoint); w.u16(0)
+            w.u16(((s.color shr 16) and 0xFF) * 257); w.u16(((s.color shr 8) and 0xFF) * 257); w.u16((s.color and 0xFF) * 257); w.u16(0); w.u16(0)
+        }
+        w.u16(a.opacityStops.size)
+        for (s in a.opacityStops.sortedBy { it.location }) { w.i32(s.location); w.i32(s.midpoint); w.u16((s.opacity * 255 + 50) / 100) }
+        // Verlaufseinstellungen wie Photoshop 2026 (Erweiterung 2, Glättung, Länge 32, Farbmodell 3, Grenzen 0/100 %)
+        w.u16(2); w.u16(a.smoothness); w.u16(32); w.u16(0); w.i32(0); w.u16(0); w.u16(0); w.i32(2048)
+        w.u16(3); repeat(4) { w.u16(0) }; repeat(4) { w.u16(0x8000) }; w.i32(0)
+        return w.toByteArray()
+    }
+
     private fun writeColorLookup(a: ColorLookupAdj): ByteArray {
         // Eingebaute Looks werden als .cube-Datei eingebettet, damit Photoshop sie ebenfalls lesen kann
         val file = a.fileData ?: a.lut?.toCube() ?: ByteArray(0)
@@ -164,14 +240,13 @@ object PsdAdjustments {
         return w.toByteArray()
     }
 
-    private fun hueFromXyz(x: Double, y: Double, z: Double): Int {
-        // XYZ (D50) grob nach linearem sRGB, nur für den Farbton
+    /** XYZ (D50, 0..100) → sRGB (0..1, mit Gammakurve). */
+    private fun srgbFromXyz(x: Double, y: Double, z: Double): FloatArray {
         val r = 3.1339 * x / 100 - 1.6169 * y / 100 - 0.4906 * z / 100
         val g = -0.9788 * x / 100 + 1.9161 * y / 100 + 0.0335 * z / 100
         val bb = 0.0719 * x / 100 - 0.2290 * y / 100 + 1.4052 * z / 100
-        val hsl = FloatArray(3)
-        Colors.rgbToHsl(r.toFloat().coerceIn(0f, 1f), g.toFloat().coerceIn(0f, 1f), bb.toFloat().coerceIn(0f, 1f), hsl)
-        return hsl[0].roundToInt()
+        fun enc(v: Double): Float { val c = v.coerceIn(0.0, 1.0); return (if (c <= 0.0031308) 12.92 * c else 1.055 * Math.pow(c, 1 / 2.4) - 0.055).toFloat() }
+        return floatArrayOf(enc(r), enc(g), enc(bb))
     }
 
     /** Liefert die zu schreibenden Zusatzblöcke (Schlüssel, Daten). */
@@ -182,15 +257,15 @@ object PsdAdjustments {
                 w.u16(a.brightness and 0xFFFF); w.u16(a.contrast and 0xFFFF); w.u16(127); w.u8(0); w.u8(0)
                 val d = PsdDescriptor("null").apply {
                     this["Vrsn"] = 1; this["Brgh"] = a.brightness; this["Cntr"] = a.contrast; this["means"] = 127
-                    this["Lab "] = false; this["useLegacy"] = false; this["Auto"] = false
+                    this["Lab "] = false; this["useLegacy"] = a.legacy; this["Auto"] = false
                 }
                 listOf("brit" to w.toByteArray(), "CgEd" to PsdDescriptor.writeVersioned(d))
             }
             is LevelsAdj -> {
                 w.u16(2)
                 for (i in 0 until 29) {
-                    if (i == 0) { w.u16(a.inBlack); w.u16(a.inWhite); w.u16(a.outBlack); w.u16(a.outWhite); w.u16((a.gamma * 100).roundToInt().coerceIn(10, 999)) }
-                    else { w.u16(0); w.u16(255); w.u16(0); w.u16(255); w.u16(100) }
+                    val c = if (i < 4) a.channel(i) else LevelsChannel()
+                    w.u16(c.inBlack); w.u16(c.inWhite); w.u16(c.outBlack); w.u16(c.outWhite); w.u16((c.gamma * 100).roundToInt().coerceIn(10, 999))
                 }
                 listOf("levl" to w.toByteArray())
             }
@@ -214,9 +289,10 @@ object PsdAdjustments {
                 w.u16(2); w.u8(if (a.colorize) 1 else 0); w.u8(0)
                 if (a.colorize) { w.u16(((a.hue + 360) % 360) and 0xFFFF); w.u16(a.saturation.coerceIn(0, 100) and 0xFFFF); w.u16(a.lightness and 0xFFFF); w.zeros(6) }
                 else { w.u16(0); w.u16(25); w.u16(0); w.u16(a.hue and 0xFFFF); w.u16(a.saturation and 0xFFFF); w.u16(a.lightness and 0xFFFF) }
-                // Sechs Farbbereiche (Rot, Gelb, Grün, Cyan, Blau, Magenta) mit Standardgrenzen, ohne Änderung
-                val ranges = intArrayOf(315, 345, 15, 45, 15, 45, 75, 105, 75, 105, 135, 165, 135, 165, 195, 225, 195, 225, 255, 285, 255, 285, 315, 345)
-                for (i in 0 until 6) { for (k in 0 until 4) w.u16(ranges[i * 4 + k]); w.zeros(6) }
+                // Sechs Farbbereiche (Rot, Gelb, Grün, Cyan, Blau, Magenta): Grenzen und Werte
+                for (x in a.ranges.take(6)) {
+                    for (v in intArrayOf(x.b1, x.b2, x.b3, x.b4, x.hue, x.saturation, x.lightness)) w.u16(v and 0xFFFF)
+                }
                 listOf("hue2" to w.toByteArray())
             }
             is ExposureAdj -> { w.u16(1); w.f32(a.exposure); w.f32(a.offset); w.f32(a.gamma); listOf("expA" to w.toByteArray()) }
@@ -254,6 +330,7 @@ object PsdAdjustments {
             InvertAdj -> listOf("nvrt" to ByteArray(0))
             is PosterizeAdj -> { w.u16(a.levels); w.u16(0); listOf("post" to w.toByteArray()) }
             is ThresholdAdj -> { w.u16(a.level); w.u16(0); listOf("thrs" to w.toByteArray()) }
+            is GradientMapAdj -> listOf("grdm" to writeGradientMap(a))
             is ColorLookupAdj -> listOf("clrL" to writeColorLookup(a))
             is ChannelMixerAdj -> {
                 w.u16(1); w.u16(if (a.monochrome) 1 else 0)

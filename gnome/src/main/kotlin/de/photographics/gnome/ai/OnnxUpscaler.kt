@@ -14,8 +14,9 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * KI-Hochskalierung (Real-ESRGAN). Rechnet kachelweise mit Überlappung und bringt jede Kachel
- * direkt auf die Zielauflösung – so bleibt der Speicherbedarf auch bei großen Bildern klein.
+ * KI-Hochskalierung (Real-ESRGAN): bevorzugt auf der Grafikkarte ([de.photographics.core.ai.GpuUpscaler],
+ * 10–40× schneller), sonst mit ONNX Runtime kachelweise mit Überlappung, jede Kachel direkt auf die
+ * Zielauflösung – so bleibt der Speicherbedarf auch bei großen Bildern klein.
  */
 class OnnxUpscaler(
     private val manager: AiModelManager,
@@ -24,6 +25,17 @@ class OnnxUpscaler(
 ) : Upscaler {
 
     override fun upscale(src: TileGrid, targetW: Int, targetH: Int): TileGrid {
+        if (de.photographics.gnome.Settings.gpuCompose && System.getenv("PG_GPU") != "0") {
+            de.photographics.core.ai.GpuUpscaler.tryUpscale(model, manager.modelFile(model), mobile = false,
+                { de.photographics.gpu.HeadlessEgl.open()?.let { de.photographics.gpu.LwjglGles() to it } },
+                src, targetW, targetH, onProgress)?.let { return it }
+            onProgress(0f)
+        }
+        return upscaleCpu(src, targetW, targetH)
+    }
+
+    /** ONNX Runtime auf dem Prozessor (feste 128er-Kacheln der Qualcomm-Exporte). */
+    fun upscaleCpu(src: TileGrid, targetW: Int, targetH: Int): TileGrid {
         val w = src.width; val h = src.height
         val s = manager.session(model)
         val input = s.inputInfo.entries.first()

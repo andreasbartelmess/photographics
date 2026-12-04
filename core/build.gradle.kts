@@ -18,8 +18,8 @@ dependencies {
 }
 
 tasks.test {
-    // Wie ein Android-Tablet mit largeHeap: Speichergrenze für Stresstests
-    maxHeapSize = "512m"
+    // Wie ein Android-Tablet mit largeHeap: Speichergrenze für Stresstests (PG_TEST_HEAP nur für Diagnoseläufe mit großen Dateien)
+    maxHeapSize = System.getenv("PG_TEST_HEAP") ?: "512m"
     exclude("**/memory/**")
     // Große Objekte ohne Verschnitt ablegen, ähnlich wie Androids Large-Object-Space
     jvmArgs("-XX:G1HeapRegionSize=4m")

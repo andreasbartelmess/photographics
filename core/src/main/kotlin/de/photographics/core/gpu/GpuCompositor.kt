@@ -105,6 +105,11 @@ class GpuCompositor(private val gl: Gles, preferHalfFloat: Boolean = false, allo
     private fun supports(l: Layer, step: Int): Boolean {
         if (!l.visible) return true
         if (l.kind == LayerKind.ADJUSTMENT && l !is AdjustmentLayer) return true // wird übersprungen
+        // „Mischen, wenn“ rechnet (noch) nur die CPU
+        if (l.blendRanges?.isDefault == false) return false
+        if (l.vectorMask?.enabled == true) return false
+        // Aussparung und „Schnittmaske als Gruppe füllen“ aus rechnet nur die CPU
+        if (l.knockout != 0 || !l.blendClipped) return false
         return when (l) {
             // Harte Stufen rechnet die CPU in verkleinerten Ansichten aus voller Auflösung (renderExact)
             is AdjustmentLayer -> step == 1 || !l.adjustment.needsFullResolution
@@ -376,8 +381,21 @@ class GpuCompositor(private val gl: Gles, preferHalfFloat: Boolean = false, allo
     private fun shaderParams(a: de.photographics.core.adjust.Adjustment): Pair<Int, FloatArray>? = when (a) {
         // Dynamik: Photoshop-Verfahren, Messtabellen als kleine Textur (uVib, Einheit 7)
         is de.photographics.core.adjust.VibranceAdj -> 1 to vibTable(a).gpuParams()
-        is de.photographics.core.adjust.HueSaturationAdj -> 2 to floatArrayOf(
-            if (a.colorize) ((a.hue + 360) % 360).toFloat() else a.hue.toFloat(), a.saturation / 100f, a.lightness / 100f, if (a.colorize) 1f else 0f)
+        is de.photographics.core.adjust.HueSaturationAdj -> {
+            // Master (4), Anzahl wirksamer Bereiche, je Bereich Grenzen, Farbton, Chroma-Faktor, Helligkeit
+            val rs = if (a.colorize) emptyList() else a.ranges.filter { it.active }
+            val p = FloatArray(5 + rs.size * 7)
+            p[0] = if (a.colorize) ((a.hue + 360) % 360).toFloat() else a.hue.toFloat(); p[1] = a.saturation / 100f; p[2] = a.lightness / 100f
+            p[3] = if (a.colorize) 1f else 0f; p[4] = rs.size.toFloat()
+            for ((i, r) in rs.withIndex()) {
+                val o = 5 + i * 7; val sv = r.saturation / 100f
+                p[o] = r.b1.toFloat(); p[o + 1] = r.b2.toFloat(); p[o + 2] = r.b3.toFloat(); p[o + 3] = r.b4.toFloat()
+                p[o + 4] = r.hue.toFloat()
+                p[o + 5] = if (sv >= 0f) 1f / (1f - minOf(sv, de.photographics.core.adjust.HueSaturationAdj.SAT_MAX)) - 1f else sv
+                p[o + 6] = r.lightness / 100f
+            }
+            2 to p
+        }
         // Farbbalance ist eine Kanal-Tabelle (ChannelLuts) → allgemeiner Tabellenpfad
         is de.photographics.core.adjust.BlackWhiteAdj -> {
             val t = FloatArray(3).also { de.photographics.core.image.Colors.hslToRgb(a.tintHue.toFloat(), a.tintSaturation / 100f, 0.5f, it) }

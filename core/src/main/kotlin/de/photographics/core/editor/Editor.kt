@@ -440,6 +440,66 @@ class Editor(doc: Document) {
         structural(tr("Ebenenmaske anwenden"), oldGrid.byteSize + m.grid.byteSize, { a.pixels = newGrid; a.mask = null }, { a.pixels = oldGrid; a.mask = m })
     }
 
+    // ------------------------------------------------------------ Vektormasken (wie Photoshop: Ebene › Vektormaske)
+
+    enum class VectorMaskKind { REVEAL_ALL, HIDE_ALL, CURRENT_PATH }
+
+    /** Vektormaske hinzufügen: alles einblenden, alles ausblenden oder aus dem Pfad [path] (Dokumentkoordinaten). */
+    fun addVectorMask(kind: VectorMaskKind, path: de.photographics.core.vector.VectorPath? = null): Boolean {
+        val a = doc.activeLayer ?: return false
+        if (a.vectorMask != null || a is de.photographics.core.doc.ShapeLayer || a === doc.root) return false
+        val vm = when (kind) {
+            VectorMaskKind.REVEAL_ALL -> de.photographics.core.doc.VectorMask(de.photographics.core.vector.VectorPath(emptyList()), startFull = true)
+            VectorMaskKind.HIDE_ALL -> de.photographics.core.doc.VectorMask(de.photographics.core.vector.VectorPath(emptyList()))
+            VectorMaskKind.CURRENT_PATH -> de.photographics.core.doc.VectorMask(path?.takeIf { !it.isEmpty } ?: return false)
+        }
+        structural(tr("Vektormaske hinzufügen"), { a.vectorMask = vm }, { a.vectorMask = null })
+        return true
+    }
+
+    fun deleteVectorMask() {
+        val a = doc.activeLayer ?: return
+        val vm = a.vectorMask ?: return
+        structural(tr("Vektormaske löschen"), { a.vectorMask = null }, { a.vectorMask = vm })
+    }
+
+    fun setVectorMaskEnabled(enabled: Boolean) {
+        val a = doc.activeLayer ?: return
+        val vm = a.vectorMask ?: return
+        if (vm.enabled == enabled) return
+        val nv = vm.copy(enabled = enabled)
+        structural(if (enabled) tr("Vektormaske aktivieren") else tr("Vektormaske deaktivieren"), { a.vectorMask = nv }, { a.vectorMask = vm })
+    }
+
+    /** Vektormaske durch einen neuen Pfad ersetzen (z. B. nach Bearbeiten mit dem Direktauswahl-Werkzeug). */
+    fun setVectorMaskPath(layer: de.photographics.core.doc.Layer, path: de.photographics.core.vector.VectorPath, label: String = tr("Vektormaske bearbeiten")) {
+        val vm = layer.vectorMask ?: return
+        val nv = vm.copy(path = path)
+        structural(label, { layer.vectorMask = nv }, { layer.vectorMask = vm })
+    }
+
+    /** Vektormaske rastern: in die Pixelmaske übernehmen (mit ihr multipliziert) und entfernen. */
+    fun rasterizeVectorMask() {
+        val a = doc.activeLayer ?: return
+        val vm = a.vectorMask ?: return
+        val old = a.mask
+        val vg = vm.raster(doc.width, doc.height)
+        val grid = TileGrid(doc.width, doc.height, if (vm.enabled) vg.defaultValue * (old?.defaultColor ?: 255) / 255 else (old?.defaultColor ?: 255))
+        val band = maxOf(1, (1 shl 18) / doc.width)
+        var y = 0
+        while (y < doc.height) {
+            val r = IntRect(0, y, doc.width, minOf(doc.height, y + band))
+            val m = IntArray(r.width * r.height) { 255 }
+            old?.grid?.readRect(r, m)
+            if (vm.enabled) { val v = IntArray(m.size); vg.readRect(r, v); for (i in m.indices) m[i] = (m[i] * v[i] + 127) / 255 }
+            grid.writeRect(r, m)
+            y = r.bottom
+        }
+        grid.compact()
+        val nm = LayerMask(grid, enabled = old?.enabled ?: true, linked = old?.linked ?: true)
+        structural(tr("Vektormaske rastern"), (old?.grid?.byteSize ?: 0L) + grid.byteSize, { a.mask = nm; a.vectorMask = null }, { a.mask = old; a.vectorMask = vm })
+    }
+
     // ------------------------------------------------------------ Pinselstriche & Filter
 
     fun beginStroke(tool: PaintTool, settings: BrushSettings, target: PaintTarget): Stroke? {
@@ -502,6 +562,9 @@ class Editor(doc: Document) {
         val maskOnly = mask != null && !mask.linked && target == PaintTarget.MASK
         val moveMask = mask != null && (mask.linked || maskOnly)
         val oldMask = mask?.grid; val newMask = if (moveMask) oldMask?.shifted(dx, dy) else null
+        // Verbundene Vektormaske wandert mit der Ebene
+        val oldVm = layer.vectorMask
+        val newVm = oldVm?.takeIf { it.linked && !maskOnly }?.map(Affine.translate(dx.toDouble(), dy.toDouble())) ?: oldVm
         if (maskOnly) {
             structural(tr("Maske verschieben"), oldMask!!.byteSize, { mask!!.grid = newMask!! }, { mask!!.grid = oldMask })
             return
@@ -511,9 +574,18 @@ class Editor(doc: Document) {
                 val oldPx = layer.pixels; val newPx = oldPx.shifted(dx, dy)
                 val oldLow = layer.low; val newLow = oldLow?.shifted(dx, dy)
                 structural(tr("Verschieben"), oldPx.byteSize + (oldMask?.byteSize ?: 0L) + (oldLow?.byteSize ?: 0L), {
-                    layer.pixels = newPx; layer.low = newLow; if (newMask != null) layer.mask?.grid = newMask
+                    layer.pixels = newPx; layer.low = newLow; if (newMask != null) layer.mask?.grid = newMask; layer.vectorMask = newVm
                 }, {
-                    layer.pixels = oldPx; layer.low = oldLow; if (oldMask != null) layer.mask?.grid = oldMask
+                    layer.pixels = oldPx; layer.low = oldLow; if (oldMask != null) layer.mask?.grid = oldMask; layer.vectorMask = oldVm
+                })
+            }
+            // Füllebene: Füllung bleibt stehen (wie Photoshop), nur verbundene Masken wandern
+            is de.photographics.core.doc.FillLayer -> {
+                if (newMask == null && newVm === oldVm) return
+                structural(tr("Verschieben"), {
+                    if (newMask != null) layer.mask?.grid = newMask; layer.vectorMask = newVm
+                }, {
+                    if (oldMask != null) layer.mask?.grid = oldMask; layer.vectorMask = oldVm
                 })
             }
             is TextLayer, is SmartLayer, is de.photographics.core.doc.ShapeLayer -> {
@@ -521,9 +593,9 @@ class Editor(doc: Document) {
                 val shift = Affine.translate(dx.toDouble(), dy.toDouble())
                 val new = Geometry(old.transform.then(shift), old.warp?.let { SmartLayer.mapQuad(it, shift) })
                 structural(tr("Verschieben"), {
-                    setGeometry(layer, new); if (newMask != null) layer.mask?.grid = newMask
+                    setGeometry(layer, new); if (newMask != null) layer.mask?.grid = newMask; layer.vectorMask = newVm
                 }, {
-                    setGeometry(layer, old); if (oldMask != null) layer.mask?.grid = oldMask
+                    setGeometry(layer, old); if (oldMask != null) layer.mask?.grid = oldMask; layer.vectorMask = oldVm
                 })
             }
         }
@@ -594,6 +666,7 @@ class Editor(doc: Document) {
             }
             doc.setSize(outW, outH)
             doc.guides = emptyList()
+            doc.colorSamplers = emptyList()
             doc.selection = null
             doc.paths = emptyList(); doc.workPath = null
             doc.channels = doc.channels.map { ch -> ch.copy(grid = transformMaskWith(ch.grid, outW, outH) { argb -> de.photographics.core.image.Resample.renderProjective(argb, m, outW, outH) }) }
@@ -601,7 +674,7 @@ class Editor(doc: Document) {
     }
 
     fun transformOf(layer: Layer): Affine = when (layer) {
-        is TextLayer -> layer.transform
+        is TextLayer -> layer.boxTransform
         is de.photographics.core.doc.ShapeLayer -> layer.transform
         is SmartLayer -> layer.transform
         else -> Affine.IDENTITY
@@ -609,7 +682,7 @@ class Editor(doc: Document) {
 
     private fun setTransform(layer: Layer, t: Affine) {
         when (layer) {
-            is TextLayer -> { layer.transform = t; layer.unchangedFromPsd = false }
+            is TextLayer -> { layer.boxTransform = t; layer.unchangedFromPsd = false }
             is de.photographics.core.doc.ShapeLayer -> layer.boxTransform = t
             is SmartLayer -> layer.transform = t
             else -> {}
@@ -880,6 +953,7 @@ class Editor(doc: Document) {
             is TextLayer -> layer.raster.copy()
             is SmartLayer -> layer.raster.copy()
             is de.photographics.core.doc.ShapeLayer -> layer.raster.copy()
+            is de.photographics.core.doc.FillLayer -> layer.raster.copy()
             else -> return
         }
         val pl = PixelLayer(layer.name, px)
@@ -930,7 +1004,7 @@ class Editor(doc: Document) {
     fun previewTransform(layer: Layer, t: Affine) {
         when (layer) {
             is SmartLayer -> layer.setPreviewTransform(t)
-            is TextLayer -> layer.transform = t
+            is TextLayer -> layer.boxTransform = t
             is de.photographics.core.doc.ShapeLayer -> layer.boxTransform = t
             else -> {}
         }
@@ -945,15 +1019,21 @@ class Editor(doc: Document) {
         val smart = layer as? SmartLayer
         val sfBefore = smart?.smartFilters
         val sfAfter = sfBefore?.mask?.let { m -> sfBefore.copy(mask = LayerMask(transformMask(m.grid, delta), m.enabled)) }
-        fun filters(sf: de.photographics.core.doc.SmartFilters?) { if (sfAfter != null && sf != null) smart.smartFilters = sf }
+        // Verbundene Vektormaske wandert verlustfrei mit
+        val vmBefore = layer.vectorMask?.takeIf { it.linked }
+        val vmAfter = vmBefore?.map(delta)
+        fun filters(sf: de.photographics.core.doc.SmartFilters?, vm: de.photographics.core.doc.VectorMask?) {
+            if (sfAfter != null && sf != null) smart.smartFilters = sf
+            if (vmBefore != null) layer.vectorMask = vm
+        }
         if (mask == null) {
-            structural(tr("Frei transformieren"), sfBefore?.mask?.grid?.byteSize ?: 0L, { setTransform(layer, after); filters(sfAfter) }, { setTransform(layer, before); filters(sfBefore) })
+            structural(tr("Frei transformieren"), sfBefore?.mask?.grid?.byteSize ?: 0L, { setTransform(layer, after); filters(sfAfter, vmAfter) }, { setTransform(layer, before); filters(sfBefore, vmBefore) })
             return
         }
         // Verbundene Maske mittransformieren (Abbildung vom alten in den neuen Zustand)
         val oldMask = mask.grid
         val newMask = transformMask(oldMask, delta)
-        structural(tr("Frei transformieren"), oldMask.byteSize, { setTransform(layer, after); mask.grid = newMask; filters(sfAfter) }, { setTransform(layer, before); mask.grid = oldMask; filters(sfBefore) })
+        structural(tr("Frei transformieren"), oldMask.byteSize, { setTransform(layer, after); mask.grid = newMask; filters(sfAfter, vmAfter) }, { setTransform(layer, before); mask.grid = oldMask; filters(sfBefore, vmBefore) })
     }
 
     /** Maske (Grauwerte) affin abbilden: über ein graues ARGB-Raster, außerhalb gilt der Standardwert. */
@@ -1063,6 +1143,56 @@ class Editor(doc: Document) {
         return l
     }
 
+    /** Name einer Textebene aus ihrem Text (wie Photoshop: Anfang der ersten Zeile). */
+    fun textLayerName(text: String) = text.lineSequence().first().replace(de.photographics.core.text.RichText.LINE_BREAK, ' ').trim().take(30).ifBlank { tr("Text") }
+
+    /** Neue Textebene mit formatiertem Text; [transform] = Anker (Punkttext) bzw. Rahmenecke (Absatztext). */
+    fun addTextLayer(content: de.photographics.core.text.TextContent, transform: Affine): TextLayer {
+        val l = TextLayer(textLayerName(content.rich.text), content, transform, doc.width, doc.height)
+        val (parent, index) = insertionPoint()
+        structural(tr("Text erstellen"), { parent.add(l, index); doc.activeLayer = l }, { parent.remove(l) })
+        return l
+    }
+
+    /**
+     * Bearbeitung übernehmen: [layer] zeigt bereits [after]; ein Verlaufsschritt stellt [before]
+     * (mit Lage [beforeTransform]) wieder her.
+     */
+    fun commitTextEdit(layer: TextLayer, before: de.photographics.core.text.TextContent, beforeTransform: Affine, beforeLegacy: Boolean, beforeUnchanged: Boolean) {
+        val after = layer.content; val afterT = layer.transform; val afterLegacy = layer.legacyOrigin
+        if (before == after && beforeTransform == afterT && beforeLegacy == afterLegacy) { layer.unchangedFromPsd = beforeUnchanged; return }
+        val beforeName = layer.name
+        val newName = textLayerName(after.rich.text)
+        layer.name = newName
+        layer.unchangedFromPsd = false
+        push(LambdaEntry(tr("Textebene bearbeiten"), {
+            layer.content = before; layer.legacyOrigin = beforeLegacy; layer.transform = beforeTransform; layer.name = beforeName; layer.unchangedFromPsd = beforeUnchanged
+        }, { layer.content = after; layer.legacyOrigin = afterLegacy; layer.transform = afterT; layer.name = newName; layer.unchangedFromPsd = false }))
+    }
+
+    /** Punkttext ↔ Absatztext (Photoshop: „In Absatztext umwandeln“). */
+    fun convertTextShape(layer: TextLayer) {
+        val before = layer.content; val bt = layer.transform; val bl = layer.legacyOrigin; val bu = layer.unchangedFromPsd
+        val lay = layer.layout() ?: return
+        val box = layer.boxTransform
+        val b = lay.bounds
+        if (before.shape is de.photographics.core.text.TextShape.Point) {
+            // Rahmen um den bisherigen Text; Ursprung = linke obere Ecke
+            layer.content = before.copy(shape = de.photographics.core.text.TextShape.Box((b[2] - b[0]).toFloat() + 1f, (b[3] - b[1]).toFloat() + 1f))
+            layer.legacyOrigin = false
+            layer.transform = box
+        } else {
+            // Punkttext: Anker auf der ersten Grundlinie, Ausrichtung bleibt
+            val first = lay.lines.firstOrNull()
+            layer.content = before.copy(shape = de.photographics.core.text.TextShape.Point)
+            val nl = layer.layout()
+            val dx = (first?.left ?: 0.0) - (nl?.lines?.firstOrNull()?.left ?: 0.0)
+            layer.legacyOrigin = false
+            layer.transform = Affine.translate(dx, first?.baseline ?: 0.0).then(bt)
+        }
+        commitTextEdit(layer, before, bt, bl, bu)
+    }
+
     fun updateText(layer: TextLayer, style: TextStyle) {
         val before = layer.style; val beforeName = layer.name; val beforeOrig = layer.unchangedFromPsd
         if (before == style) return
@@ -1161,9 +1291,11 @@ class Editor(doc: Document) {
                     is TextLayer -> l.transform = l.transform.then(m)
                     is de.photographics.core.doc.ShapeLayer -> l.transform = l.transform.then(m)
                     is SmartLayer -> l.applyDocTransform(m)
+                    is de.photographics.core.doc.FillLayer -> l.fill = l.mappedFill(m, nw, nh)
                     else -> {}
                 }
                 l.mask?.let { it.grid = transformMask(it.grid, m, nw, nh) }
+                l.vectorMask = l.vectorMask?.map(m)
                 (l as? SmartLayer)?.mapFilterMask { transformMask(it, m, nw, nh) }
             }
             doc.guides = mapGuides(doc.guides, m).filter { it.position in 0.0..(if (it.vertical) nw else nh).toDouble() }
@@ -1212,6 +1344,7 @@ class Editor(doc: Document) {
                 // 16 Bit: untere Bits mitskalieren (Abweichung höchstens eine 8-Bit-Stufe)
                 if (l is PixelLayer) l.low = l.low?.let { lo -> Resample.resizeGrid(lo, newW, newH, method) }
                 l.mask?.let { m -> m.grid = Resample.resizeGrid(m.grid, newW, newH, method, gray = true) }
+                l.vectorMask = l.vectorMask?.map(scale)
                 (l as? SmartLayer)?.mapFilterMask { Resample.resizeGrid(it, newW, newH, method, gray = true) }
             }
             doc.guides = mapGuides(doc.guides, scale)
@@ -1264,9 +1397,11 @@ class Editor(doc: Document) {
                     is TextLayer -> l.transform = l.transform.then(m)
                     is de.photographics.core.doc.ShapeLayer -> l.transform = l.transform.then(m)
                     is SmartLayer -> l.applyDocTransform(m)
+                    is de.photographics.core.doc.FillLayer -> l.fill = l.mappedFill(m, if (swap) doc.height else doc.width, if (swap) doc.width else doc.height)
                     else -> {}
                 }
                 l.mask?.let { it.grid = f(it.grid) }
+                l.vectorMask = l.vectorMask?.map(m)
                 (l as? SmartLayer)?.mapFilterMask(f)
             }
             doc.guides = mapGuides(doc.guides, m)
@@ -1281,6 +1416,11 @@ class Editor(doc: Document) {
      */
     /** Pfade (über [m]) und Alphakanäle (über [grid]) einer Dokumenttransformation folgen lassen. */
     private fun mapExtras(m: Affine, grid: (TileGrid) -> TileGrid) {
+        // Farbaufnahmepunkte folgen dem Inhalt (Pixelmitte); außerhalb liegende entfernt setSize
+        doc.colorSamplers = doc.colorSamplers.map { c ->
+            val cx = c.x + 0.5; val cy = c.y + 0.5
+            de.photographics.core.doc.ColorSampler(kotlin.math.floor(m.mapX(cx, cy)), kotlin.math.floor(m.mapY(cx, cy)))
+        }
         doc.paths = doc.paths.map { it.copy(path = it.path.map(m)) }
         doc.workPath = doc.workPath?.map(m)
         doc.channels = doc.channels.map { it.copy(grid = grid(it.grid)) }
@@ -1294,6 +1434,15 @@ class Editor(doc: Document) {
             kotlin.math.abs(ay - by) < 1e-6 -> de.photographics.core.doc.Guide(false, ay)
             else -> null
         }
+    }
+
+    /** Farbaufnahmepunkte ersetzen (Setzen, Verschieben, Löschen – mit Rückgängig). */
+    fun setColorSamplers(label: String, samplers: List<de.photographics.core.doc.ColorSampler>) {
+        val before = doc.colorSamplers
+        val after = samplers.filter { it.inside(doc.width, doc.height) }.take(de.photographics.core.doc.ColorSampler.MAX)
+        if (before == after) return
+        doc.colorSamplers = after
+        push(LambdaEntry(label, { it.colorSamplers = before }, { it.colorSamplers = after }))
     }
 
     /** Hilfslinien ersetzen (Hinzufügen, Verschieben, Löschen – mit Rückgängig). */
@@ -1358,6 +1507,11 @@ class Editor(doc: Document) {
                     entries += LambdaEntry(tr("Textfarbe"), { l.style = old }, { l.style = new })
                 }
                 is SmartLayer -> smart++
+                is de.photographics.core.doc.FillLayer -> {
+                    val old = l.fill; val new = mapFill(old) { c -> intArrayOf(c).also { mapPx(it) }[0] }
+                    l.fill = new
+                    entries += LambdaEntry(tr("Füllfarbe"), { l.fill = old }, { l.fill = new })
+                }
                 is de.photographics.core.doc.ShapeLayer -> {
                     val oldFill = l.fill; val oldStroke = l.stroke
                     val c = intArrayOf(oldFill ?: 0, oldStroke?.color ?: 0); mapPx(c)
@@ -1372,6 +1526,87 @@ class Editor(doc: Document) {
         entries += LambdaEntry(tr("Profil"), { it.colorProfile = before }, { it.colorProfile = p })
         push(de.photographics.core.history.CompoundEntry(tr("In Profil umwandeln"), entries))
         return smart
+    }
+
+    /**
+     * Bild › Modus › Graustufen: Farben zuerst farbmetrisch in den Farbraum des Graustufenprofils
+     * ([GrayMode.rgbEquivalent]), dann je Pixel die Helligkeit als Grau (R = G = B). Text- und Formfarben ebenso.
+     * [profile] = Graustufenprofil (null = sRGB-Kurve, ohne eingebettetes Profil). Liefert wie
+     * [convertToProfile] die Anzahl unveränderter Smartobjekte.
+     */
+    fun convertToGrayscale(profile: de.photographics.core.color.IccProfile?, intent: de.photographics.core.color.RenderingIntent, bpc: Boolean): Int {
+        if (doc.grayMode != null) return 0
+        val gm = de.photographics.core.doc.GrayMode(profile)
+        return grouped(tr("Graustufen")) {
+            val smart = convertToProfile(gm.rgbEquivalent, intent, bpc)
+            for (l in doc.allLayers()) when (l) {
+                is PixelLayer -> {
+                    val content = l.pixels.contentBounds()
+                    if (content.isEmpty) continue
+                    val lowBefore = l.low
+                    val lowAfter = lowBefore?.copy()
+                    val tx = TileTransaction(l.pixels)
+                    tx.touch(content)
+                    val band = maxOf(16, 262_144 / maxOf(1, content.width))
+                    var y = content.top
+                    while (y < content.bottom) {
+                        val r = IntRect(content.left, y, content.right, minOf(content.bottom, y + band))
+                        val px = IntArray(r.width * r.height); tx.readOriginal(r, px)
+                        if (lowAfter != null) {
+                            val lo = IntArray(px.size); lowAfter.readRect(r, lo)
+                            for (i in px.indices) {
+                                val p = px[i]; val q = lo[i]
+                                fun c16(sh: Int) = (((p ushr sh) and 0xFF) shl 8) or ((q ushr sh) and 0xFF)
+                                val v = gm.gray16(c16(16), c16(8), c16(0))
+                                px[i] = (p and 0xFF000000.toInt()) or ((v ushr 8) * 0x010101)
+                                lo[i] = (q and 0xFF000000.toInt()) or ((v and 0xFF) * 0x010101)
+                            }
+                            lowAfter.writeRect(r, lo)
+                        } else for (i in px.indices) px[i] = gm.toGrayArgb(px[i])
+                        l.pixels.writeRect(r, px)
+                        y = r.bottom
+                    }
+                    tx.commit(tr("Graustufen"))?.let { push(it) }
+                    if (lowAfter != null) {
+                        l.low = lowAfter
+                        push(LambdaEntry(tr("Graustufen"), { l.low = lowBefore }, { l.low = lowAfter }, lowBefore!!.byteSize))
+                    }
+                }
+                is TextLayer -> {
+                    val old = l.style; val new = old.copy(color = gm.toGrayArgb(old.color))
+                    l.style = new
+                    push(LambdaEntry(tr("Textfarbe"), { l.style = old }, { l.style = new }))
+                }
+                is de.photographics.core.doc.FillLayer -> {
+                    val old = l.fill; val new = mapFill(old) { gm.toGrayArgb(it) }
+                    l.fill = new
+                    push(LambdaEntry(tr("Füllfarbe"), { l.fill = old }, { l.fill = new }))
+                }
+                is de.photographics.core.doc.ShapeLayer -> {
+                    val oldFill = l.fill; val oldStroke = l.stroke
+                    val nf = oldFill?.let { gm.toGrayArgb(it) }; val ns = oldStroke?.let { it.copy(color = gm.toGrayArgb(it.color)) }
+                    l.fill = nf; l.stroke = ns
+                    push(LambdaEntry(tr("Formfarbe"), { l.fill = oldFill; l.stroke = oldStroke }, { l.fill = nf; l.stroke = ns }))
+                }
+                else -> {}
+            }
+            doc.grayMode = gm
+            push(LambdaEntry(tr("Graustufen"), { it.grayMode = null }, { it.grayMode = gm }))
+            smart
+        }
+    }
+
+    /**
+     * Bild › Modus › RGB-Farbe: die Grauwerte bleiben in R, G und B, anschließend in das RGB-Profil [target]
+     * umgewandelt (Photoshop: in den RGB-Arbeitsfarbraum).
+     */
+    fun convertToRgb(target: de.photographics.core.color.IccProfile, intent: de.photographics.core.color.RenderingIntent, bpc: Boolean): Int {
+        val gm = doc.grayMode ?: return 0
+        return grouped(tr("RGB-Farbe")) {
+            doc.grayMode = null
+            push(LambdaEntry(tr("RGB-Farbe"), { it.grayMode = gm }, { it.grayMode = null }))
+            convertToProfile(target, intent, bpc)
+        }
     }
 
     // ------------------------------------------------------------ Auswahl
@@ -1532,6 +1767,57 @@ class Editor(doc: Document) {
     }
 
     /** "Ebene durch Kopie": Auswahlinhalt der aktiven Ebene in eine neue Ebene kopieren. */
+    /** Ausgabe von „Auswählen und maskieren“ (Photoshop: Ausgabe an). */
+    enum class RefineOutput(val label: String) {
+        SELECTION(tr("Auswahl")), LAYER_MASK(tr("Ebenenmaske")), NEW_LAYER(tr("Neue Ebene")), NEW_LAYER_MASK(tr("Neue Ebene mit Ebenenmaske")),
+    }
+
+    /** Ergebnis von „Auswählen und maskieren“ übernehmen. */
+    fun applyRefinedSelection(res: de.photographics.core.selection.RefineEdge.Result, out: RefineOutput) {
+        val sel = de.photographics.core.selection.RefineEdge.toSelection(res, doc.width, doc.height)
+        val layer = doc.activeLayer
+        when (out) {
+            RefineOutput.SELECTION -> setSelection(sel, tr("Auswählen und maskieren"))
+            RefineOutput.LAYER_MASK -> {
+                val l = layer ?: return
+                val old = l.mask
+                val m = LayerMask(sel.mask)
+                structural(tr("Auswählen und maskieren"), old?.grid?.byteSize ?: 0L, { l.mask = m; doc.selection = null }, { l.mask = old; doc.selection = sel })
+            }
+            RefineOutput.NEW_LAYER, RefineOutput.NEW_LAYER_MASK -> {
+                val src = layer as? RasterLayer ?: return
+                // Pixel (mit dekontaminierten Randfarben), bei NEW_LAYER mit der Maske multipliziert
+                val grid = doc.newGrid()
+                val colors = res.colors
+                val r = if (out == RefineOutput.NEW_LAYER) sel.bounds else IntRect.ofSize(doc.width, doc.height)
+                val row = IntArray(r.width); val mrow = IntArray(r.width)
+                for (y in r.top until r.bottom) {
+                    src.raster.readRect(IntRect(r.left, y, r.right, y + 1), row)
+                    sel.mask.readRect(IntRect(r.left, y, r.right, y + 1), mrow)
+                    for (i in 0 until r.width) {
+                        var c = row[i]
+                        val m = mrow[i]
+                        if (colors != null && m in 1..242) {
+                            val wx = ((r.left + i) / res.step).coerceIn(0, res.w - 1); val wy = (y / res.step).coerceIn(0, res.h - 1)
+                            c = (c and 0xFF000000.toInt()) or (colors[wy * res.w + wx] and 0xFFFFFF)
+                        }
+                        row[i] = if (out == RefineOutput.NEW_LAYER) Colors.withAlpha(c, (c ushr 24) * m / 255) else c
+                    }
+                    grid.writeRect(IntRect(r.left, y, r.right, y + 1), row)
+                }
+                grid.compact()
+                val nl = PixelLayer(nextName(), grid)
+                if (out == RefineOutput.NEW_LAYER_MASK) nl.mask = LayerMask(sel.mask)
+                val p = doc.parentOf(src)
+                val idx = p.children.indexOf(src) + 1
+                val wasVisible = src.visible
+                val oldSel = doc.selection
+                structural(tr("Auswählen und maskieren"), { p.add(nl, idx); doc.activeLayer = nl; src.visible = false; doc.selection = null },
+                    { p.remove(nl); doc.activeLayer = src; src.visible = wasVisible; doc.selection = oldSel })
+            }
+        }
+    }
+
     fun layerViaCopy() {
         val layer = doc.activeLayer as? RasterLayer ?: return
         val sel = doc.selection ?: run { duplicateLayer(); return }
@@ -1688,6 +1974,41 @@ class Editor(doc: Document) {
         return PixelLayer(name, hi).also { it.low = lo }
     }
 
+    // ------------------------------------------------------------ Füllebenen
+
+    /** Farben einer Füllung umrechnen ([f] bekommt/liefert ARGB). */
+    private fun mapFill(fill: de.photographics.core.doc.Fill, f: (Int) -> Int): de.photographics.core.doc.Fill = when (fill) {
+        is de.photographics.core.doc.Fill.Solid -> de.photographics.core.doc.Fill.Solid(f(fill.color or (0xFF shl 24)) and 0xFFFFFF)
+        is de.photographics.core.doc.Fill.Gradient -> de.photographics.core.doc.Fill.Gradient(fill.g.copy(gradient = fill.g.gradient.copy(
+            stops = fill.g.gradient.stops.map { it.copy(color = f(it.color or (0xFF shl 24)) and 0xFFFFFF) })))
+    }
+
+    /**
+     * Neue Füllebene (Volltonfarbe/Verlauf) über der aktiven Ebene. Wie in Photoshop mit Maske, bei aktiver
+     * Auswahl aus der Auswahl.
+     */
+    fun addFillLayer(fill: de.photographics.core.doc.Fill, name: String? = null): de.photographics.core.doc.FillLayer {
+        val n = name ?: when (fill) {
+            is de.photographics.core.doc.Fill.Solid -> tr("Farbfüllung {0}", ++layerCounter)
+            is de.photographics.core.doc.Fill.Gradient -> tr("Verlaufsfüllung {0}", ++layerCounter)
+        }
+        val l = de.photographics.core.doc.FillLayer(n, fill, doc.width, doc.height)
+        l.mask = LayerMask(doc.selection?.mask?.copy() ?: TileGrid(doc.width, doc.height, 255))
+        l.clipped = doc.activeLayer?.clipped == true
+        val (parent, index) = insertionPoint()
+        structural(tr("Neue Füllebene"), { parent.add(l, index); doc.activeLayer = l }, { parent.remove(l) })
+        return l
+    }
+
+    /** Live-Änderung der Füllung (ohne Verlauf); mit [commitFill] abschließen. */
+    fun previewFill(layer: de.photographics.core.doc.FillLayer, fill: de.photographics.core.doc.Fill) { layer.fill = fill }
+
+    fun commitFill(layer: de.photographics.core.doc.FillLayer, before: de.photographics.core.doc.Fill) {
+        val after = layer.fill
+        if (before == after) return
+        push(LambdaEntry(tr("Füllung ändern"), { layer.fill = before }, { layer.fill = after }))
+    }
+
     // ------------------------------------------------------------ Formen
 
     /** Neue Formebene über der aktiven Ebene; [docPath] in Dokumentkoordinaten. */
@@ -1729,6 +2050,12 @@ class Editor(doc: Document) {
         push(LambdaEntry(label, { it.workPath = before }, { it.workPath = after }))
     }
 
+    /** Beschneidungspfad festlegen: gesicherter Pfad [index] (-1 = keiner), Kurvennäherung [flatness] (0 = Drucker). */
+    fun setClippingPath(index: Int, flatness: Float) {
+        val list = doc.paths.mapIndexed { i, p -> p.copy(clipFlatness = if (i == index) flatness.coerceIn(0f, 100f) else null) }
+        if (list != doc.paths) setPaths(list, tr("Beschneidungspfad"))
+    }
+
     fun setPaths(list: List<de.photographics.core.vector.NamedPath>, label: String) {
         val before = doc.paths
         if (before == list) return
@@ -1745,11 +2072,11 @@ class Editor(doc: Document) {
         }
     }
 
-    /** Pfad als Auswahl laden (Strg+Eingabe); geschlossene Teilpfade, Nonzero-Regel. */
+    /** Pfad als Auswahl laden (Strg+Eingabe); offene Teilpfade gelten als geschlossen, Pfadvorgänge wie Photoshop. */
     fun selectionFromPath(p: de.photographics.core.vector.VectorPath, op: SelectionOp = SelectionOp.REPLACE, feather: Float = 0f) {
-        val polys = p.flatten().filter { it.second }.map { it.first }
+        val polys = p.flatten().map { it.first }.filter { it.size >= 6 }
         if (polys.isEmpty()) return
-        val mask = de.photographics.core.vector.PathRaster.fill(doc.width, doc.height, polys)
+        val mask = p.fillMask(doc.width, doc.height)
         var sel = Selection(mask, polys)
         if (feather > 0f) sel = sel.feathered(feather)
         val existing = doc.selection
@@ -1764,8 +2091,7 @@ class Editor(doc: Document) {
 
     /** Pfad mit [color] auf der aktiven Pixelebene füllen (innerhalb einer Auswahl). */
     fun fillPath(p: de.photographics.core.vector.VectorPath, color: Int): IntRect? {
-        val polys = p.flatten().filter { it.second }.map { it.first }
-        return paintCoverage(tr("Pfad füllen"), de.photographics.core.vector.PathRaster.fill(doc.width, doc.height, polys), color)
+        return paintCoverage(tr("Pfad füllen"), p.fillMask(doc.width, doc.height), color)
     }
 
     /** Pfadkontur mit [color] und Breite [width] auf die aktive Pixelebene (wie „Pfadkontur füllen“ mit dem Pinsel). */
@@ -2057,6 +2383,35 @@ class Editor(doc: Document) {
 
     /** Zusammengesetzte Farbe an einer Stelle (Pipette). */
     fun sampleColor(x: Int, y: Int): Int = Compositor.sample(doc, x, y)
+
+    /**
+     * Farbe für die Pipetten einer Korrektur: das Bild, wie es in [layer] hineinkommt (die Korrektur
+     * selbst ausgeblendet), gemittelt über ein Quadrat von [size] Pixeln (1 = Punkt, 3 = 3×3 …) wie
+     * die Aufnahmebereich-Einstellung in Photoshop. Transparente Pixel zählen nicht; 0 = nichts da.
+     */
+    fun sampleInput(layer: de.photographics.core.doc.Layer?, x: Int, y: Int, size: Int = 1): Int {
+        val r = (size.coerceAtLeast(1) - 1) / 2
+        val rect = IntRect(x - r, y - r, x + r + 1, y + r + 1).intersect(IntRect(0, 0, doc.width, doc.height))
+        if (rect.isEmpty) return 0
+        val was = layer?.visible
+        if (layer != null) layer.visible = false
+        val px = try { Compositor.renderArgb(doc, rect) } finally { if (layer != null && was != null) layer.visible = was }
+        var sr = 0L; var sg = 0L; var sb = 0L; var n = 0
+        for (c in px) { if ((c ushr 24) == 0) continue; sr += (c shr 16) and 0xFF; sg += (c shr 8) and 0xFF; sb += c and 0xFF; n++ }
+        if (n == 0) return 0
+        return (0xFF shl 24) or (((sr + n / 2) / n).toInt() shl 16) or (((sg + n / 2) / n).toInt() shl 8) or ((sb + n / 2) / n).toInt()
+    }
+
+    /**
+     * Info-Bedienfeld, Vorher-Wert während eine Einstellungsebene bearbeitet wird: das Bild mit der
+     * Einstellung [before] in [layer] (null = ohne die Ebene, z. B. neu angelegt), gemittelt wie [sampleInput].
+     */
+    fun sampleBefore(layer: AdjustmentLayer, before: de.photographics.core.adjust.Adjustment?, x: Int, y: Int, size: Int = 1): Int {
+        if (before == null) return sampleInput(layer, x, y, size)
+        val now = layer.adjustment
+        layer.adjustment = before
+        return try { sampleInput(null, x, y, size) } finally { layer.adjustment = now }
+    }
 
     /** Fügt ein importiertes Bild als neue Ebene ein (zentriert). */
     /** Platziert ein Raster zentriert als neue Ebene (streifenweise kopiert). */

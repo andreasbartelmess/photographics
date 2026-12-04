@@ -1,5 +1,6 @@
 package de.photographics.core.psd
 
+import de.photographics.core.doc.GrayMode
 import de.photographics.core.doc.SmartFilters
 
 import de.photographics.core.tr
@@ -34,7 +35,16 @@ object PsdReader {
     /** Ressourcen-IDs, die beim Speichern unverändert übernommen werden dürfen. */
     // 1039 (ICC-Profil) wird nicht durchgereicht, sondern als Dokumentprofil gelesen und neu geschrieben
     // 1032 (Raster und Hilfslinien) wird gelesen und beim Speichern neu erzeugt
-    private val PRESERVED_RESOURCES = setOf(1028, 1037, 1049, 1058, 1059, 1060)
+    const val COLOR_SAMPLERS = 1073
+
+    /**
+     * Unverändert weitergereichte Bildressourcen: IPTC/EXIF/XMP, globaler Licht-Winkel, Hintergrundfarbe,
+     * Druckeinstellungen (Rasterung, Übertragung, Skalierung, Druckinfo/-stil, Druckflags), Pixel-Seitenverhältnis,
+     * Ebenenkompositionen, URL-Liste, Slices (nur bei gleicher Bildgröße, siehe [PsdWriter]) und Zusatzmodul-Daten 4000–4999.
+     */
+    private val PRESERVED_RESOURCES = setOf(1010, 1011, 1013, 1016, 1028, 1037, 1049, 1050, 1054, 1058, 1059, 1060, 1061,
+        1062, 1064, 1065, 1082, 1083, 1084, 1085, 10000) + (4000..4999)
+    const val SLICES = 1050
 
     /** Schlüssel, die in PSB eine 8-Byte-Länge haben. */
     private val PSB_LONG_KEYS = setOf(
@@ -57,7 +67,7 @@ object PsdReader {
     internal class Header(val version: Int, val channels: Int, val width: Int, val height: Int, val depth: Int, val mode: Int) {
         val big get() = version == 2
         /** 16-Bit-RGB: untere Bits mitlesen. */
-        val deep get() = depth == 16 && mode == PsdColorMode.RGB
+        val deep get() = depth == 16 && (mode == PsdColorMode.RGB || mode == PsdColorMode.GRAYSCALE)
         /** Farbumrechnung über ICC-Profile für CMYK, Graustufen und Lab (sonst einfache Formeln). */
         var conv: de.photographics.core.color.DeviceToRgb? = null
     }
@@ -79,6 +89,7 @@ object PsdReader {
         val realMaskFlags: Int,
         var name: String,
         val blocks: List<PsdTaggedBlock>,
+        val blendRanges: ByteArray? = null,
     ) {
         /** Kanäle; Zeilen werden erst beim Aufbau der Ebene streifenweise gelesen. */
         val channelReaders = HashMap<Int, ChannelReader>()
@@ -248,9 +259,9 @@ object PsdReader {
         if (h.depth !in setOf(1, 8, 16, 32)) throw PsdFormatException(tr("Nicht unterstützte Farbtiefe {0} Bit", h.depth))
 
         val doc = Document(h.width, h.height)
-        if (h.big) doc.importWarnings += tr("PSB (Großformat) – Zusatzdaten werden beim Speichern als PSD nicht übernommen.")
+        doc.loadedAsPsb = h.big
         // 16-Bit-RGB bleibt 16 Bit (untere Bits je Ebene), alles andere wird 8 Bit
-        if (h.depth == 16 && h.mode == PsdColorMode.RGB) doc.bitDepth = 16
+        if (h.deep) doc.bitDepth = 16
         else if (h.depth != 8) doc.importWarnings += tr("{0}-Bit-Dokument wurde in 8 Bit pro Kanal umgewandelt.", h.depth)
 
         // Farbmodusdaten (Palette bei indizierten Farben)
@@ -262,8 +273,13 @@ object PsdReader {
         var iccData: ByteArray? = null
         val resources = mutableListOf<PsdImageResource>()
         val savedPaths = ArrayList<PsdImageResource>()
+        /** Beschneidungspfad (Ressource 2999): Name des Pfads und Kurvennäherung. */
+        var clipping: Pair<String, Float>? = null
         var workPath: ByteArray? = null
         var alphaNames: List<String> = emptyList()
+        var unicodeAlphaNames: List<String>? = null
+        var alphaDisplay: List<de.photographics.core.doc.ChannelDisplay> = emptyList()
+        var alphaIds: List<Int> = emptyList()
         val resLen = r.u32().toInt()
         val resEnd = r.pos + resLen
         while (r.pos + 12 <= resEnd) {
@@ -280,23 +296,45 @@ object PsdReader {
                 1024 -> if (data.size >= 2) targetLayerIndex = BinaryReader(data).u16()
                 1039 -> iccData = data
                 1032 -> doc.guides = readGuides(data)
+                COLOR_SAMPLERS -> doc.colorSamplers = readColorSamplers(data)
                 // Versionsinfo: Byte 4 = „hasRealMergedData“
                 1057 -> if (data.size >= 5) doc.hasRealComposite = data[4].toInt() != 0
                 PsdPaths.WORK_PATH -> workPath = data
                 in PsdPaths.FIRST_SAVED..PsdPaths.LAST_SAVED -> savedPaths += PsdImageResource(id, name, data)
+                PsdPaths.CLIPPING_PATH -> clipping = PsdPaths.readClippingPath(data)
                 // Namen der Alphakanäle (Pascal-Strings hintereinander)
                 1006 -> alphaNames = runCatching {
                     val br = BinaryReader(data); val out = ArrayList<String>()
                     while (br.pos < data.size) { val n = data[br.pos].toInt() and 0xFF; out += String(data, br.pos + 1, minOf(n, data.size - br.pos - 1), Charsets.ISO_8859_1); br.pos += n + 1 }
                     out
                 }.getOrDefault(emptyList())
+                // Unicode-Namen der Alphakanäle: je Name Länge (Zeichen inkl. Abschluss-Null) + UTF-16
+                1045 -> unicodeAlphaNames = runCatching {
+                    val br = BinaryReader(data); val out = ArrayList<String>()
+                    while (br.pos + 4 <= data.size) {
+                        val n = br.i32(); if (n < 0 || br.pos + 2L * n > data.size) break
+                        out += String(data, br.pos, 2 * n, Charsets.UTF_16BE).trimEnd('\u0000'); br.pos += 2 * n
+                    }
+                    out
+                }.getOrNull()
+                // Kanaloptionen: Version 1, je Kanal Farbraum, 4 Farbwerte, Deckkraft, Art
+                1077 -> alphaDisplay = runCatching {
+                    val br = BinaryReader(data); val out = ArrayList<de.photographics.core.doc.ChannelDisplay>()
+                    if (br.i32() == 1) while (br.pos + 13 <= data.size)
+                        out += de.photographics.core.doc.ChannelDisplay(br.u16(), br.u16(), br.u16(), br.u16(), br.u16(), br.u16(), data[br.pos++].toInt() and 0xFF)
+                    out
+                }.getOrDefault(emptyList())
+                1053 -> alphaIds = runCatching { val br = BinaryReader(data); List(data.size / 4) { br.i32() } }.getOrDefault(emptyList())
             }
             if (id in PRESERVED_RESOURCES) resources += PsdImageResource(id, name, data)
         }
         r.seek(resEnd)
         doc.preservedResources = resources
         runCatching {
-            doc.paths = savedPaths.sortedBy { it.id }.map { de.photographics.core.vector.NamedPath(it.name.ifBlank { tr("Pfad {0}", it.id - PsdPaths.FIRST_SAVED + 1) }, PsdPaths.decode(it.data, h.width, h.height)) }
+            doc.paths = savedPaths.sortedBy { it.id }.map {
+                de.photographics.core.vector.NamedPath(it.name.ifBlank { tr("Pfad {0}", it.id - PsdPaths.FIRST_SAVED + 1) }, PsdPaths.decode(it.data, h.width, h.height),
+                    clipFlatness = clipping?.takeIf { c -> c.first == it.name }?.second)
+            }
             doc.workPath = workPath?.let { PsdPaths.decode(it, h.width, h.height) }?.takeIf { !it.isEmpty }
         }
         setUpColor(doc, h, iccData, workingRgb)
@@ -339,7 +377,7 @@ object PsdReader {
             }
             r.seek(lmEnd.coerceAtMost(r.limit))
         }
-        doc.preservedGlobalBlocks = if (h.big) emptyList() else globalBlocks
+        doc.preservedGlobalBlocks = globalBlocks
         // Eingebettete Dateien der Photoshop-Smartobjekte (Kennung → Datei)
         val linked = globalBlocks.filter { it.key in PsdLinked.GLOBAL_KEYS }
             .flatMap { runCatching { PsdLinked.readEntries(it.data) }.getOrDefault(emptyList()) }.associateBy { it.uuid }
@@ -365,7 +403,14 @@ object PsdReader {
             val start = r.pos
             try {
                 runCatching {
-                    doc.channels = readAlphaChannels(r, h, firstAlpha).mapIndexed { i, g -> de.photographics.core.doc.AlphaChannel(alphaNames.getOrNull(i + (if (mergedHasAlpha && alphaNames.size > h.channels - firstAlpha) 1 else 0)) ?: tr("Alpha {0}", i + 1), g) }
+                    val count = h.channels - firstAlpha
+                    val names = unicodeAlphaNames?.takeIf { it.size >= count } ?: alphaNames
+                    // Steht die Transparenz mit in den Listen, ist sie der erste Eintrag
+                    fun <T> List<T>.at(i: Int) = getOrNull(i + (if (mergedHasAlpha && size > count) 1 else 0))
+                    doc.channels = readAlphaChannels(r, h, firstAlpha).mapIndexed { i, g ->
+                        de.photographics.core.doc.AlphaChannel(names.at(i) ?: tr("Alpha {0}", i + 1), g,
+                            alphaDisplay.at(i) ?: de.photographics.core.doc.ChannelDisplay.DEFAULT, alphaIds.at(i) ?: 0)
+                    }
                 }
             } finally { r.pos = start }
         }
@@ -456,15 +501,16 @@ object PsdReader {
             }
         }
         r.seek(mEnd)
-        // Fülloptionen-Bereiche überspringen
+        // Fülloptionen: „Mischen, wenn“-Bereiche
         val brLen = r.u32()
-        r.skip(brLen)
+        val ranges = if (brLen in 4..1024) r.bytes(brLen.toInt()) else { r.skip(brLen); null }
         val name = r.pascal(4)
         val blocks = readTaggedBlocks(r, extraEnd, h.big)
         r.seek(extraEnd)
         return LayerRecord(
             IntRect(left, top, right, bottom), channels, blendKey, opacity, clipping, flags,
             maskRect, maskDefault, maskFlags, realRect, realDefault, realFlags, name, blocks,
+            ranges,
         )
     }
 
@@ -482,7 +528,8 @@ object PsdReader {
             val sig = r.sig()
             if (sig != "8BIM" && sig != "8B64") break
             val key = r.sig()
-            val len = if (big && key in PSB_LONG_KEYS) r.i64() else r.u32()
+            // PSB: 8-Byte-Länge für die bekannten Schlüssel und für jeden Block mit Signatur „8B64“ (Photoshop 2026: z. B. „cinf“)
+            val len = if (big && (key in PSB_LONG_KEYS || sig == "8B64")) r.i64() else r.u32()
             if (len < 0 || r.pos + len > end) break
             if (key in inPlace && !r.le) {
                 onInPlace(key, BinaryReader(r.buf, r.pos, (r.pos + len).toInt(), r.le))
@@ -548,6 +595,29 @@ object PsdReader {
                 .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT).decode(java.nio.ByteBuffer.wrap(bytes)).toString()
         }.getOrDefault(name)
     }
+
+    /**
+     * Ressource 1073 (Farbaufnahmepunkte), wie Photoshop 2026 sie schreibt: Version 3, Anzahl, je Punkt
+     * 0x000E, y und x als 32-Bit-Gleitkomma (Pixel), Farbraum (−1 = tatsächliche Farbe), Tiefe.
+     * Version 1 (alt): Version 1, Anzahl, je Punkt 16.16-Festkomma x/y … – nur gelesen.
+     */
+    private fun readColorSamplers(data: ByteArray): List<de.photographics.core.doc.ColorSampler> = runCatching {
+        val r = BinaryReader(data)
+        val version = r.i32(); val n = r.i32().coerceIn(0, de.photographics.core.doc.ColorSampler.MAX)
+        List(n) {
+            if (version >= 2) {
+                r.u16()
+                val y = Float.fromBits(r.i32()).toDouble(); val x = Float.fromBits(r.i32()).toDouble()
+                r.u16(); if (version >= 3) r.u16()
+                de.photographics.core.doc.ColorSampler(x, y)
+            } else {
+                r.i32()
+                val x = r.i32() / 65536.0; val y = r.i32() / 65536.0
+                r.u16()
+                de.photographics.core.doc.ColorSampler(x, y)
+            }
+        }
+    }.getOrDefault(emptyList())
 
     /** Ressource 1032: Version, Rasterabstand (2×4 Byte), Anzahl, je Linie Lage (1/32 px) und Richtung (0 = senkrecht). */
     private fun readGuides(data: ByteArray): List<de.photographics.core.doc.Guide> = runCatching {
@@ -685,11 +755,13 @@ object PsdReader {
                     }
                     grid.compact()
                 }
-                val ourText = blockMap[PsdTextSmart.TEXT_KEY]?.let { PsdTextSmart.readText(it.data) }
-                val psText = if (ourText == null) blockMap["TySh"]?.let { PsdTextSmart.parseTySh(it.data) } else null
+                val ourRich = blockMap[PsdTextSmart.TEXT_KEY]?.let { de.photographics.core.text.TextCodec.decode(String(it.data, Charsets.UTF_8)) }
+                val ourText = if (ourRich == null) blockMap[PsdTextSmart.TEXT_KEY]?.let { PsdTextSmart.readText(it.data) } else null
+                val psRich = if (ourText == null && ourRich == null) blockMap["TySh"]?.let { EngineData.readTySh(it.data) } else null
+                val psText = if (ourText == null && ourRich == null && psRich == null) blockMap["TySh"]?.let { PsdTextSmart.parseTySh(it.data) } else null
                 val smart = blockMap[PsdTextSmart.SMART_KEY]?.let { PsdTextSmart.readSmart(it.data) }
                 // Photoshop-Smartobjekt mit eingebettetem Inhalt (ohne Verkrümmung und Photoshop-Smartfilter)
-                val psSmart = if (smart == null && ourText == null && psText == null && linked.isNotEmpty())
+                val psSmart = if (smart == null && ourText == null && ourRich == null && psText == null && psRich == null && linked.isNotEmpty())
                     blockMap["SoLd"]?.let { photoshopSmart(rec.name, it.data, linked, h, grid, filterMasks,
                         blockMap[PsdSmartFilters.KEY]?.let { b -> PsdSmartFilters.read(b.data) }) } else null
                 val adjustment = if (rec.blocks.any { it.key in PsdAdjustments.KEYS }) PsdAdjustments.read(blockMap) else null
@@ -704,7 +776,16 @@ object PsdReader {
                         de.photographics.core.doc.ShapeLayer(rec.name, shapePath.map(origin.inverse()), fill, strokeInfo?.first, origin, h.width, h.height)
                     }
                     adjustment != null -> AdjustmentLayer(rec.name, adjustment)
+                    // Füllebenen: Volltonfarbe (ohne Vektormaske) und Verlauf werden live gerendert; Muster bleibt Pixel
+                    blockMap["GdFl"] != null && PsdFill.readGradient(blockMap["GdFl"]!!.data) != null ->
+                        de.photographics.core.doc.FillLayer(rec.name, de.photographics.core.doc.Fill.Gradient(PsdFill.readGradient(blockMap["GdFl"]!!.data)!!), h.width, h.height)
+                    blockMap["SoCo"] != null && PsdPaths.readSolidColor(blockMap["SoCo"]!!.data) != null ->
+                        de.photographics.core.doc.FillLayer(rec.name, de.photographics.core.doc.Fill.Solid(PsdPaths.readSolidColor(blockMap["SoCo"]!!.data)!! and 0xFFFFFF), h.width, h.height)
+                    ourRich != null -> TextLayer(rec.name, ourRich.first, ourRich.second, h.width, h.height, ourRich.third).also { it.originalRaster = grid }
                     ourText != null -> TextLayer(rec.name, ourText.first, ourText.second, h.width, h.height).also { it.originalRaster = grid }
+                    psRich != null -> TextLayer(rec.name, psRich.first, psRich.second, h.width, h.height).also {
+                        it.originalRaster = grid; it.unchangedFromPsd = true
+                    }
                     psText != null -> TextLayer(rec.name, psText.first, psText.second, h.width, h.height).also {
                         it.originalRaster = grid; it.unchangedFromPsd = true
                     }
@@ -717,7 +798,7 @@ object PsdReader {
                         sl.setCachedRaster(grid)
                     }
                     psSmart != null -> psSmart
-                    else -> PixelLayer(rec.name, grid).also { pl -> pl.low = lowGrid?.also { it.compact() } }
+                    else -> PixelLayer(rec.name, grid).also { pl -> pl.low = lowGrid?.also { it.compact() }; pl.isBackground = !rec.channelReaders.containsKey(-1) }
                 }
                 layer.blendMode = BlendMode.fromPsdKey(rec.blendKey)
             }
@@ -726,6 +807,7 @@ object PsdReader {
             layer.clipped = rec.clipping != 0
             layer.visible = rec.flags and 0x02 == 0
             layer.lockTransparency = rec.flags and 0x01 != 0
+            rec.blendRanges?.let { br -> de.photographics.core.doc.BlendRanges(br).takeUnless { it.isDefault }?.let { layer.blendRanges = it } }
             blockMap["iOpa"]?.data?.let { if (it.isNotEmpty()) layer.fillOpacity = (it[0].toInt() and 0xFF) / 255f }
             blockMap["lyid"]?.data?.let { if (it.size >= 4) layer.psdId = BinaryReader(it).i32() }
 
@@ -736,25 +818,46 @@ object PsdReader {
                 rec.blocks.any { it.key in FILL_KEYS } -> LayerKind.FILL
                 else -> LayerKind.PIXEL
             }
-            if (layer is AdjustmentLayer || layer is TextLayer || layer is de.photographics.core.doc.ShapeLayer || layer is SmartLayer) layer.kind = LayerKind.PIXEL
+            if (layer is AdjustmentLayer || layer is TextLayer || layer is de.photographics.core.doc.ShapeLayer || layer is SmartLayer || layer is de.photographics.core.doc.FillLayer) layer.kind = LayerKind.PIXEL
             if (layer.kind != LayerKind.PIXEL) kinds += layer.kind
             if (rec.blocks.any { it.key == "lfx2" || it.key == "lrFX" || it.key == "lmfx" }) {
                 // Dargestellt: Schatten, Schein, Kontur, Farbüberlagerung; die übrigen nennt die Warnung
                 val fx = PsdEffects.parse(rec.blocks)
                 if (fx == null) sawEffects = true else unsupportedEffects += fx.unsupported
             }
-            if (layer !is de.photographics.core.doc.ShapeLayer && rec.blocks.any { it.key == "vmsk" || it.key == "vsms" }) sawVector = true
-            if (!h.big) layer.preservedBlocks = rec.blocks.filter { b ->
-                b.key !in CONSUMED_KEYS && b.key !in PsdLayerXmp.OWN_KEYS &&
+            // Vektormaske einer gewöhnlichen Ebene (Flags: Bit 0 umkehren, Bit 1 nicht verbunden, Bit 2 aus)
+            if (layer !is de.photographics.core.doc.ShapeLayer) (blockMap["vmsk"] ?: blockMap["vsms"])?.let { b ->
+                val path = PsdPaths.readVectorMask(b.data, h.width, h.height)
+                if (path == null) sawVector = true
+                else {
+                    val flags = if (b.data.size >= 8) BinaryReader(b.data).let { r -> r.i32(); r.i32() } else 0
+                    val full = b.data.size > 8 && PsdPaths.initialFillAll(b.data.copyOfRange(8, b.data.size))
+                    layer.vectorMask = de.photographics.core.doc.VectorMask(path, invert = flags and 1 != 0, enabled = flags and 4 == 0, linked = flags and 2 == 0, startFull = full)
+                }
+            }
+            val vmConsumed = layer.vectorMask != null
+            // Fülloptionen: Aussparung, Schnittmaske/Interne Effekte als Gruppe (je 1 Byte)
+            for (b in rec.blocks) if (b.data.isNotEmpty()) when (b.key) {
+                "knko" -> layer.knockout = (b.data[0].toInt() and 0xFF).coerceIn(0, 2)
+                "clbl" -> layer.blendClipped = b.data[0].toInt() != 0
+                "infx" -> layer.blendInterior = b.data[0].toInt() != 0
+            }
+            layer.preservedBlocks = rec.blocks.filter { b ->
+                b.key !in CONSUMED_KEYS && b.key !in PsdLayerXmp.OWN_KEYS && b.key != "knko" && b.key != "clbl" && b.key != "infx" &&
                     !(layer is AdjustmentLayer && b.key in PsdAdjustments.KEYS) &&
-                    !(layer is de.photographics.core.doc.ShapeLayer && b.key in SHAPE_KEYS)
+                    !(layer is de.photographics.core.doc.ShapeLayer && b.key in SHAPE_KEYS) &&
+                    !(layer is de.photographics.core.doc.FillLayer && (b.key == "SoCo" || b.key == "GdFl")) &&
+                    !(vmConsumed && (b.key == "vmsk" || b.key == "vsms"))
             }
 
             // Pixelmaske: bei Vektor+Pixelmaske steht die Pixelmaske in Kanal -3 ("real user mask")
             val useReal = rec.channelReaders.containsKey(-3) && rec.realMaskRect != null
             val maskReader = if (useReal) rec.channelReaders[-3] else rec.channelReaders[-2]
             val mRect = if (useReal) rec.realMaskRect else rec.maskRect
-            if (maskReader != null && mRect != null && !mRect.isEmpty) runCatching {
+            // Bit 3: die Maske in Kanal -2 ist nur Photoshops Rasterung der Vektormaske – die rechnen wir selbst
+            val renderedVector = !useReal && rec.maskFlags and 0x08 != 0 &&
+                (layer.vectorMask != null || layer is de.photographics.core.doc.ShapeLayer)
+            if (maskReader != null && mRect != null && !mRect.isEmpty && !renderedVector) runCatching {
                 val def = if (useReal) rec.realMaskDefault else rec.maskDefault
                 val flags = if (useReal) rec.realMaskFlags else rec.maskFlags
                 val invert = flags and 0x04 != 0
@@ -925,7 +1028,11 @@ object PsdReader {
         when (h.mode) {
             PsdColorMode.RGB -> doc.colorProfile = embedded?.takeIf { it.isRgb } ?: IccProfiles.sRGB
             PsdColorMode.CMYK -> if (embedded?.isCmyk == true) runCatching { converted(embedded) }.onFailure { naive(doc, modeName) } else naive(doc, modeName)
-            PsdColorMode.GRAYSCALE, PsdColorMode.DUOTONE ->
+            // Graustufen bleiben Graustufen: Grauwert unverändert in R, G und B, Anzeige über das gleichwertige RGB-Profil
+            PsdColorMode.GRAYSCALE -> runCatching { GrayMode(embedded?.takeIf { it.isGray }) }.getOrElse { GrayMode(null) }.let { g ->
+                doc.grayMode = g; doc.colorProfile = g.rgbEquivalent
+            }
+            PsdColorMode.DUOTONE ->
                 if (embedded?.isGray == true) runCatching { converted(embedded) }.onFailure { naive(doc, modeName) } else naive(doc, modeName)
             PsdColorMode.LAB -> {
                 h.conv = DeviceToRgb.lab(workingRgb); doc.colorProfile = workingRgb

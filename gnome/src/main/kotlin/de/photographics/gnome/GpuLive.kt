@@ -87,6 +87,10 @@ object GpuSandwich {
         if (!l.visible || l.clipped || gskBlend(l.blendMode) == null || v.gamutWarning) return false
         if (v.proof != null && (!v.proofIsDisplay || l.blendMode != BlendMode.NORMAL)) return false
         if (l.effects?.visible == true) return false
+        // „Mischen, wenn“ hängt vom Untergrund ab – die GPU-Vorschau kennt es nicht
+        if (l.blendRanges?.isDefault == false) return false
+        if (l.vectorMask?.enabled == true) return false
+        if (l.knockout != 0 || !l.blendClipped) return false
         val m = l.mask
         if (m != null && m.enabled && (l !is PixelLayer || !m.linked || m.previewDx != 0 || m.previewDy != 0)) return false
         val kids = doc.root.children

@@ -62,6 +62,13 @@ object Settings {
     var showGuides: Boolean
         get() = bool("showGuides", true)
         set(v) = set("showGuides", v)
+    /** Info-Bedienfeld: erste und zweite Farbanzeige (Photoshop: Info-Bedienfeldoptionen). */
+    var infoMode1: de.photographics.core.color.ReadoutMode
+        get() = enum("infoMode1", de.photographics.core.color.ReadoutMode.RGB, de.photographics.core.color.ReadoutMode.entries.toTypedArray())
+        set(v) = set("infoMode1", v.name)
+    var infoMode2: de.photographics.core.color.ReadoutMode
+        get() = enum("infoMode2", de.photographics.core.color.ReadoutMode.LAB, de.photographics.core.color.ReadoutMode.entries.toTypedArray())
+        set(v) = set("infoMode2", v.name)
     var activePalette: String
         get() = p.getProperty("palette") ?: "Standard"
         set(v) = set("palette", v)
