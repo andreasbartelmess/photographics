@@ -1,0 +1,1 @@
+New in 0.6: select subject and sky with on-device AI. AI upscaling runs on the GPU and is many times faster. Many details now work like Photoshop: scaling and rotating smart objects, Levels, Hue/Saturation colour ranges, eyedroppers, Brightness/Contrast. Gradient maps, fill layers and vector masks are rendered, and PSB files can be saved.

@@ -18,7 +18,7 @@ const val ICON_ID = "de.andreasbartelmess.Photographics"
 
 /** Anwendungs-ID (D-Bus); im Flatpak die des Pakets – die Testfassung heißt „….Devel“. */
 val APP_ID: String = System.getenv("PG_APP_ID")?.takeIf { it.isNotBlank() } ?: ICON_ID
-const val VERSION = "0.5.2"
+const val VERSION = "0.6.0"
 
 class PhotographicsApp {
     // Testläufe (Bildschirmfoto) als eigene Instanz, sonst übernimmt eine laufende App die Dateien

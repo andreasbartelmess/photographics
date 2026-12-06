@@ -36,9 +36,10 @@ available in **English and German**; more translations are one of the easiest wa
 - **Retouching:** spot healing (PatchMatch), healing brush and patch (Poisson blending), clone stamp,
   red eye, dodge/burn/sponge, smudge, liquify, content-aware fill (texture-aware PatchMatch with seamless
   colour matching at the edge) and optional **on-device AI** object removal (MI-GAN, LaMa, LaMa HD) and upscaling
-  (Real-ESRGAN). Nothing leaves the device.
+  (Real-ESRGAN, on the GPU). Nothing leaves the device.
 - **Selections and gradients:** rectangle, ellipse, lasso, **magic wand** and **object selection**
-  (drag a box around the subject); gradient tool (linear, radial, reflected) on layers or masks;
+  (drag a box around the subject), **select subject** and **select sky** with an on-device model,
+  **Select and Mask** (refine edge, decontaminate colours; Linux); gradient tool (linear, radial, reflected) on layers or masks;
   **auto-select** for the move tool picks the layer under your finger.
 - **Pen first:** pressure, eraser end, side button = eyedropper, palm rejection, hover preview,
   two-finger undo; keyboard and mouse with Photoshop-style shortcuts.
@@ -67,6 +68,9 @@ available in **English and German**; more translations are one of the easiest wa
   transform (non-destructive on smart objects); rotate by any angle.
 - **Guides and rulers:** guides from the rulers, guide layouts, snapping and smart guides while moving;
   guides are kept in PSD (compatible with Photoshop and GIMP) and XCF.
+- **Text (Linux):** own text engine with your TTF/OTF fonts, character and paragraph styles, point and
+  paragraph text, warp, on-canvas editing, Photoshop's every-line composer and hyphenation (German/English);
+  text layers stay editable in Photoshop.
 - **Film looks:** 15 film emulations (colour negative, slide, black-and-white incl. infrared, print
   film, instant film) as colour lookup layers.
 
@@ -152,6 +156,12 @@ report (`report.html`, `report.csv`) with side-by-side previews of every file th
 
 No fixed dates, and the order may change. Suggestions are welcome.
 
+- **Done in 0.6:** select subject and sky with an on-device model and Select and Mask; AI upscaling on
+  the GPU (many times faster than on the CPU); new text engine on Linux with your own TTF/OTF fonts, paragraph text, warp and
+  Photoshop's composer and hyphenation; many Photoshop details measured and matched (smart object scaling
+  and rotation, Levels, Hue/Saturation ranges, Brightness/Contrast, eyedroppers, colour samplers and Info
+  panel); gradient maps, fill layers, vector masks, Blend If and knockout are rendered and saved; PSB saving;
+  the Linux Flatpak uses the GPU again
 - **Done in 0.5.2:** LaMa HD for AI object removal (full resolution up to 1024 px, sharper on large
   areas); choice of AI model in the tool options (Linux) and remembered on Android; AI fill no longer
   distorts the image section; the interface stays responsive while an AI model runs; undo history counts
@@ -175,7 +185,8 @@ No fixed dates, and the order may change. Suggestions are welcome.
 - **Done in 0.3:** GPU preview for moving, transforming and opacity; rendering layer effects; English
   user interface; liquify; gradient tool, magic wand, object selection and auto-select; per-channel
   curves with histogram; better content-aware fill
-- **Next:** select subject and sky with an on-device model, refine edge for hair; custom fonts (TTF/OTF); history panel with snapshots
+- **Next:** smartphone layout for Android; new text engine and Select and Mask on Android; history panel with
+  snapshots
 - **After that:** frequency separation helper; batch export (several sizes and formats at once);
   patterns and pattern overlay
 - **Later:** CMYK documents and export; display colour management; iPad

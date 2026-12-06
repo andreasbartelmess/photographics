@@ -405,19 +405,26 @@ Druckerei. Der Proof betrifft nur die Anzeige – Export und gespeicherte Dateie
   CMYK-Export). Gesättigte Farben verlieren beim Umwandeln zwischen Farbräumen durch 8 Bit einige Stufen.
 - Die Bildschirmanzeige geht von einem sRGB-Display aus (kein Monitorprofil).
 - Smartobjekte werden beim Umwandeln in ein anderes Profil nicht umgerechnet (Hinweis in der Meldung).
-- Ebeneneffekte werden angezeigt, aber noch nicht bearbeitet; Verlaufs-/Musterüberlagerung, Glanz und
-  Abgeflachte Kante fehlen. Photoshop-Smartobjekte und Füllebenen werden nicht live gerendert (bleiben
-  beim Speichern erhalten). Vektormasken werden nicht dargestellt.
-- Neue oder geänderte Texte erscheinen in Photoshop als Pixelebene (in photographics bleiben sie
-  editierbar). Photoshop-Schriften werden auf Android-Systemschriften abgebildet.
+- Musterüberlagerung und Musterfüllebenen werden nicht gerendert (bleiben beim Speichern erhalten).
+- Android nutzt für Text noch die Systemschriften; Photoshop-Schriften werden darauf abgebildet. Unter
+  Linux setzt die eigene Text-Engine mit den installierten Schriften. Photoshop fragt beim Öffnen von
+  Dateien mit Text, ob Textebenen aktualisiert werden sollen.
 - Große Retuschen dauern auf dem Gerät einige Sekunden (Bereichsreparatur eines 1500-px-Strichs im
   Emulator ≈ 3,7 s, KI ≈ 4 s; KI-Hochskalierung Full HD → 150 % ≈ 1 min).
-- Mit echter Photoshop-Software wurde noch nicht getestet (nur GIMP/ImageMagick).
+- Skalieren und Drehen von Smartobjekten rechnet wie Photoshop ab 25 % und bei Drehungen ab 100 %;
+  darunter und bei Drehen mit Verkleinern weichen einzelne Pixel leicht ab.
 
 ## Roadmap
 
 Ohne feste Termine, die Reihenfolge kann sich ändern. Vorschläge sind willkommen.
 
+- **Erledigt in 0.6:** Motiv und Himmel per KI auswählen, Auswählen und maskieren; KI-Hochskalierung auf
+  der Grafikkarte (ein Vielfaches schneller als auf dem Prozessor); neue Text-Engine unter Linux mit eigenen Schriften (TTF/OTF),
+  Absatztext, Verkrümmen, Absatzsetzer und Silbentrennung wie Photoshop; viele Details an Photoshop
+  nachgemessen (Skalieren und Drehen von Smartobjekten, Tonwertkorrektur, Farbbereiche in
+  Farbton/Sättigung, Helligkeit/Kontrast, Pipetten, Farbaufnehmer und Info-Bedienfeld);
+  Verlaufsumsetzung, Füllebenen, Vektormasken, Farbbereich-Regler und Aussparung werden dargestellt und
+  gespeichert; PSB speichern; das Linux-Flatpak nutzt wieder die Grafikkarte
 - **Erledigt in 0.5.2:** LaMa HD zum Entfernen von Objekten per KI (volle Auflösung bis 1024 px, schärfer
   auf großen Flächen); KI-Modell in den Werkzeugoptionen wählbar (Linux) und auf Android gemerkt; KI-Füllen
   verzerrt den Bildausschnitt nicht mehr; die Oberfläche bleibt bedienbar, während ein KI-Modell rechnet;
@@ -443,8 +450,8 @@ Ohne feste Termine, die Reihenfolge kann sich ändern. Vorschläge sind willkomm
 - **Erledigt in 0.3:** Verschieben, Transformieren und Deckkraft live über die GPU; Ebeneneffekte
   anzeigen; Oberfläche auf Englisch; Verflüssigen; Verlauf, Zauberstab, Objektauswahl und automatische
   Ebenenauswahl; Kurven je Kanal mit Histogramm; besseres inhaltsbasiertes Füllen
-- **Als Nächstes:** Motiv und Himmel per KI auswählen (Modell auf dem Gerät), Auswahlkante für Haare
-  verbessern; eigene Schriften (TTF/OTF); Protokoll-Panel mit Schnappschüssen
+- **Als Nächstes:** Oberfläche für Smartphones; neue Text-Engine und Auswählen und maskieren auf Android;
+  Protokoll-Panel mit Schnappschüssen
 - **Danach:** Frequenztrennung als Retusche-Hilfe; Stapelexport (mehrere Größen/Formate auf einmal);
   Muster und Musterüberlagerung
 - **Später:** CMYK-Dokumente und -Export; Anzeige über das Farbprofil des Bildschirms; Version für iPad
