@@ -5,6 +5,9 @@ name: Website
 # Releases (hochgeladen von gnome/flatpak/publish.sh, das diesen Workflow auch anstößt) und das
 # F-Droid-Repository unter /fdroid/repo/ aus den APKs der neuesten Releases (tools/fdroid/build-repo.sh,
 # signiert mit den Secrets FDROID_KEYSTORE_BASE64 / FDROID_STORE_PASSWORD).
+# Achtung: Pages liefert je Commit nur das erste Deployment aus. Ändert ein Release-Commit website/, läuft
+# dieser Workflow schon beim Push (Release noch Entwurf); spätere Läufe für denselben Commit melden Erfolg,
+# bleiben aber unsichtbar. Dann nach dem Veröffentlichen einen weiteren Commit auf main schieben.
 on:
   push:
     branches: [main]
