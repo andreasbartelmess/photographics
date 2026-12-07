@@ -167,9 +167,22 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
         tabs2.addTitled(actionsPanel.widget, "actions", tr("Aktionen"))
         tabs2.addTitled(info.widget, "info", tr("Info"))
         tabs2.vexpand = true
+        val switchers = ArrayList<org.gnome.gtk.StackSwitcher>()
         fun group(st: Stack) = Box(Orientation.VERTICAL, 0).apply {
-            append(org.gnome.gtk.StackSwitcher().apply { stack = st; hexpand = true; marginStart = 12; marginEnd = 12; marginTop = 10; marginBottom = 4; addCssClass("sidebar-tabs") })
+            append(org.gnome.gtk.StackSwitcher().apply { stack = st; hexpand = true; marginStart = 12; marginEnd = 12; marginTop = 10; marginBottom = 4; addCssClass("sidebar-tabs") }.also { switchers += it })
             append(st)
+        }
+        // Alle Reiter sind gleich breit wie der längste – Beschriftungen kürzen statt die Seitenleiste
+        // zu verbreitern (vier Reiter mit vollem Text erzwangen sonst über 550 px); Tooltip mit vollem Namen
+        fun shrinkTabLabels() {
+            for (sw in switchers) {
+                var b = sw.firstChild
+                while (b != null) {
+                    val l = b.firstChild as? org.gnome.gtk.Label
+                    if (l != null) { l.ellipsize = org.gnome.pango.EllipsizeMode.END; b.tooltipText = l.label }
+                    b = b.nextSibling
+                }
+            }
         }
         val side = org.gnome.gtk.Paned(Orientation.VERTICAL).apply {
             startChild = group(tabs2); endChild = group(tabs)
@@ -191,6 +204,7 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
         applySidebarMode = {
             val compact = Settings.compactSidebar
             compactTabs(compact)
+            shrinkTabLabels()
             split.minSidebarWidth = if (compact) 250.0 else 280.0
             split.maxSidebarWidth = if (compact) 250.0 else 360.0
         }
@@ -1906,6 +1920,18 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
                     }
                 }
                 one(0)
+            }
+            name == "measure" -> {
+                fun m(w: org.gnome.gtk.Widget?, label: String, depth: Int = 0) {
+                    if (w == null || depth > 9) return
+                    val mn = org.javagi.base.Out<Int>(); val nat = org.javagi.base.Out<Int>()
+                    w.measure(Orientation.HORIZONTAL, -1, mn, nat, null, null)
+                    if ((mn.get() ?: 0) > 300) System.err.println("MEASURE ${"  ".repeat(depth)}$label ${w.javaClass.simpleName} min=${mn.get()} nat=${nat.get()}")
+                    var ch = w.firstChild; var i = 0
+                    while (ch != null) { m(ch, "$label/$i", depth + 1); ch = ch.nextSibling; i++ }
+                }
+                m(split.sidebar, "side")
+                System.err.println("MEASURE split min=${split.minSidebarWidth} max=${split.maxSidebarWidth} frac=${split.sidebarWidthFraction} unit=${split.sidebarWidthUnit}")
             }
             name.startsWith("tab:") -> name.substring(4).let { n -> if (n == "history" || n == "swatches" || n == "info" || n == "actions") tabs2.visibleChildName = n else tabs.visibleChildName = n }
             name.startsWith("cropangle:") -> c.setOptions { it.copy(cropAngle = name.substring(10).toFloat()) }

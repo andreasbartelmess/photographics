@@ -75,7 +75,7 @@ class PhotographicsApp {
             .options-bar spinbutton > button { min-width: 20px; padding-left: 3px; padding-right: 3px; }
             .options-bar spinbutton > text { padding-left: 6px; padding-right: 2px; }
             .options-bar dropdown > button, .options-bar menubutton > button { padding-left: 8px; padding-right: 6px; }
-            .sidebar-tabs > button { padding-top: 4px; padding-bottom: 4px; }
+            .sidebar-tabs > button { padding-top: 4px; padding-bottom: 4px; padding-left: 6px; padding-right: 6px; min-width: 0; }
             .gallery-preview { background-color: alpha(currentColor, 0.04); padding: 12px; }
             .gallery-item { padding: 4px; }
             .gallery-thumb { border-radius: 6px; }
