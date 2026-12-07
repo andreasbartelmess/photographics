@@ -43,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Compare
 import androidx.compose.ui.semantics.contentDescription
@@ -175,7 +176,7 @@ fun ParamControls(params: List<FilterParam>, values: MutableList<Float>, onChang
             else -> {
                 Row(Modifier.padding(top = 8.dp)) {
                     Text(p.label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                    Text(format(values[i], p.decimals), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Text(format(values[i], p.decimals), style = MaterialTheme.typography.labelLarge, color = valueColor)
                 }
                 if (p.kind == ParamKind.HUE) HueStrip(p.min, p.max)
                 Slider(values[i], { values[i] = it; onChange() }, valueRange = p.min..p.max)
@@ -218,7 +219,7 @@ fun NewDocumentDialog(onCreate: (Int, Int, Boolean) -> Unit, onDismiss: () -> Un
                     NumberField(tr("Breite"), w, { w = it }, Modifier.weight(1f))
                     NumberField(tr("Höhe"), h, { h = it }, Modifier.weight(1f))
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.clickable { transparent = !transparent }, verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(transparent, { transparent = it })
                     Text(tr("Transparenter Hintergrund"))
                 }
@@ -295,9 +296,13 @@ fun ColorPickerDialog(
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Box(Modifier.fillMaxWidth().height(48.dp).background(Color(color), RoundedCornerShape(8.dp)))
                 Spacer(Modifier.height(8.dp))
-                LabeledSlider(tr("Farbton"), h, 0f..360f) { h = it }
-                LabeledSlider(tr("Sättigung"), s, 0f..1f) { s = it }
-                LabeledSlider(tr("Helligkeit"), v, 0f..1f) { v = it }
+                // Verlauf in der Spur zeigt, wohin der Regler die Farbe verändert
+                val hues = (0..6).map { Color(android.graphics.Color.HSVToColor(floatArrayOf(it * 60f, 1f, 1f))) }
+                ColorSlider(tr("Farbton"), h, 0f..360f, hues) { h = it }
+                ColorSlider(tr("Sättigung"), s, 0f..1f, listOf(
+                    Color(android.graphics.Color.HSVToColor(floatArrayOf(h, 0f, v))), Color(android.graphics.Color.HSVToColor(floatArrayOf(h, 1f, v))),
+                )) { s = it }
+                ColorSlider(tr("Helligkeit"), v, 0f..1f, listOf(Color.Black, Color(android.graphics.Color.HSVToColor(floatArrayOf(h, s, 1f))))) { v = it }
                 OutlinedTextField(
                     value = hex,
                     onValueChange = { t ->
@@ -336,6 +341,42 @@ private fun Swatch(c: Int, onClick: () -> Unit) {
     )
 }
 
+/** Regler mit Farbverlauf in der Spur (Farbwähler): Tippen oder Ziehen setzt den Wert. */
+@Composable
+private fun ColorSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, colors: List<Color>, onChange: (Float) -> Unit) {
+    val change by androidx.compose.runtime.rememberUpdatedState(onChange)
+    val span = range.endInclusive - range.start
+    val knobBorder = MaterialTheme.colorScheme.outline
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
+        Text(label, Modifier.width(84.dp), style = MaterialTheme.typography.bodySmall)
+        androidx.compose.foundation.Canvas(
+            Modifier.weight(1f).height(32.dp)
+                .pointerInput(range) {
+                    detectTapGestures { p -> change(range.start + (p.x / size.width).coerceIn(0f, 1f) * span) }
+                }
+                .pointerInput(range) {
+                    detectHorizontalDragGestures { ch, _ ->
+                        ch.consume(); change(range.start + (ch.position.x / size.width).coerceIn(0f, 1f) * span)
+                    }
+                },
+        ) {
+            val r = 10.dp.toPx()
+            val barH = 12.dp.toPx()
+            val top = (size.height - barH) / 2
+            drawRoundRect(
+                androidx.compose.ui.graphics.Brush.horizontalGradient(colors, r, size.width - r),
+                topLeft = androidx.compose.ui.geometry.Offset(0f, top), size = androidx.compose.ui.geometry.Size(size.width, barH),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barH / 2),
+            )
+            val x = r + (size.width - 2 * r) * ((value - range.start) / span).coerceIn(0f, 1f)
+            val c = androidx.compose.ui.geometry.Offset(x, size.height / 2)
+            drawCircle(Color.Black.copy(alpha = 0.25f), r + 1.5f, c.copy(y = c.y + 1.5f))
+            drawCircle(Color.White, r, c)
+            drawCircle(knobBorder, r, c, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+        }
+    }
+}
+
 @Composable
 fun LabeledSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, display: String? = null, onDone: (() -> Unit)? = null, onChange: (Float) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -360,15 +401,15 @@ fun ShortcutsDialog(onDismiss: () -> Unit) {
     val keys = listOf(
         "V / M / C" to tr("Verschieben / Auswahl / Freistellen"),
         "B / E / I" to tr("Pinsel / Radiergummi / Pipette"),
-        "S / J / ⇧J" to tr("Kopierstempel / Bereichsreparatur / Reparatur-Pinsel"),
-        "R / ⇧R / O / ⇧O" to tr("Weich- / Scharfzeichner / Abwedler / Nachbelichter"),
+        tr("S / J / Umschalt+J") to tr("Kopierstempel / Bereichsreparatur / Reparatur-Pinsel"),
+        tr("R / Umschalt+R / O / Umschalt+O") to tr("Weich- / Scharfzeichner / Abwedler / Nachbelichter"),
         "[  ]" to tr("Pinsel kleiner / größer"),
         "1 … 0" to tr("Deckkraft 10 … 100 %"),
         tr("Leertaste halten") to tr("Ansicht verschieben"),
-        tr("Strg+Z / Strg+⇧Z") to tr("Rückgängig / Wiederholen"),
-        tr("Strg+Y / Strg+⇧Y") to tr("Farbproof / Farbumfang-Warnung"),
+        tr("Strg+Z / Strg+Umschalt+Z") to tr("Rückgängig / Wiederholen"),
+        tr("Strg+Y / Strg+Umschalt+Y") to tr("Farbproof / Farbumfang-Warnung"),
         tr("Strg+S / Strg+O / Strg+N") to tr("Speichern / Öffnen / Neu"),
-        tr("Strg+A / Strg+D / Strg+⇧I") to tr("Alles / Aufheben / Auswahl umkehren"),
+        tr("Strg+A / Strg+D / Strg+Umschalt+I") to tr("Alles / Aufheben / Auswahl umkehren"),
         tr("Strg+J / Strg+E") to tr("Ebene durch Kopie / Auf eine Ebene reduzieren"),
         tr("Strg+Umschalt+E") to tr("Exportieren als …"),
         tr("Strg+L / Strg+U / Strg+I") to tr("Tonwert / Farbton/Sättigung / Umkehren"),
@@ -377,7 +418,7 @@ fun ShortcutsDialog(onDismiss: () -> Unit) {
         "X / D" to tr("Vorder- und Hintergrundfarbe tauschen / Schwarz-Weiß"),
         "F5" to tr("Pinseleinstellungen"),
         tr("Strg+Alt+G") to tr("Schnittmaske erstellen / zurückwandeln"),
-        tr("Strg+R / Strg+; / Strg+⇧+;") to tr("Lineale / Hilfslinien / Ausrichten ein-aus"),
+        tr("Strg+R / Strg+; / Strg+Umschalt+;") to tr("Lineale / Hilfslinien / Ausrichten ein-aus"),
         tr("Alt+Entf / Strg+Entf") to tr("Mit Vordergrund- / Hintergrundfarbe füllen"),
     )
     AlertDialog(
@@ -399,7 +440,7 @@ fun ShortcutsDialog(onDismiss: () -> Unit) {
 @Composable
 private fun ShortcutRow(key: String, desc: String) {
     Row(Modifier.padding(vertical = 3.dp)) {
-        Text(key, Modifier.width(150.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        Text(key, Modifier.width(150.dp), style = MaterialTheme.typography.labelMedium, color = valueColor)
         Text(desc, style = MaterialTheme.typography.bodySmall)
     }
 }

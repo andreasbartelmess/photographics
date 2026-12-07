@@ -51,6 +51,8 @@ class Controller(private val canvas: CanvasView, private val ui: Ui) : CanvasInp
     /** Rückmeldungen an das Fenster (immer im Hauptthread). */
     interface Ui {
         fun stateChanged(st: DocState, dirty: IntRect?)
+        /** Vorher/Nachher mit einem Schnappschuss begonnen oder beendet. */
+        fun snapshotCompareChanged() {}
         fun optionsChanged(o: ToolOptions)
         fun toast(msg: String)
         fun error(heading: String, e: Throwable)
@@ -106,6 +108,142 @@ class Controller(private val canvas: CanvasView, private val ui: Ui) : CanvasInp
         Engine.call({ gpuEnd(); block(s.editor) to s.state() }) { r -> r.onSuccess { (rect, st) -> publish(st, rect) } }
     }
 
+    // ------------------------------------------------------------ Aktionen
+
+    /** Läuft in diesem Fenster eine Aufnahme? (Hauptthread) */
+    var recording = false
+        private set
+
+    fun startRecording() {
+        val s = session ?: return
+        recording = true
+        Engine.post { s.editor.recorder = de.photographics.core.actions.ActionRecorder() }
+    }
+
+    /** Aufnahme beenden; [done] bekommt die Schritte (Hauptthread). */
+    fun stopRecording(done: (List<de.photographics.core.actions.ActionStep>) -> Unit) {
+        val s = session ?: run { recording = false; done(emptyList()); return }
+        recording = false
+        Engine.call({ val r = s.editor.recorder; s.editor.recorder = null; r?.steps.orEmpty() }) { r -> done(r.getOrDefault(emptyList())) }
+    }
+
+    /** Anzahl der bisher aufgezeichneten Schritte (für die Anzeige). */
+    fun recordedCount(done: (Int) -> Unit) {
+        val s = session ?: return
+        Engine.call({ s.editor.recorder?.size ?: 0 }) { r -> done(r.getOrDefault(0)) }
+    }
+
+    /** Schritte des Protokolls (für „Aktion aus Protokoll“). */
+    fun historySteps(done: (List<de.photographics.core.actions.ActionStep>) -> Unit) {
+        val s = session ?: return
+        Engine.call({ s.editor.historySteps() }) { r -> done(r.getOrDefault(emptyList())) }
+    }
+
+    /**
+     * Aktion auf dem offenen Bild abspielen – ein Verlaufsschritt. Exporte ohne eigenen Ordner gehen
+     * nach [folder]. [done] meldet Anzahl der Exporte und Hinweise (Hauptthread).
+     */
+    fun playAction(a: de.photographics.core.actions.PgAction, folder: java.io.File?, done: (Int, List<String>) -> Unit = { _, _ -> }) {
+        val s = session ?: return
+        if (transforming) applyTransform()
+        var exports = 0
+        val host = ActionFiles.host(s.name, folder) { exports++ }
+        val label = tr("Aktion „{0}“", a.name)
+        ui.busy(true)
+        Engine.call({
+            gpuEnd()
+            // Bricht ein Schritt ab, bleibt das Bisherige als ein rückgängig machbarer Schritt
+            val warn = try {
+                s.editor.grouped(label) { de.photographics.core.actions.ActionRunner.run(a, s.editor, host) }.warnings
+            } catch (e: de.photographics.core.actions.ActionException) { listOf(e.message ?: label) }
+            Triple(warn, null as IntRect?, s.state())
+        }) { r ->
+            ui.busy(false)
+            r.onSuccess { (warn, rect, st) -> publish(st, rect); done(exports, warn) }
+                .onFailure { e -> ui.error(label, e) }
+        }
+    }
+
+    // ------------------------------------------------------------ Protokoll und Schnappschüsse
+
+    /** Zu Schritt [index] springen (Index in Verlauf + Wiederherstellbare; -1 = Ausgangszustand). */
+    fun jumpHistory(index: Int) {
+        if (transforming) cancelTransform()
+        edit(null) { e ->
+            val cur = e.history.entries.size - 1
+            (if (index < cur) e.stepHistory(cur - index, 0) else e.stepHistory(0, index - cur)) ?: IntRect.EMPTY
+        }
+    }
+
+    fun takeSnapshot() = edit(null, busy = true) { e ->
+        val n = e.snapshots.count { !it.auto } + 1
+        e.takeSnapshot(tr("Schnappschuss {0}", n))
+        message(tr("Schnappschuss {0} angelegt – zum Vergleichen gedrückt halten.", n))
+        IntRect.EMPTY
+    }
+
+    /** „Geöffnet“ für Vorher/Nachher – nur für geöffnete Dateien bis 16 MP (Speicher). */
+    fun autoSnapshot() = query { e ->
+        if (e.snapshots.isEmpty() && e.doc.width.toLong() * e.doc.height <= 16_000_000L) e.takeSnapshot(tr("Geöffnet"), auto = true)
+        IntRect.EMPTY
+    }
+
+    fun deleteSnapshot(i: Int) = query { e -> e.snapshots.getOrNull(i)?.let { e.deleteSnapshot(it) }; IntRect.EMPTY }
+
+    fun renameSnapshot(i: Int, name: String) = query { e ->
+        e.snapshots.getOrNull(i)?.let { s -> e.snapshots[i] = de.photographics.core.history.DocSnapshot(name.ifBlank { s.name }, s.image, s.width, s.height, s.auto) }
+        IntRect.EMPTY
+    }
+
+    /** Schnappschuss als Dokument (eine Ebene) – im Hauptthread an [open] übergeben. */
+    fun snapshotDocument(i: Int, open: (de.photographics.core.doc.Document, String) -> Unit) {
+        val s = session ?: return
+        Engine.call({ s.editor.snapshots.getOrNull(i)?.let { snap -> s.editor.snapshotDocument(snap) to snap.name } }) { r ->
+            r.getOrNull()?.let { (doc, name) -> open(doc, s.name.substringBeforeLast('.') + " – " + name) }
+        }
+    }
+
+    /** Vorher/Nachher: Bild des Schnappschusses über der Arbeitsfläche (Hauptthread, solange gedrückt). */
+    var snapshotView: org.gnome.gdk.Texture? = null
+        private set
+    var snapshotViewName: String? = null
+        private set
+    private var compareToken = 0
+
+    fun beginSnapshotCompare(i: Int) {
+        val s = session ?: return
+        val token = ++compareToken
+        Engine.call({
+            val snap = s.editor.snapshots.getOrNull(i)
+            if (snap == null) null else {
+            // Höchstens 4096 px Kantenlänge: reicht für die Anzeige, spart Speicher und Zeit
+            val k = minOf(1.0, 4096.0 / maxOf(snap.width, snap.height))
+            val w = maxOf(1, (snap.width * k).toInt()); val h = maxOf(1, (snap.height * k).toInt())
+            val g = if (k < 1.0) de.photographics.core.image.Resample.resizeGrid(snap.image, w, h, de.photographics.core.image.ResampleMethod.BILINEAR) else snap.image
+            val px = IntArray(w * h).also { g.readRect(IntRect(0, 0, w, h), it) }
+            Triple(px, w to h, snap.name)
+            }
+        }) { r ->
+            val res = r.getOrNull()
+            // token: schon wieder losgelassen, bevor das Bild fertig war
+            if (res != null && token == compareToken) {
+                val (px, size, name) = res
+                snapshotView = org.gnome.gdk.MemoryTexture(size.first, size.second, org.gnome.gdk.MemoryFormat.B8G8R8A8, CanvasView.toBytes(px), size.first * 4L)
+                snapshotViewName = name
+                canvas.queueDraw()
+                ui.snapshotCompareChanged()
+            }
+        }
+    }
+
+    fun endSnapshotCompare() {
+        compareToken++
+        if (snapshotView == null) return
+        snapshotView = null; snapshotViewName = null
+        canvas.queueDraw()
+        ui.snapshotCompareChanged()
+    }
+
     // ------------------------------------------------------------ GPU-Vorschau
 
     private var eGpu: GpuSandwich.Built? = null
@@ -153,6 +291,8 @@ class Controller(private val canvas: CanvasView, private val ui: Ui) : CanvasInp
     }
 
     private fun message(msg: String) = onMain { ui.toast(msg) }
+    /** Hinweis aus dem Engine-Thread (oder von überall) im Hauptthread zeigen. */
+    fun toastLater(msg: String) = message(msg)
     fun toastError(msg: String) = ui.toast(msg)
 
     // ------------------------------------------------------------ Werkzeugwechsel
@@ -1793,7 +1933,8 @@ class Controller(private val canvas: CanvasView, private val ui: Ui) : CanvasInp
         }
     }
 
-    fun filterFinish(apply: Boolean, label: String) {
+    /** [step]: Befehl für eine laufende Aktionsaufnahme (Filter-Kennung und Werte). */
+    fun filterFinish(apply: Boolean, label: String, step: de.photographics.core.actions.ActionStep? = null) {
         filterWanted = null
         compareOffNow(); filterOpen = false
         edit(label) { ed ->
@@ -1801,7 +1942,7 @@ class Controller(private val canvas: CanvasView, private val ui: Ui) : CanvasInp
             val tx = eFilterTx
             val region = eFilterRegion
             eFilterTx = null; eFilterRegion = IntRect.EMPTY
-            if (tx != null) { if (apply) ed.commitFilter(tx, label) else tx.rollback() }
+            if (tx != null) { if (apply) ed.commitFilter(tx, label, step) else tx.rollback() }
             region
         }
     }
@@ -1999,6 +2140,7 @@ class Controller(private val canvas: CanvasView, private val ui: Ui) : CanvasInp
             if (apply) {
                 pending?.let { ed.previewSmartFilters(l, withEdited(before, it)) }
                 ed.commitSmartFilters(l, before, if (eSmartIndex < 0) tr("Smartfilter: {0}", l.smartFilters.filters.lastOrNull()?.label ?: "") else tr("Smartfilter ändern"))
+                if (eSmartIndex < 0) l.smartFilters.filters.lastOrNull()?.let { f -> de.photographics.core.actions.ActionCommands.smartFilterStep(f)?.let { ed.recordStep(it) } }
             } else ed.previewSmartFilters(l, before)
             null
         }
@@ -2192,6 +2334,10 @@ class Controller(private val canvas: CanvasView, private val ui: Ui) : CanvasInp
         fun vx(x: Double) = canvas.viewX(x)
         fun vy(y: Double) = canvas.viewY(y)
 
+        // Vorher/Nachher: Schnappschuss deckt das Dokument ab (gestreckt, falls er eine andere Größe hat)
+        snapshotView?.let { tex ->
+            sn.appendTexture(tex, org.gnome.graphene.Rect().init(vx(0.0), vy(0.0), (st.width * z).toFloat(), (st.height * z).toFloat()))
+        }
         // Hilfslinien (Cyan wie in Photoshop), beim Ziehen an der neuen Stelle
         val W = canvas.width.toFloat(); val H = canvas.height.toFloat()
         val cyan = org.gnome.gdk.RGBA(0f, 0.8f, 1f, 0.9f)

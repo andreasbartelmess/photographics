@@ -101,7 +101,7 @@ private fun ValueSlider(label: String, value: Float, range: ClosedFloatingPointR
     Row(Modifier.padding(top = 8.dp)) {
         Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
         Text(if (decimals == 0) value.roundToInt().toString() else "%.${decimals}f".format(value),
-            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            style = MaterialTheme.typography.labelLarge, color = valueColor)
     }
     if (hue) HueStrip(range.start, range.endInclusive)
     Slider(value, onChange, valueRange = range)

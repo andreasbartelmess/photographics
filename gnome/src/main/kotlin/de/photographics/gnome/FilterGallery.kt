@@ -48,7 +48,15 @@ class FilterGallery(
     private val spinner = org.gnome.adw.Spinner().apply { setSizeRequest(16, 16); valign = org.gnome.gtk.Align.CENTER; visible = false }
     private var fit: Source? = null
     private var crop: Source? = null
-    private var full = false
+    /** Zoomstufe der Vorschau (0 = ganzes Bild) und Mitte des Ausschnitts in Dokumentpixeln. */
+    private var zoomIdx = 0
+    private val full get() = zoomIdx > 0
+    private val zoom get() = ZOOMS[zoomIdx]
+    private var centerX = (view.left + view.right) / 2.0
+    private var centerY = (view.top + view.bottom) / 2.0
+    private var boxW = 0
+    private var boxH = 0
+    private lateinit var zoomDrop: org.gnome.gtk.DropDown
     private var selected = 0
     private val effects = ArrayList<GalleryEffect>()
     private var running = false
@@ -71,11 +79,14 @@ class FilterGallery(
             onClicked { closed = true; last = effects.toList(); onApply(chain(1f), effects.toList()); dialog.close() }
         })
         header.packEnd(spinner)
-        val zoom = org.gnome.gtk.DropDown.fromStrings(arrayOf(tr("Ganzes Bild"), tr("100 %"))).apply {
+        // Ganzes Bild oder 50–800 %; im Ausschnitt verschiebt Ziehen, Doppelklick wechselt Einpassen ↔ 100 %
+        zoomDrop = org.gnome.gtk.DropDown.fromStrings(arrayOf(tr("Ganzes Bild")) + ZOOMS.drop(1).map { "${(it * 100).toInt()} %" }).apply {
             tooltipText = tr("Vorschau")
-            onNotify("selected") { _ -> full = selected == 1; render() }
+            onNotify("selected") { _ -> if (selected != zoomIdx) { zoomIdx = selected; loadCrop() } }
         }
-        header.packStart(zoom)
+        header.packStart(zoomDrop)
+        // PG_GALLERY_ZOOM=<Index in ZOOMS>: mit dieser Zoomstufe öffnen (Tests)
+        System.getenv("PG_GALLERY_ZOOM")?.toIntOrNull()?.takeIf { it in ZOOMS.indices }?.let { zoomIdx = it; zoomDrop.selected = it }
 
         // Vorschau | Effekte | Regler und Stapel
         // Feste Mindestgröße: ohne Bild hätte die Vorschau keine natürliche Breite, und ihre Größe
@@ -84,6 +95,20 @@ class FilterGallery(
             addCssClass("gallery-preview"); hexpand = true; vexpand = true
             setSizeRequest(560, 480)
             append(picture)
+            var startX = 0.0; var startY = 0.0
+            addController(org.gnome.gtk.GestureDrag().apply {
+                onDragBegin { _, _ -> startX = centerX; startY = centerY }
+                onDragUpdate { dx, dy ->
+                    if (full) {
+                        val k = maxOf(1, picture.scaleFactor)
+                        centerX = startX - dx * k / zoom; centerY = startY - dy * k / zoom
+                    }
+                }
+                onDragEnd { _, _ -> if (full) loadCrop() }
+            })
+            addController(org.gnome.gtk.GestureClick().apply {
+                onPressed { n, _, _ -> if (n == 2) zoomDrop.selected = if (full) 0 else ZOOMS.indexOf(1f) }
+            })
         }
         val catalog = Box(Orientation.VERTICAL, 6).apply { marginStart = 12; marginEnd = 12; marginTop = 12; marginBottom = 12 }
         for (cat in GalleryCategory.entries) {
@@ -109,6 +134,15 @@ class FilterGallery(
             append(Button.fromIconName("list-add-symbolic").apply {
                 tooltipText = tr("Neue Effektebene"); addCssClass("flat")
                 onClicked { effects.add(selected + 1, effects[selected].copy()); selected++; refresh(); render() }
+            })
+            append(Button.fromIconName("go-up-symbolic").apply {
+                tooltipText = tr("Nach oben"); addCssClass("flat")
+                // Liste: oberste Zeile = erster Effekt (wie Photoshop: der Stapel wirkt von unten nach oben)
+                onClicked { if (selected > 0) { java.util.Collections.swap(effects, selected, selected - 1); selected--; refresh(); render() } }
+            })
+            append(Button.fromIconName("go-down-symbolic").apply {
+                tooltipText = tr("Nach unten"); addCssClass("flat")
+                onClicked { if (selected < effects.size - 1) { java.util.Collections.swap(effects, selected, selected + 1); selected++; refresh(); render() } }
             })
             append(Button.fromIconName("user-trash-symbolic").apply {
                 tooltipText = tr("Effektebene löschen"); addCssClass("flat")
@@ -243,7 +277,8 @@ class FilterGallery(
      * Ebenenpixel holen: auf die Vorschaufläche [boxW]×[boxH] (Gerätepixel) verkleinert (ganzes Bild)
      * und ein Ausschnitt in 100 % in Größe der Fläche um die Ansichtsmitte – scharf statt hochskaliert.
      */
-    private fun loadSource(boxW: Int, boxH: Int) {
+    private fun loadSource(boxW0: Int, boxH0: Int) {
+        val boxW = boxW0; val boxH = boxH0
         spinner.visible = true
         Engine.call({
             val g = source ?: (session.doc.activeLayer as? PixelLayer)?.pixels ?: return@call null
@@ -259,15 +294,42 @@ class FilterGallery(
             val mpx = IntArray(fw * fh).also { m.readRect(IntRect.ofSize(fw, fh), it) }
             val fitSrc = if (fw == tw && fh == th) Source(mpx, fw, fh, 0, 0, 1f / (1 shl level))
                 else Source(de.photographics.core.image.Resample.resizeArgb(mpx, fw, fh, tw, th, de.photographics.core.image.ResampleMethod.BICUBIC), tw, th, 0, 0, tw.toFloat() / d.width)
-            val cw = minOf(d.width, bw); val ch = minOf(d.height, bh)
-            val cx = ((view.left + view.right) / 2 - cw / 2).coerceIn(0, d.width - cw); val cy = ((view.top + view.bottom) / 2 - ch / 2).coerceIn(0, d.height - ch)
-            val cpx = IntArray(cw * ch).also { g.readRect(IntRect(cx, cy, cx + cw, cy + ch), it) }
-            fitSrc to Source(cpx, cw, ch, cx, cy, 1f)
+            fitSrc
         }) { r ->
-            val (f, c) = r.getOrNull() ?: run { spinner.visible = false; return@call }
-            fit = f; crop = c
-            render()
-            renderThumbs(f)
+            val f = r.getOrNull()
+            if (f == null) spinner.visible = false else {
+                fit = f; this.boxW = boxW0; this.boxH = boxH0
+                if (full) loadCrop() else render()
+                renderThumbs(f)
+            }
+        }
+    }
+
+    /**
+     * Ausschnitt für die Zoomstufe: so viele Dokumentpixel, wie die Fläche bei [zoom] zeigt, um die
+     * Mitte; gerechnet wird in voller Auflösung (dann für die Anzeige skaliert).
+     */
+    private fun loadCrop() {
+        if (!full) { render(); return }
+        if (boxW == 0) return
+        spinner.visible = true
+        val z = zoom
+        Engine.call({
+            val g = source ?: (session.doc.activeLayer as? PixelLayer)?.pixels
+            if (g == null) null else {
+                val d = session.doc
+                val cw = minOf(d.width, maxOf(1, (boxW / z).toInt())); val ch = minOf(d.height, maxOf(1, (boxH / z).toInt()))
+                val cx = (centerX - cw / 2.0).toInt().coerceIn(0, d.width - cw); val cy = (centerY - ch / 2.0).toInt().coerceIn(0, d.height - ch)
+                val cpx = IntArray(cw * ch).also { g.readRect(IntRect(cx, cy, cx + cw, cy + ch), it) }
+                Source(cpx, cw, ch, cx, cy, 1f)
+            }
+        }) { r ->
+            val c = r.getOrNull()
+            if (c != null) {
+                // Mitte an die Kanten angepasst merken, sonst „klebt“ das Ziehen über den Rand hinaus
+                centerX = c.ox + c.w / 2.0; centerY = c.oy + c.h / 2.0
+                crop = c; exactShownFor = null; render()
+            } else spinner.visible = false
         }
     }
 
@@ -287,10 +349,19 @@ class FilterGallery(
         // Smartfilter: eigene Quelle ohne Auswahl (die Filter wirken auf das ganze Smartobjekt)
         val exactDoc = if (source != null) de.photographics.core.doc.Document(session.doc.width, session.doc.height) else session.doc
         val layer = if (source != null) PixelLayer("", source) else session.doc.activeLayer as? PixelLayer
-        fun show(out: IntArray?) {
-            val bytes = out?.let { CanvasView.toBytes(it) } ?: return
+        val z = if (full) zoom else 1f
+        fun show(out0: IntArray?) {
+            val out1 = out0 ?: return
+            // Ausschnitt auf die Zoomstufe bringen: vergrößert pixelgenau (wie Photoshop), verkleinert gefiltert
+            val dw = if (z == 1f) src.w else maxOf(1, (src.w * z).toInt()); val dh = if (z == 1f) src.h else maxOf(1, (src.h * z).toInt())
+            val out = when {
+                z == 1f -> out1
+                z > 1f -> IntArray(dw * dh) { i -> out1[minOf(src.h - 1, (i / dw / z).toInt()) * src.w + minOf(src.w - 1, (i % dw / z).toInt())] }
+                else -> de.photographics.core.image.Resample.resizeArgb(out1, src.w, src.h, dw, dh, de.photographics.core.image.ResampleMethod.BICUBIC)
+            }
+            val bytes = CanvasView.toBytes(out)
             onMain {
-                if (!closed) picture.paintable = MemoryTexture(src.w, src.h, MemoryFormat.B8G8R8A8, bytes, src.w * 4L).also { t ->
+                if (!closed) picture.paintable = MemoryTexture(dw, dh, MemoryFormat.B8G8R8A8, bytes, dw * 4L).also { t ->
                     // Nur für Tests: das Fensterfoto erfasst den Dialoginhalt nicht
                     System.getenv("PG_GALLERY_DUMP")?.let { t.saveToPng(it) }
                 }
@@ -336,6 +407,8 @@ class FilterGallery(
     }
 
     companion object {
+        /** Zoomstufen der Vorschau; 0 = ganzes Bild. */
+        private val ZOOMS = listOf(0f, 0.5f, 1f, 2f, 4f, 8f)
         /** Zuletzt angewendeter Stapel (beim nächsten Öffnen wieder da, wie in Photoshop). */
         private var last: List<GalleryEffect>? = null
         /** Zuletzt benutzte Werte je Effekt. */

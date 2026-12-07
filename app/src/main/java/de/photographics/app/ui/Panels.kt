@@ -370,17 +370,17 @@ fun TextPanel(style: TextStyle, onChange: (TextStyle) -> Unit, onDone: () -> Uni
         }
         Row(Modifier.padding(top = 8.dp)) {
             Text(tr("Größe"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-            Text(tr("{0} px", style.sizePx.roundToInt()), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Text(tr("{0} px", style.sizePx.roundToInt()), style = MaterialTheme.typography.labelLarge, color = valueColor)
         }
         Slider(kotlin.math.sqrt(style.sizePx / 1000f), { onChange(style.copy(sizePx = (it * it * 1000f).coerceAtLeast(4f))) })
         Row(Modifier.padding(top = 4.dp)) {
             Text(tr("Zeilenabstand"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-            Text("%.2f".format(style.lineHeight), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Text("%.2f".format(style.lineHeight), style = MaterialTheme.typography.labelLarge, color = valueColor)
         }
         Slider(style.lineHeight, { onChange(style.copy(lineHeight = it)) }, valueRange = 0.7f..3f)
         Row(Modifier.padding(top = 4.dp)) {
             Text(tr("Laufweite"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-            Text("${(style.letterSpacing * 1000).roundToInt()}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Text("${(style.letterSpacing * 1000).roundToInt()}", style = MaterialTheme.typography.labelLarge, color = valueColor)
         }
         Slider(style.letterSpacing, { onChange(style.copy(letterSpacing = it)) }, valueRange = -0.1f..0.5f)
         Row(Modifier.fillMaxWidth().scrollRow().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

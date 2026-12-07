@@ -145,12 +145,30 @@ object FileIO {
     /** Exportoptionen (Photoshop „Exportieren als“): Größe in Pixeln, JPEG-Qualität 1..100, sRGB-Umwandlung. */
     data class ExportOptions(val width: Int, val height: Int, val quality: Int = 90, val toSrgb: Boolean = true)
 
+    /** Kann GdkPixbuf dieses Format schreiben? WebP nur mit installiertem webp-pixbuf-loader. */
+    fun canWrite(f: de.photographics.core.export.ExportFormat): Boolean = when (f) {
+        de.photographics.core.export.ExportFormat.JPEG, de.photographics.core.export.ExportFormat.PNG -> true
+        de.photographics.core.export.ExportFormat.WEBP -> webpWritable
+    }
+    private val webpWritable by lazy {
+        runCatching { Pixbuf.getFormats().any { it?.name == "webp" && it.isWritable } }.getOrDefault(false)
+    }
+
+    /** Export nach Vorgabe [p] (Größe aus der Vorgabe, nie vergrößert). */
+    fun export(doc: Document, f: File, p: de.photographics.core.export.ExportPreset) {
+        val (w, h) = p.size(doc.width, doc.height)
+        exportAs(doc, f, p.format, ExportOptions(w, h, p.quality, p.srgb))
+    }
+
     /** Zusammengefügtes Bild als PNG/JPEG (JPEG auf Weiß), auf Wunsch verkleinert. */
-    fun export(doc: Document, f: File, format: Format, o: ExportOptions = ExportOptions(doc.width, doc.height, Settings.jpegQuality, Settings.exportToSrgb)) {
+    fun export(doc: Document, f: File, format: Format, o: ExportOptions = ExportOptions(doc.width, doc.height, Settings.jpegQuality, Settings.exportToSrgb)) =
+        exportAs(doc, f, if (format == Format.PNG) de.photographics.core.export.ExportFormat.PNG else de.photographics.core.export.ExportFormat.JPEG, o)
+
+    fun exportAs(doc: Document, f: File, format: de.photographics.core.export.ExportFormat, o: ExportOptions) {
         val tmp = File(f.parentFile, ".${f.name}.speichern")
         try {
             val w = o.width; val h = o.height
-            val alpha = format == Format.PNG
+            val alpha = format.alpha
             val n = if (alpha) 4 else 3
             val bytes = ByteArray(w * h * n)
             de.photographics.core.render.ExportRender.bands(doc, w, h, o.toSrgb, onWhite = !alpha) { r, px ->
@@ -163,8 +181,12 @@ object FileIO {
             }
             val pb = Pixbuf.fromBytes(bytes, Colorspace.RGB, alpha, 8, w, h, w * n)
             val icc = Base64.getEncoder().encodeToString(if (o.toSrgb) IccProfiles.sRGB.bytes else doc.colorProfile.bytes)
-            if (format == Format.PNG) pb.savev(tmp.path, "png", arrayOf("icc-profile"), arrayOf(icc))
-            else pb.savev(tmp.path, "jpeg", arrayOf("quality", "icc-profile"), arrayOf(o.quality.coerceIn(1, 100).toString(), icc))
+            when (format) {
+                de.photographics.core.export.ExportFormat.PNG -> pb.savev(tmp.path, "png", arrayOf("icc-profile"), arrayOf(icc))
+                de.photographics.core.export.ExportFormat.JPEG -> pb.savev(tmp.path, "jpeg", arrayOf("quality", "icc-profile"), arrayOf(o.quality.coerceIn(1, 100).toString(), icc))
+                // Der WebP-Lader kennt kein ICC-Profil: deshalb in der Vorgabe sRGB
+                de.photographics.core.export.ExportFormat.WEBP -> pb.savev(tmp.path, "webp", arrayOf("quality"), arrayOf(o.quality.coerceIn(1, 100).toString()))
+            }
             java.nio.file.Files.move(tmp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
         } finally {
             tmp.delete()

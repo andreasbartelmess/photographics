@@ -382,6 +382,26 @@ class SmartLayer(name: String, val source: TileGrid, transform: Affine, width: I
     /** Bereits gerenderte Pixel übernehmen (z. B. aus der PSD-Datei). */
     fun setCachedRaster(g: TileGrid) { cache = g }
 
+    /** Wirkt eine Filtermaske (Smartfilter aktiv, Maske an)? */
+    val hasActiveFilterMask: Boolean get() = smartFilters.active && smartFilters.mask?.enabled == true
+
+    /**
+     * Photoshop speichert als Ebenenpixel eines Smartobjekts das gefilterte Bild OHNE Filtermaske;
+     * die Maske wirkt erst beim Zusammensetzen. Solche Pixel hier übernehmen – angezeigt wird
+     * Original und Gefiltertes über die Maske gemischt.
+     */
+    fun setCachedUnmasked(g: TileGrid) {
+        if (!hasActiveFilterMask) { cache = g; return }
+        unmasked = g; cache = null
+    }
+
+    /** Gefiltertes Bild ohne Filtermaske (für Photoshop-Smartobjekte beim Speichern); ohne wirkende Maske [raster]. */
+    fun unmaskedRaster(): TileGrid {
+        if (!hasActiveFilterMask) return raster
+        raster  // baut base/unmasked
+        return unmasked ?: de.photographics.core.filters.SmartFilterRunner.applyFilters(baseRaster(), smartFilters, docWidth, docHeight).also { unmasked = it }
+    }
+
     /** Während des Transformierens: Vorschau direkt aus der Quelle statt über das volle Raster. */
     val samplesDirectly: Boolean get() = fastPreview && cache == null
 

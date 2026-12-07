@@ -6,9 +6,10 @@
 Retusche, Montage und Farbkorrektur mit dem Stift – mit Ebenen, Masken, Einstellungsebenen, Mischmodi und
 Farbmanagement; Dateien wandern als PSD, TIFF oder GIMP-Datei zwischen Schreibtisch und unterwegs.
 Kotlin + Jetpack Compose, minSdk 27 (Android 8.1). Seit 0.4 auch für Linux (GNOME, GTK 4/libadwaita,
-als Flatpak) mit demselben Kern.
+als Flatpak) mit demselben Kern. Filter, Korrekturen, Mischmodi und das Skalieren von Smartobjekten sind
+an Photoshop 2026 nachgemessen, damit Dateien in beiden Programmen gleich aussehen.
 
-> **Vorschau (Version 0.4).** Vieles funktioniert, manches fehlt noch oder ändert sich. Bitte arbeite
+> **Vorschau (Version 0.6).** Vieles funktioniert, manches fehlt noch oder ändert sich. Bitte arbeite
 > nicht ohne Sicherungskopie an wichtigen Dateien. Ich freue mich über Rückmeldungen, Fehlerberichte,
 > Mitentwicklerinnen und Mitentwickler und alle, die das Projekt unterstützen möchten: über ein
 > [Issue](../../issues/new/choose) oder an info@andreasbartelmess.de. Wobei Hilfe gebraucht wird, steht
@@ -66,21 +67,28 @@ Flathub gebraucht; das Manifest für einen Flathub-Build liegt in `gnome/flatpak
 
 ```
 core/   reines Kotlin/JVM, ohne Android-Abhängigkeiten → auf dem PC testbar
-  image/      TileGrid (256×256-Kacheln, leere Bereiche kosten nichts), Farben, Blur, Transformationen
-  doc/        Document, Layer (Pixel-, Text-, Smartobjekt-, Einstellungs-, Gruppenebene), LayerMask
-  render/     BlendMode (alle 27 PS-Modi), Compositor (Gruppen, Masken, Schnittmasken, Einstellungsebenen),
+  image/      TileGrid (256×256-Kacheln, leere Bereiche kosten nichts), Farben, Blur, Resampling wie Photoshop
+  doc/        Document, Layer (Pixel-, Text-, Form-, Füll-, Smartobjekt-, Einstellungs-, Gruppenebene), Masken, Ebenenstile
+  render/     BlendMode (alle 27 PS-Modi), Compositor (Gruppen, Masken, Schnittmasken, Fülloptionen),
               StrokeRenderCache (schnelles Neuzeichnen beim Malen)
-  adjust/     12 Korrekturen (Kurven, Tonwert, Farbbalance, Schwarzweiß, ...) für Einstellungsebenen
+  gpu/        Zusammensetzen auf der Grafikkarte (GLES 3), neuronales Netz für KI-Hochskalierung in Shadern
+  adjust/     16 Korrekturen (Kurven, Tonwert, Farbton/Sättigung, Verlaufsumsetzung, ...) für Einstellungsebenen
   retouch/    PatchMatch-Inpainting (inhaltsbasiert), Poisson-Blending
-  psd/        PsdReader, PsdWriter, Action-Descriptor, Einstellungs-/Text-/Smartobjekt-Blöcke
+  psd/        PsdReader, PsdWriter, Action-Descriptor, Einstellungs-/Text-/Smartobjekt-/Smartfilter-Blöcke
+  tiff/ xcf/  TIFF und GIMP-Dateien
+  text/       OpenType-Schriften, Textsatz (Absatzsetzer, Silbentrennung), Verkrümmen
+  ai/         KI-Modellkatalog, Motiv/Himmel auswählen, gekacheltes Hochskalieren
   tools/      Pinsel-Engine + Retusche-Werkzeuge
-  filters/    Korrekturen und Filter
-  selection/  Auswahl (Rechteck, Ellipse, Lasso, weiche Kante, Kombinieren)
+  filters/    Filter, Filtergalerie, Smartfilter
+  selection/  Auswahl (auch Farbbereich, Auswahl verändern, Auswählen und maskieren)
+  vector/     Pfade, Formen, Vektormasken
   history/    Undo/Redo über Kachel-Patches (speichersparend)
   editor/     Editor: alle Befehle mit Undo, die API für die Oberfläche
+gnome/  Linux-Oberfläche (GTK 4/libadwaita über java-gi), Flatpak
+gpu-desktop/  OpenGL ES auf dem Desktop (LWJGL, Headless-EGL)
 app/    Android-Oberfläche (Compose, Material 3)
-  ai/              ONNX Runtime: Modellverwaltung, KI-Inpainting (MI-GAN/LaMa/LaMa HD), KI-Upscaling (Real-ESRGAN)
-  AndroidTextRasterizer  Text direkt in der Zieltransformation rendern
+  ai/              ONNX Runtime: Modellverwaltung, KI-Inpainting (MI-GAN/LaMa/LaMa HD), Motiv/Himmel, KI-Upscaling (Real-ESRGAN, GPU)
+  AndroidTextRasterizer  Text mit Android-Systemschriften rendern
   EditorViewModel  ein Engine-Thread für Dokument und Rendern, gebündeltes Neuzeichnen geänderter Bereiche
   ui/CanvasArea    Zoom/Pan mit zwei Fingern, Werkzeuge mit einem Finger/Stift (inkl. Druckstufen)
   ui/LayersPanel, ToolPanels, Dialogs, FilterSpecs
@@ -90,26 +98,29 @@ app/    Android-Oberfläche (Compose, Material 3)
 
 | Bereich | Lesen | Schreiben |
 |---|---|---|
-| PSD (v1) / PSB (v2, Großformat) | ✅ / ✅ | ✅ / – |
-| Farbtiefe 1 / 8 / 16 / 32 Bit | ✅ (intern 8 Bit) | 8 Bit |
-| RGB, Graustufen, Duplex, Bitmap, Indiziert | ✅ | RGB |
+| PSD (v1) / PSB (v2, Großformat) | ✅ / ✅ | ✅ / ✅ |
+| Farbtiefe 1 / 8 / 16 / 32 Bit | ✅ (bearbeitet mit 8 oder 16 Bit) | 8 und 16 Bit |
+| RGB, Graustufen, Duplex, Bitmap, Indiziert | ✅ | RGB, Graustufen |
 | CMYK, Lab | ✅ (über das eingebettete ICC-Profil, sonst Näherung) | – |
-| Kompression Raw, RLE, ZIP, ZIP+Prädiktion | ✅ | RLE |
+| Kompression Raw, RLE, ZIP, ZIP+Prädiktion | ✅ | RLE (8 Bit), ZIP+Prädiktion (16 Bit) |
 | Ebenen, Sichtbarkeit, Deckkraft, Fläche, Unicode-Namen | ✅ | ✅ |
 | Alle Mischmodi inkl. Hindurchwirken | ✅ (werden gerendert) | ✅ |
 | Gruppen (auf-/zugeklappt, verschachtelt) | ✅ | ✅ |
-| Pixelmasken (auch „real user mask“ bei Vektor+Pixel) | ✅ | ✅ |
+| Pixelmasken (auch „real user mask“ bei Vektor+Pixel), Vektormasken | ✅ | ✅ |
+| Pfade, Beschneidungspfad, Formebenen | ✅ | ✅ |
+| Fülloptionen: Farbbereich („Blend If“), Aussparung | ✅ (werden gerendert) | ✅ |
 | Schnittmasken, Transparenz fixieren | ✅ | ✅ |
 | Ebenen-IDs, aktive Ebene | ✅ | ✅ |
-| 16-Bit-Ebenendaten in `Lr16`/`Lr32` | ✅ | – |
-| Einstellungsebenen (Helligkeit/Kontrast, Tonwert, Kurven, Belichtung, Dynamik, Farbton/Sättigung, Farbbalance, Schwarzweiß, Fotofilter, Umkehren, Tontrennung, Schwellenwert) | ✅ editierbar, gerendert | ✅ im Photoshop-Format |
-| Textebenen | ✅ Text, Größe, Farbe, Ausrichtung, Lage (Originalpixel bis zur Änderung) | unverändert: Photoshop-Text bleibt editierbar; geändert/neu: als Pixel + eigene Textdaten |
-| Smartobjekte (eigene und aus Photoshop mit eingebetteter PSD/PSB, PNG oder JPEG) | ✅ Inhalt in voller Auflösung, Transformation, Smartfilter mit Filtermaske | ✅ als echtes Photoshop-Smartobjekt; Ebenen mit aktiven Smartfiltern gerastert, in photographics weiter bearbeitbar |
-| Ebeneneffekte (Schlagschatten, Schatten nach innen, Schein, Kontur, Farbüberlagerung) | ✅ werden angezeigt | Rohdaten werden **unverändert zurückgeschrieben** |
-| Verkrümmte Photoshop-Smartobjekte, Photoshop-Smartfilter, Füllebenen, übrige Effekte | erkannt, als Pixel angezeigt | Rohdaten werden **unverändert zurückgeschrieben** |
+| 16-Bit-Ebenendaten in `Lr16`/`Lr32` | ✅ | `Lr16` |
+| Einstellungsebenen (Helligkeit/Kontrast, Tonwert, Kurven, Belichtung, Dynamik, Farbton/Sättigung, Farbbalance, Schwarzweiß, Fotofilter, Kanalmixer, Selektive Farbkorrektur, Verlaufsumsetzung, Umkehren, Tontrennung, Schwellenwert, Color Lookup) | ✅ editierbar, gerendert | ✅ im Photoshop-Format |
+| Füllebenen Farbe und Verlauf | ✅ editierbar, gerendert | ✅ |
+| Textebenen | ✅ mit Zeichen- und Absatzformaten, Absatztext und Verkrümmen (Originalpixel bis zur Änderung) | ✅ als Photoshop-Textebene, in Photoshop bearbeitbar |
+| Smartobjekte (eigene und aus Photoshop mit eingebetteter PSD/PSB, PNG oder JPEG) | ✅ Inhalt in voller Auflösung, Transformation, Smartfilter mit Filtermaske | ✅ als echtes Photoshop-Smartobjekt, Smartfilter als Photoshop-Smartfilter mit Filtermaske (die meisten Filter, Galerie und zwölf Korrekturen) |
+| Ebenenstile (alle Effekte außer Musterüberlagerung) | ✅ gerendert, bearbeitbar | ✅ als Photoshop-Ebenenstil |
+| Verkrümmte Photoshop-Smartobjekte, Musterfüllungen, Musterüberlagerung | erkannt, als Pixel angezeigt | Rohdaten werden **unverändert zurückgeschrieben** |
 | ICC-Profil | ✅ als Dokumentprofil | ✅ |
 | Color-Lookup-Ebenen (LUT) | ✅ | ✅ |
-| XMP, EXIF, IPTC, Hilfslinien | übernommen | ✅ |
+| XMP, EXIF, IPTC, Hilfslinien, Farbaufnehmer, übrige Bildressourcen | übernommen | ✅ |
 | Zusammengeführtes Bild („Kompatibilität maximieren“) | Fallback ohne Ebenen | ✅ |
 
 Beim Import zeigt die App an, was umgewandelt oder nicht dargestellt wird.
@@ -120,6 +131,9 @@ maximieren“), und prüft den Rundlauf Lesen → Speichern → Lesen. Die Datei
 Bericht (`report.html` mit Vergleichsbildern, `report.csv`) liegt in `core/build/psd-check`.
 
 **Geprüft mit echten Dateien** (Skripte zum Erzeugen in `tools/`):
+- Mit Photoshop 2026 in beide Richtungen: photographics-Dateien öffnen ohne Warnung, Smartobjekte,
+  Smartfilter, Ebenenstile, Texte, Pfade und Farbaufnehmer kommen an; Photoshop-Dateien aus einem Archiv
+  von rund 470 PSDs werden gelesen und mit dem gespeicherten Gesamtbild verglichen.
 - Von GIMP 3.2 erzeugte PSD (Gruppe, Maske, Multiplizieren, Negativ multiplizieren, 70 % Deckkraft,
   ausgeblendete Ebene) wird vollständig gelesen; die Mischung entspricht exakt der Photoshop-Formel
   (GIMP selbst mischt linear und zeigt daher leicht andere Farben).
@@ -167,8 +181,11 @@ Bericht (`report.html` mit Vergleichsbildern, `report.csv`) liegt in `core/build
   zerstörungsfreies Retuschieren auf einer leeren Ebene. *Bearbeiten → Inhaltsbasiert füllen*
   (⇧F5) und *KI-Füllen* wirken auf die Auswahl. Das native Füllen sucht nach Struktur (Texturmerkmale,
   Füllung von außen nach innen) und gleicht Farbe und Helligkeit an der Kante an.
-- **Auswahl:** Rechteck, Ellipse, Lasso, **Zauberstab** (Toleranz, benachbart, alle Ebenen) und
-  **Objektauswahl** (Rechteck um das Objekt ziehen, GrabCut); Neu/Hinzu/Weg, weiche Kante.
+- **Auswahl:** Rechteck, Ellipse, Lasso, Polygon-Lasso, **Zauberstab** (Toleranz, benachbart, alle Ebenen),
+  **Schnellauswahl**, **Objektauswahl** (Rechteck um das Objekt ziehen, GrabCut), **Motiv** und **Himmel**
+  per KI auf dem Gerät, **Farbbereich**; Neu/Hinzu/Weg, weiche Kante, erweitern/verkleinern/abrunden/Rand.
+  Unter Linux **Auswählen und maskieren** (Strg+Alt+R): Radius, smarter Radius, abrunden, weiche Kante,
+  Kontrast, Kante verschieben, Farben dekontaminieren; Ausgabe als Auswahl, Maske oder neue Ebene.
 - **Verlauf** (G): linear, radial, gespiegelt; Vorder- → Hintergrundfarbe oder → transparent; auf
   Ebene oder Maske, innerhalb der Auswahl; Umschalt rastet auf 45° ein.
 - **Verflüssigen:** Vorwärts, Zusammenziehen, Aufblasen, Strudel rechts/links.
@@ -202,15 +219,23 @@ Bericht (`report.html` mit Vergleichsbildern, `report.csv`) liegt in `core/build
   gehören dazu; Einstellungsebenen mit „Nur auf Ebene darunter“.
 - **Frei transformieren** (Strg+T): Verschieben, proportional/frei skalieren, drehen (⇧: 15°-Schritte).
   Pixelebenen werden dabei zum Smartobjekt – mehrfaches Transformieren ohne Qualitätsverlust.
-- **Text:** Systemschriften, Größe, Farbe, Fett/Kursiv, Ausrichtung, Zeilenabstand, Laufweite.
-- **Korrekturen:** 12 Typen als Einstellungsebene (nicht-destruktiv) oder direkt angewendet;
-  Gradationskurven mit Kurveneditor je Kanal (RGB, Rot, Grün, Blau) und Histogramm des Bildes darunter.
-- **Ebeneneffekte** aus Photoshop-Dateien werden angezeigt: Schlagschatten, Schatten nach innen,
-  Schein nach außen/innen, Kontur, Farbüberlagerung.
+- **Text:** unter Linux eigene Text-Engine mit allen installierten Schriften (TTF/OTF): Zeichen- und
+  Absatzformate, Punkt- und Absatztext, Verkrümmen, Bearbeiten direkt im Bild, Absatzsetzer „Alle Zeilen“
+  und Silbentrennung (Deutsch/Englisch) wie in Photoshop. Android: Systemschriften, Größe, Farbe,
+  Fett/Kursiv, Ausrichtung, Zeilenabstand, Laufweite.
+- **Korrekturen:** 16 Typen als Einstellungsebene (nicht-destruktiv) oder direkt angewendet;
+  Gradationskurven mit Kurveneditor je Kanal (RGB, Rot, Grün, Blau), Histogramm des Bildes darunter,
+  Pipetten für Schwarz/Grau/Weiß und Bild-Werkzeug; Tonwertkorrektur je Kanal; Farbton/Sättigung mit
+  Farbbereichen wie in Photoshop. Dazu Füllebenen (Farbe, Verlauf).
+- **Farbaufnehmer und Info-Bedienfeld:** bis zu zehn Messpunkte, Werte in RGB, HSB, Lab und Web.
+- **Ebenenstile** bearbeiten: Schlagschatten, Schatten nach innen, Schein nach außen/innen, Abgeflachte
+  Kante, Glanz, Kontur, Farb- und Verlaufsüberlagerung.
+- **Formen und Pfade:** Formebenen, Zeichenstift, Pfade mit Pfadoperationen, Vektormasken, Alphakanäle.
 - **Filter:** Gaußscher Weichzeichner, Bewegungsunschärfe, Radialer Weichzeichner, Matter machen,
   Tilt-Shift, Unscharf maskieren, Selektiver Scharfzeichner, Hochpass, Rauschen reduzieren, Median,
   Staub & Kratzer, Rauschen hinzufügen, Haut glätten, Klarheit, Dunst entfernen, Vignette,
-  Objektivkorrektur, Ölfarbe, Relief, Konturen finden, Mosaik, Strudel – alle mit Live-Vorschau.
+  Objektivkorrektur, Ölfarbe, Relief, Konturen finden, Mosaik, Strudel – alle mit Live-Vorschau, auch
+  als Smartfilter mit Filtermaske. Dazu die **Filtergalerie** mit 47 Effekten.
 - **Bild:** Bildgröße (Pixel/Prozent/dpi; Pixelwiederholung, Bilinear, Bikubisch, Lanczos,
   **KI-Hochskalierung**), Arbeitsfläche mit Anker, Freistellen, Drehen (auch um beliebigen Winkel),
   Spiegeln, **Drucken**.
@@ -233,7 +258,9 @@ Bericht (`report.html` mit Vergleichsbildern, `report.csv`) liegt in `core/build
   eigene Filmmodelle (Schichtgradation, Kennlinie, Farbübersprechen, Tonung), keine fremden LUTs.
 - **Lokale KI (optional, auf Wunsch geladen, läuft komplett auf dem Gerät):**
   MI-GAN (28 MB, MIT), LaMa (93 MB, Apache 2.0) und LaMa HD (104 MB, Apache 2.0, volle Auflösung) zum Entfernen von Objekten,
-  Real-ESRGAN General (4,5 MB) und x4plus (62 MB, BSD-3) zum Hochskalieren. Downloads laufen in
+  BiRefNet lite (224 MB, MIT) für *Motiv auswählen*, SkySeg (176 MB, MIT) für *Himmel auswählen*,
+  Real-ESRGAN General (4,5 MB) und x4plus (62 MB, BSD-3) zum Hochskalieren – auf der Grafikkarte, sonst auf
+  dem Prozessor. Downloads laufen in
   Teilstücken, setzen nach einem Abbruch fort und kommen auch in Netzen mit gestörtem IPv6 sofort in Gang.
 - **Sprache:** Oberfläche auf Englisch und Deutsch (folgt der Systemsprache, umschaltbar in den Einstellungen).
 - **Startbildschirm:** Vorlagen, Öffnen, Galerie, zuletzt verwendete Dateien mit Vorschau.
@@ -369,7 +396,8 @@ auf Tablets mit 8 GB RAM). photographics umgeht diese Grenze für die Bilddaten:
   Priorität und Tiefenkompensierung wählbar, mehrkernig, rückgängig machbar).
 - **Anzeige:** Dokumente in anderen Profilen werden farbrichtig auf dem Bildschirm (sRGB) dargestellt.
 - **Export:** PNG/JPEG mit eingebettetem Dokumentprofil oder in sRGB umgewandelt (Einstellung);
-  Drucken erfolgt immer in sRGB.
+  Drucken in sRGB oder (Android) über ein Druckerprofil aus der Bibliothek, mit Rendering Intent und
+  Tiefenkompensierung.
 - **ICC-Profilbibliothek:** eigene Profile (Druckerei, Fotodrucker, Bildschirm) hinzufügen – für
   Proof, Zuweisen und Umwandeln.
 
@@ -401,8 +429,8 @@ Druckerei. Der Proof betrifft nur die Anzeige – Export und gespeicherte Dateie
 
 ## Bekannte Grenzen
 
-- Intern 8 Bit pro Kanal; Dokumente sind immer RGB (CMYK/Lab werden beim Öffnen umgerechnet, kein
-  CMYK-Export). Gesättigte Farben verlieren beim Umwandeln zwischen Farbräumen durch 8 Bit einige Stufen.
+- Bearbeitet wird mit 8 oder 16 Bit je Kanal; 32-Bit-Dateien werden beim Öffnen umgewandelt. Dokumente
+  sind RGB oder Graustufen (CMYK/Lab werden beim Öffnen umgerechnet, kein CMYK-Export).
 - Die Bildschirmanzeige geht von einem sRGB-Display aus (kein Monitorprofil).
 - Smartobjekte werden beim Umwandeln in ein anderes Profil nicht umgerechnet (Hinweis in der Meldung).
 - Musterüberlagerung und Musterfüllebenen werden nicht gerendert (bleiben beim Speichern erhalten).
@@ -410,7 +438,8 @@ Druckerei. Der Proof betrifft nur die Anzeige – Export und gespeicherte Dateie
   Linux setzt die eigene Text-Engine mit den installierten Schriften. Photoshop fragt beim Öffnen von
   Dateien mit Text, ob Textebenen aktualisiert werden sollen.
 - Große Retuschen dauern auf dem Gerät einige Sekunden (Bereichsreparatur eines 1500-px-Strichs im
-  Emulator ≈ 3,7 s, KI ≈ 4 s; KI-Hochskalierung Full HD → 150 % ≈ 1 min).
+  Emulator ≈ 3,7 s, KI ≈ 4 s). *Motiv auswählen* braucht auf dem Prozessor rund 10 s.
+- Auswählen und maskieren und die neue Text-Engine gibt es bisher nur unter Linux.
 - Skalieren und Drehen von Smartobjekten rechnet wie Photoshop ab 25 % und bei Drehungen ab 100 %;
   darunter und bei Drehen mit Verkleinern weichen einzelne Pixel leicht ab.
 
@@ -418,6 +447,16 @@ Druckerei. Der Proof betrifft nur die Anzeige – Export und gespeicherte Dateie
 
 Ohne feste Termine, die Reihenfolge kann sich ändern. Vorschläge sind willkommen.
 
+- **Erledigt in 0.7 (Android und Linux):** Aktionen wie in Photoshop: aufnehmen, abspielen,
+  Stapelverarbeitung, Photoshop-Aktionsdateien (.atn) laden und sichern, dazu ein Knoteneditor mit
+  Verzweigungen, Bedingungen (z. B. Hoch- oder Querformat), einem Mischer für zwei Zweige,
+  Platzhaltern im Dateinamen und einer Vorschau an jedem Knoten; Oberfläche für Smartphones (hoch und quer) und überarbeitetes
+  Tablet-Layout; mehrere Dokumente als Reiter; Exportdialog mit Vorgaben, WebP und Stapelexport aller
+  geöffneten Bilder in einen Ordner; Filtergalerie mit Zoom bis 800 % und Effekte per Ziehen umsortieren;
+  Retusche-Ebenen (Frequenztrennung, Abwedeln und Nachbelichten, Hilfsebenen); Druckdialog mit
+  Seitenvorschau, Papier, Rand, Druckerprofil, Schnittmarken, Beschriftung und Kontaktabzug;
+  Protokoll-Panel mit Schnappschüssen und Vorher/Nachher. Unter Linux gibt es Reiter, Exportvorgaben,
+  Stapelexport, Druckdialog, Retusche-Ebenen und das Protokoll-Panel ebenfalls
 - **Erledigt in 0.6:** Motiv und Himmel per KI auswählen, Auswählen und maskieren; KI-Hochskalierung auf
   der Grafikkarte (ein Vielfaches schneller als auf dem Prozessor); neue Text-Engine unter Linux mit eigenen Schriften (TTF/OTF),
   Absatztext, Verkrümmen, Absatzsetzer und Silbentrennung wie Photoshop; viele Details an Photoshop
@@ -450,10 +489,8 @@ Ohne feste Termine, die Reihenfolge kann sich ändern. Vorschläge sind willkomm
 - **Erledigt in 0.3:** Verschieben, Transformieren und Deckkraft live über die GPU; Ebeneneffekte
   anzeigen; Oberfläche auf Englisch; Verflüssigen; Verlauf, Zauberstab, Objektauswahl und automatische
   Ebenenauswahl; Kurven je Kanal mit Histogramm; besseres inhaltsbasiertes Füllen
-- **Als Nächstes:** Oberfläche für Smartphones; neue Text-Engine und Auswählen und maskieren auf Android;
-  Protokoll-Panel mit Schnappschüssen
-- **Danach:** Frequenztrennung als Retusche-Hilfe; Stapelexport (mehrere Größen/Formate auf einmal);
-  Muster und Musterüberlagerung
+- **Als Nächstes:** neue Text-Engine und Auswählen und maskieren auf Android
+- **Danach:** Muster und Musterüberlagerung
 - **Später:** CMYK-Dokumente und -Export; Anzeige über das Farbprofil des Bildschirms; Version für iPad
 
 ## Über mich

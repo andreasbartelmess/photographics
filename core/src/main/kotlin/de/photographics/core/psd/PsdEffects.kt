@@ -35,12 +35,14 @@ object PsdEffects {
             angle = e.double("lagl") ?: 120.0, useGlobalAngle = e.bool("uglg") ?: true,
             distance = (e.double("Dstn") ?: 0.0) * scale, spread = ((e.double("Ckmt") ?: 0.0) / 100.0).coerceIn(0.0, 1.0),
             size = (e.double("blur") ?: 0.0) * scale, knockOut = e.bool("layerConceals") ?: true,
+            noise = ((e.double("Nose") ?: 0.0) / 100.0).coerceIn(0.0, 1.0),
         )
         fun glow(e: PsdDescriptor, inner: Boolean) = LayerEffects.Glow(
             color = e.descriptor("Clr ")?.let { color(it) } ?: 0xFFFFBE,
             opacity = opacity(e), blend = blend(e, BlendMode.SCREEN),
             spread = ((e.double("Ckmt") ?: 0.0) / 100.0).coerceIn(0.0, 1.0), size = (e.double("blur") ?: 0.0) * scale,
             fromEdge = !inner || (e["glwS"] as? PsdDescriptor.EnumValue)?.value != "SrcC",
+            noise = ((e.double("Nose") ?: 0.0) / 100.0).coerceIn(0.0, 1.0),
         )
         val strokes = list("FrFX", "frameFXMulti").mapNotNull { e ->
             // Nur Kontur mit Farbe; Verlaufs- und Musterkonturen erscheinen in der Farbe des Descriptors
@@ -126,13 +128,13 @@ object PsdEffects {
         fun shadow(cls: String, s: LayerEffects.Shadow) = PsdDescriptor(cls).apply {
             head(); this["Md  "] = md(s.blend); this["Clr "] = clr(s.color); this["Opct"] = pct(s.opacity * 100.0)
             this["uglg"] = s.useGlobalAngle; this["lagl"] = ang(s.angle); this["Dstn"] = px(s.distance)
-            this["Ckmt"] = px(s.spread * 100.0); this["blur"] = px(s.size); this["Nose"] = pct(0.0); this["AntA"] = false
+            this["Ckmt"] = px(s.spread * 100.0); this["blur"] = px(s.size); this["Nose"] = pct(s.noise * 100.0); this["AntA"] = false
             this["TrnS"] = contour(); if (cls == "DrSh") this["layerConceals"] = s.knockOut
         }
         fun glow(cls: String, g: LayerEffects.Glow) = PsdDescriptor(cls).apply {
             head(); this["Md  "] = md(g.blend); this["Clr "] = clr(g.color); this["Opct"] = pct(g.opacity * 100.0)
             this["GlwT"] = PsdDescriptor.EnumValue("BETE", "SfBL"); this["Ckmt"] = px(g.spread * 100.0); this["blur"] = px(g.size)
-            this["Nose"] = pct(0.0); this["ShdN"] = pct(0.0); this["AntA"] = false; this["TrnS"] = contour(); this["Inpr"] = pct(50.0)
+            this["Nose"] = pct(g.noise * 100.0); this["ShdN"] = pct(0.0); this["AntA"] = false; this["TrnS"] = contour(); this["Inpr"] = pct(50.0)
             if (cls == "IrGl") this["glwS"] = PsdDescriptor.EnumValue("IGSr", if (g.fromEdge) "SrcE" else "SrcC")
         }
         val d = PsdDescriptor("null").apply {

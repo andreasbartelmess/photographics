@@ -138,7 +138,8 @@ class PsdArchiveCheck(private val dir: File, private val out: File, private val 
                 when (format) {
                     "tif" -> TiffWriter.write(doc, it, File(tmp, "kanaele"))
                     "xcf" -> de.photographics.core.xcf.XcfWriter.write(doc, it, File(tmp, "kanaele"))
-                    else -> PsdWriter.write(doc, it, File(tmp, "kanaele"))
+                    // Wie die App: über 30000 px als PSB (Großformat)
+                    else -> PsdWriter.write(doc, it, File(tmp, "kanaele"), big = format == "psb" || doc.width > PsdWriter.PSD_MAX_SIZE || doc.height > PsdWriter.PSD_MAX_SIZE)
                 }
             }
             RandomAccessFile(file, "r").use { raf ->

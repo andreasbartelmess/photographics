@@ -18,7 +18,7 @@ const val ICON_ID = "de.andreasbartelmess.Photographics"
 
 /** Anwendungs-ID (D-Bus); im Flatpak die des Pakets – die Testfassung heißt „….Devel“. */
 val APP_ID: String = System.getenv("PG_APP_ID")?.takeIf { it.isNotBlank() } ?: ICON_ID
-const val VERSION = "0.6.0"
+const val VERSION = "0.7.0"
 
 class PhotographicsApp {
     // Testläufe (Bildschirmfoto) als eigene Instanz, sonst übernimmt eine laufende App die Dateien
@@ -87,7 +87,7 @@ class PhotographicsApp {
         runCatching {
             // Ohne index.theme sucht GTK Symbole direkt im Suchpfad (nicht in hicolor/…)
             val dir = File(FileIO.cacheDir, "icons").apply { deleteRecursively(); mkdirs() }
-            val actionIcons = (Tool.entries.map { it.icon } + listOf("pg-mask-symbolic", "pg-fx-symbolic", "pg-adjust-symbolic", "pg-smart-symbolic", "pg-ai-remove-symbolic", "pg-lock-alpha-symbolic", "pg-clip-symbolic", "pg-hidden-symbolic", "pg-hand-symbolic", "pg-eyedropper-add-symbolic", "pg-eyedropper-subtract-symbolic", "pg-eyedropper-black", "pg-eyedropper-gray", "pg-eyedropper-white")).distinct()
+            val actionIcons = (Tool.entries.map { it.icon } + listOf("pg-mask-symbolic", "pg-fx-symbolic", "pg-adjust-symbolic", "pg-smart-symbolic", "pg-ai-remove-symbolic", "pg-lock-alpha-symbolic", "pg-clip-symbolic", "pg-hidden-symbolic", "pg-hand-symbolic", "pg-eyedropper-add-symbolic", "pg-eyedropper-subtract-symbolic", "pg-eyedropper-black", "pg-eyedropper-gray", "pg-eyedropper-white", "pg-path-to-selection-symbolic", "pg-selection-to-path-symbolic", "pg-selection-to-channel-symbolic", "pg-path-fill-symbolic", "pg-path-stroke-symbolic", "pg-clipping-path-symbolic", "pg-pen-symbolic")).distinct()
             for (name in listOf("scalable/apps/$ICON_ID.svg", "symbolic/apps/$ICON_ID-symbolic.svg") + actionIcons.map { "symbolic/actions/$it.svg" }) {
                 val out = File(dir, name.substringAfterLast('/'))
                 PhotographicsApp::class.java.getResourceAsStream("/icons/hicolor/$name")?.use { i -> out.outputStream().use { i.copyTo(it) } }
@@ -136,6 +136,12 @@ class PhotographicsApp {
         d.present(w.window)
         if (System.getenv("PG_RECOVERY_TEST") == "restore") org.gnome.glib.GLib.timeoutAddOnce(500) { d.forceClose(); answer("restore") }
     }
+
+    /** Bilder der übrigen Fenster für den Kontaktabzug. */
+    fun printItems(except: MainWindow): List<Printing.Item> = windows.filter { it !== except }.mapNotNull { w -> w.session?.let { Printing.Item(it.doc, it.name) } }
+
+    /** Bilder aller Fenster für den Stapelexport. */
+    fun openImages(): List<ExportDialog.BatchItem> = windows.mapNotNull { w -> w.session?.let { s -> ExportDialog.BatchItem(s.name, s, null) } }
 
     fun newWindow(): MainWindow {
         val w = MainWindow(this)

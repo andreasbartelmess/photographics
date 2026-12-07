@@ -61,6 +61,8 @@ data class LayerEffects(
         val distance: Double, val spread: Double, val size: Double,
         /** Schlagschatten: Ebene spart den Schatten aus (bei verringerter Fläche sichtbar). */
         val knockOut: Boolean = true,
+        /** Photoshops „Rauschen“ (0..1): zufällige Deckung im Schatten. */
+        val noise: Double = 0.0,
     )
 
     data class Glow(
@@ -68,6 +70,8 @@ data class LayerEffects(
         val spread: Double, val size: Double,
         /** Schein nach innen: von der Kante (true) oder aus der Mitte. */
         val fromEdge: Boolean = true,
+        /** Photoshops „Rauschen“ (0..1). */
+        val noise: Double = 0.0,
     )
 
     enum class StrokePosition { OUTSIDE, INSIDE, CENTER }

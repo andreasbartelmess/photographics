@@ -7,26 +7,28 @@ Layers, masks and retouching with the pen. Opens and saves PSD, TIFF and GIMP fi
 
 <p align="center"><a href="https://photographics.andreasbartelmess.de/en/">Website</a> · <a href="README.de.md">Deutsch</a> · <a href="../../releases">Download</a> · <a href="CONTRIBUTING.md">Contributing</a></p>
 
-> **This is an early preview (version 0.4).** Most of it works, some things are missing or still change.
+> **This is a preview (version 0.6).** Most of it works, some things are missing or still change.
 > Please keep a backup of important files. Feedback, bug reports and people who want to help build it
 > are very welcome: open an [issue](../../issues/new/choose) or write to info@andreasbartelmess.de.
 
 ![photographics on a tablet: a landscape photo with curves, hue/saturation and a film look as adjustment layers](docs/screenshots/editor-ebenen.png)
 
-Retouch on a tablet with a pen, then continue on the desktop with the same file – since 0.4 also in
-photographics itself: the **Linux version** (GNOME, Flatpak) shares the same core.
+Retouch on a tablet with a pen, then continue on the desktop with the same file – in Photoshop, or in
+photographics itself: the **Linux version** (GNOME, Flatpak) shares the same core. Filters, adjustments,
+blending and smart object transforms are measured against Photoshop 2026, so files look the same in both.
 
 ![photographics for Linux (GNOME): layers panel and tools](docs/screenshots/gnome-ebenen.png)
 
- The user interface is
-available in **English and German**; more translations are one of the easiest ways to help.
+The user interface is available in **English and German**; more translations are one of the easiest ways to help.
 
 ## Features
 
 - **PSD/PSB** read and write: layers, groups, all 27 blend modes (incl. pass through), pixel masks,
-  clipping masks, adjustment layers (editable, in Photoshop's own format), text layers, smart objects,
-  8/16/32-bit and RGB/Grayscale/CMYK/Lab/Duotone/Indexed/Bitmap files. Layer effects (drop and inner
-  shadow, outer and inner glow, stroke, colour overlay) are rendered; unknown data is written back unchanged.
+  vector masks, clipping masks, adjustment and fill layers (editable, in Photoshop's own format), Blend If
+  and knockout, editable text layers, smart objects with smart filters and filter mask (written as real
+  Photoshop smart objects and smart filters), layer styles, paths, guides and colour samplers;
+  8/16/32-bit and RGB/Grayscale/CMYK/Lab/Duotone/Indexed/Bitmap files; saves 8 or 16 bit, RGB or
+  grayscale, PSD or PSB. Unknown data is written back unchanged.
 - **TIFF** read and write, **including Photoshop layers** (in both Macintosh and IBM PC byte order):
   LZW/ZIP/PackBits, strips and tiles, 1–32 bit, RGB/grey/palette/CMYK/Lab, transparency, ICC profiles.
   Saved TIFFs open in Photoshop with all layers.
@@ -37,9 +39,10 @@ available in **English and German**; more translations are one of the easiest wa
   red eye, dodge/burn/sponge, smudge, liquify, content-aware fill (texture-aware PatchMatch with seamless
   colour matching at the edge) and optional **on-device AI** object removal (MI-GAN, LaMa, LaMa HD) and upscaling
   (Real-ESRGAN, on the GPU). Nothing leaves the device.
-- **Selections and gradients:** rectangle, ellipse, lasso, **magic wand** and **object selection**
-  (drag a box around the subject), **select subject** and **select sky** with an on-device model,
-  **Select and Mask** (refine edge, decontaminate colours; Linux); gradient tool (linear, radial, reflected) on layers or masks;
+- **Selections and gradients:** rectangle, ellipse, (polygonal) lasso, **magic wand**, **quick selection**,
+  **object selection** (drag a box around the subject), **select subject** and **select sky** with an
+  on-device model, colour range, expand/contract/smooth/border, **Select and Mask** (refine edge,
+  decontaminate colours; Linux); gradient tool (linear, radial, reflected) on layers or masks;
   **auto-select** for the move tool picks the layer under your finger.
 - **Pen first:** pressure, eraser end, side button = eyedropper, palm rejection, hover preview,
   two-finger undo; keyboard and mouse with Photoshop-style shortcuts.
@@ -48,9 +51,13 @@ available in **English and German**; more translations are one of the easiest wa
   presets and your own. Foreground/background colour (X, D) and swatch libraries with import/export
   of Photoshop `.aco`/`.act`, Adobe Swatch Exchange `.ase` and GIMP `.gpl`.
 - **Layers like in Photoshop:** masks linked or unlinked from their layer (chain icon), clipping masks
-  (Ctrl+Alt+G, adjustment layers "affect only the layer below").
-- **Non-destructive editing:** 13 adjustment layer types (curves per channel with histogram, levels,
-  hue/saturation, colour lookup, …), free transform via smart objects, 24 filters with live preview.
+  (Ctrl+Alt+G, adjustment layers "affect only the layer below"), editable layer styles (all effects
+  except pattern overlay), shape layers, pen tool, paths and alpha channels.
+- **Non-destructive editing:** 16 adjustment layer types (curves and levels per channel with eyedroppers,
+  hue/saturation with colour ranges, channel mixer, selective colour, gradient map, colour lookup, …),
+  solid and gradient fill layers, smart objects with editable smart filters and filter mask, 22 filters
+  with live preview and a filter gallery with 47 effects; 8- or 16-bit editing.
+- **Measuring colours:** up to ten colour samplers and an Info panel (RGB, HSB, Lab, web), as in Photoshop.
 - **Colour management:** ICC engine (v2/v4, matrix/TRC and LUT profiles, all rendering intents, black
   point compensation – verified against Little CMS), document profiles, assign/convert to profile,
   CMYK/Lab PSDs converted through their embedded profile, soft proof with your print shop's ICC profile
@@ -59,7 +66,7 @@ available in **English and German**; more translations are one of the easiest wa
   10 built-in looks, export of your adjustments as a `.cube` LUT.
 - **Large files:** pixel data lives in native shared memory outside the Java heap, the undo history
   is swapped to a scratch disk like in Photoshop, and all heavy operations work in bands on all CPU
-  cores. Moving, transforming and changing opacity preview on the GPU. Zoomed-out display composites
+  cores. Layers are composited on the GPU (Android and Linux). Zoomed-out display composites
   from per-layer mipmaps (48 MP: 0.3 s instead of 3 s), and
   transforming previews the smart object directly from its source. During live edits the layers
   below the edited one are cached, so each frame only composites the edited layer and those above it.
@@ -80,8 +87,12 @@ available in **English and German**; more translations are one of the easiest wa
 
 ## Install
 
-Download the APK from the [releases page](../../releases): `app-arm64-v8a-release.apk` fits almost
-all current tablets and phones, `app-universal-release.apk` runs everywhere. Requires Android 8.1 or newer.
+**Android** (8.1 or newer): download the APK from the [releases page](../../releases) –
+`app-arm64-v8a-release.apk` fits almost all current tablets and phones, `app-universal-release.apk` runs
+everywhere. For automatic updates add the project's F-Droid repository (see *Build* below).
+
+**Linux:** `flatpak install --user https://photographics.andreasbartelmess.de/flatpak/photographics.flatpakref`
+(updates come through GNOME Software, KDE Discover or `flatpak update`).
 
 ## Build
 
@@ -126,15 +137,20 @@ from Flathub; the manifest for a Flathub-style build is `gnome/flatpak/de.andrea
 ## Project layout
 
 ```
-core/   pure Kotlin/JVM, no Android dependencies – fully testable on the desktop
+core/         pure Kotlin/JVM, no Android dependencies – fully testable on the desktop
   image/      tiled pixel storage (native shared memory), parallel band processing, resampling
-  doc/        document model: pixel, text, smart object, adjustment and group layers, masks
+  doc/        document model: pixel, text, shape, fill, smart object, adjustment and group layers, masks
   render/     compositor with all Photoshop blend modes, groups, masks, clipping
-  psd/        PSD/PSB reader and writer, action descriptors, adjustment/text/smart object blocks
+  gpu/        GLES 3 compositor and shaders, GPU neural network for AI upscaling
+  psd/ tiff/ xcf/  file formats (PSD/PSB with descriptors, smart objects, smart filters, text)
+  text/       OpenType fonts, text layout (composer, hyphenation), warp
   color/      ICC engine, colour transforms, built-in profiles, LUTs, soft proof
-  adjust/ filters/ retouch/ tools/ selection/ history/ editor/
-app/    Android UI (Jetpack Compose, Material 3), AI via ONNX Runtime
-tools/  test data generators, reference scripts, device smoke test
+  ai/         AI model catalog, subject/sky selection, tiled upscaling
+  adjust/ filters/ retouch/ tools/ selection/ vector/ history/ editor/
+app/          Android UI (Jetpack Compose, Material 3), AI via ONNX Runtime
+gnome/        Linux UI (GTK 4/libadwaita via java-gi), Flatpak
+gpu-desktop/  OpenGL ES on the desktop (LWJGL, headless EGL)
+tools/        test data generators, reference scripts, device smoke test, F-Droid repository
 ```
 
 The detailed German README describes every feature, the memory architecture and the PSD support
@@ -156,6 +172,16 @@ report (`report.html`, `report.csv`) with side-by-side previews of every file th
 
 No fixed dates, and the order may change. Suggestions are welcome.
 
+- **Done in 0.7 (Android and Linux):** actions like Photoshop's: record, play, batch, load and
+  save Photoshop .atn files, and edit them in a node editor with branches, conditions (e.g. portrait or
+  landscape), a mixer for two branches, file name placeholders and a preview at every node;
+  smartphone layout (portrait and landscape) and a reworked tablet
+  layout; several documents open as tabs; export dialog with presets, WebP and batch export of all open
+  images into a folder; filter gallery with zoom up to 800 % and drag to reorder effects; retouching
+  layers (frequency separation, dodge and burn, helper layers); print dialog with page preview, paper,
+  margins, printer ICC profile, crop marks, caption and contact sheet; history panel with snapshots and
+  before/after. On Linux: tabs, export presets, batch export, print dialog, retouching layers and the
+  history panel are also there
 - **Done in 0.6:** select subject and sky with an on-device model and Select and Mask; AI upscaling on
   the GPU (many times faster than on the CPU); new text engine on Linux with your own TTF/OTF fonts, paragraph text, warp and
   Photoshop's composer and hyphenation; many Photoshop details measured and matched (smart object scaling
@@ -185,10 +211,8 @@ No fixed dates, and the order may change. Suggestions are welcome.
 - **Done in 0.3:** GPU preview for moving, transforming and opacity; rendering layer effects; English
   user interface; liquify; gradient tool, magic wand, object selection and auto-select; per-channel
   curves with histogram; better content-aware fill
-- **Next:** smartphone layout for Android; new text engine and Select and Mask on Android; history panel with
-  snapshots
-- **After that:** frequency separation helper; batch export (several sizes and formats at once);
-  patterns and pattern overlay
+- **Next:** new text engine and Select and Mask on Android
+- **After that:** patterns and pattern overlay
 - **Later:** CMYK documents and export; display colour management; iPad
 
 ## Help wanted

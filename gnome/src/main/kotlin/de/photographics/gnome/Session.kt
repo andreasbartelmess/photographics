@@ -59,7 +59,8 @@ class Session(val editor: Editor, @Volatile var file: File?, @Volatile var name:
         return DocState(doc.width, doc.height, rows, h.undoLabel, h.redoLabel, dirty,
             sel?.outlines ?: emptyList(), sel != null, doc.dpi, doc.colorProfile.description, h.entries, doc.guides,
             doc.workPath, doc.paths, (doc.activeLayer as? de.photographics.core.doc.ShapeLayer)?.docPath(), doc.channels.map { it.name }, doc.bitDepth, h.changeCount,
-            doc.colorSamplers, doc.colorProfile, doc.grayMode != null)
+            doc.colorSamplers, doc.colorProfile, doc.grayMode != null,
+            redoHistory = h.redoLabels, snapshots = editor.snapshots.map { it.name })
     }
 
     private fun kindOf(l: Layer) = when (l) {
@@ -97,6 +98,9 @@ data class DocState(
     val profile: de.photographics.core.color.IccProfile? = null,
     /** Graustufen-Dokument (Bild › Modus). */
     val grayscale: Boolean = false,
+    /** Wiederherstellbare Schritte (nächster zuerst) und Schnappschüsse (Namen). */
+    val redoHistory: List<String> = emptyList(),
+    val snapshots: List<String> = emptyList(),
 ) {
     val canUndo get() = undoLabel != null
     val canRedo get() = redoLabel != null

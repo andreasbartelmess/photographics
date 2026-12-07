@@ -63,6 +63,7 @@ object LayerStyles {
         add(px(tr("Distanz"), 300.0, { it.distance }, { s, v -> s.copy(distance = v) }))
         add(Param.Slider(if (knockOut) tr("Überfüllen") else tr("Unterfüllen"), 0.0, 100.0, "%", { it.spread * 100.0 }, { s, v -> s.copy(spread = v / 100.0) }))
         add(px(tr("Größe"), 250.0, { it.size }, { s, v -> s.copy(size = v) }))
+        add(Param.Slider(tr("Rauschen"), 0.0, 100.0, "%", { it.noise * 100.0 }, { s, v -> s.copy(noise = v / 100.0) }))
         if (knockOut) add(Param.Toggle(tr("Ebene spart Schlagschatten aus"), { it.knockOut }, { s, v -> s.copy(knockOut = v) }))
     }
 
@@ -73,6 +74,7 @@ object LayerStyles {
         if (inner) add(Param.Choice(tr("Quelle"), listOf(tr("Kante"), tr("Mitte")), { if (it.fromEdge) 0 else 1 }, { g, v -> g.copy(fromEdge = v == 0) }))
         add(Param.Slider(if (inner) tr("Unterfüllen") else tr("Überfüllen"), 0.0, 100.0, "%", { it.spread * 100.0 }, { g, v -> g.copy(spread = v / 100.0) }))
         add(px(tr("Größe"), 250.0, { it.size }, { g, v -> g.copy(size = v) }))
+        add(Param.Slider(tr("Rauschen"), 0.0, 100.0, "%", { it.noise * 100.0 }, { g, v -> g.copy(noise = v / 100.0) }))
     }
 
     private val outerGlow = Effect(

@@ -203,6 +203,13 @@ object PsdWriter {
             // Filtermaske („FEid“) bisher nur für 8 Bit in Photoshop geprüft
             !(l.smartFilters.mask != null && deepWrite.get() == true))
 
+    /**
+     * Ebenenpixel wie Photoshop: ein als Photoshop-Smartobjekt geschriebenes Smartobjekt mit Filtermaske
+     * speichert das gefilterte Bild ohne Maske (Photoshop wendet sie beim Zusammensetzen an).
+     */
+    private fun pixelsOf(l: de.photographics.core.doc.RasterLayer): de.photographics.core.image.TileGrid =
+        if (l is SmartLayer && l.hasActiveFilterMask && smartLinks.get()?.containsKey(l) == true) l.unmaskedRaster() else l.raster
+
     private fun layerInfoInner(doc: Document, tmpDir: File?, compositeHasAlpha: Boolean): LayerInfo? {
         tmpDir?.mkdirs()
         val entries = mutableListOf<Entry>()
@@ -478,7 +485,7 @@ object PsdWriter {
     // ---------------------------------------------------------------- Ebenen
 
     private fun entryRect(e: Entry): IntRect =
-        if (e is Entry.Pixel) e.layer.raster.contentBounds() else IntRect.EMPTY
+        if (e is Entry.Pixel) pixelsOf(e.layer).contentBounds() else IntRect.EMPTY
 
     private fun maskRect(l: Layer?): IntRect = l?.mask?.grid?.contentBounds(alphaOnly = false) ?: IntRect.EMPTY
 
@@ -503,8 +510,9 @@ object PsdWriter {
             val low = (e.layer as? de.photographics.core.doc.PixelLayer)?.low
             // Photoshops Hintergrundebene: ohne Transparenzkanal (nur wenn sie es sein kann)
             val bg = isBackground(e.layer, rect, docW, docH)
-            out += if (gray != null) encodeGrid(e.layer.raster, rect, if (bg) intArrayOf(0) else intArrayOf(-1, 0), if (bg) intArrayOf(0) else intArrayOf(24, 0), newSpool, low)
-                else encodeGrid(e.layer.raster, rect, if (bg) intArrayOf(0, 1, 2) else intArrayOf(-1, 0, 1, 2), if (bg) intArrayOf(16, 8, 0) else intArrayOf(24, 16, 8, 0), newSpool, low)
+            val px = pixelsOf(e.layer)
+            out += if (gray != null) encodeGrid(px, rect, if (bg) intArrayOf(0) else intArrayOf(-1, 0), if (bg) intArrayOf(0) else intArrayOf(24, 0), newSpool, low)
+                else encodeGrid(px, rect, if (bg) intArrayOf(0, 1, 2) else intArrayOf(-1, 0, 1, 2), if (bg) intArrayOf(16, 8, 0) else intArrayOf(24, 16, 8, 0), newSpool, low)
         } else {
             for (id in if (gray != null) intArrayOf(-1, 0) else intArrayOf(-1, 0, 1, 2)) out += Channel(id, null, null)
         }

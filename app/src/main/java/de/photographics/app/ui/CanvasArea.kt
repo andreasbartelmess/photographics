@@ -1,8 +1,16 @@
 package de.photographics.app.ui
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material.icons.filled.Compare
 import de.photographics.core.tr
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.text.drawText
@@ -49,6 +57,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.geometry.Offset
@@ -970,6 +982,8 @@ fun CanvasArea(
 
         // Schnellregler für Größe und Deckkraft (Daumen der freien Hand). Ihre Höhe richtet sich
         // nach dem Platz; auf sehr niedrigen Flächen (Handy quer) werden sie ausgeblendet.
+        // Lineale (20 dp oben und links) nicht überdecken
+        val rulerInset = if (showRulers) 20.dp else 0.dp
         if (state.tool.isPaintTool && sliders != SliderPlacement.HIDDEN) {
             val density = LocalDensity.current
             val availDp = with(density) { viewport.viewSize.height.toDp() } - 56.dp - 72.dp // Optionsleiste, Zoom-Pille
@@ -978,8 +992,10 @@ fun CanvasArea(
                 val left = sliders == SliderPlacement.LEFT
                 Column(
                     Modifier.align(if (left) Alignment.CenterStart else Alignment.CenterEnd)
-                        .padding(start = 12.dp, end = 12.dp, top = if (optionsAtBottom) 0.dp else 56.dp, bottom = if (optionsAtBottom) 56.dp else 0.dp),
+                        .padding(start = 12.dp + (if (left) rulerInset else 0.dp), end = 12.dp, top = (if (optionsAtBottom) 0.dp else 56.dp) + rulerInset, bottom = if (optionsAtBottom) 56.dp else 0.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
+                    // Beide Regler auf einer Achse – sonst richtet sich jeder nach der Breite seiner Beschriftung
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     val b = state.brush
                     VerticalSlider(
@@ -998,8 +1014,10 @@ fun CanvasArea(
 
         // Lineale: Teilung in Dokumentpixeln; aus dem Lineal ziehen erzeugt eine Hilfslinie
         if (showRulers) {
+            val outlineColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
             val rulerPx = with(density) { 20.dp.toPx() }
-            Ruler(viewport, vertical = false, Modifier.align(Alignment.TopStart).fillMaxWidth().height(20.dp)
+            // Oberes Lineal beginnt rechts vom Eckfeld (Beschriftung am Rand wird sauber abgeschnitten)
+            Ruler(viewport, vertical = false, Modifier.align(Alignment.TopStart).padding(start = 20.dp).fillMaxWidth().height(20.dp)
                 .pointerInput(Unit) {
                     detectDragGestures(
                         onDragStart = { o -> guideDrag = Triple(-1, false, viewport.toDoc(o).y.toDouble()) },
@@ -1017,19 +1035,43 @@ fun CanvasArea(
                         onDragCancel = { guideDrag = null; vm.endGuideDrag() },
                     )
                 })
+            // Eckfeld, wo sich die Lineale treffen: verdeckt die Beschriftung des oberen Lineals am Rand
+            Box(Modifier.align(Alignment.TopStart).size(20.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .drawBehind {
+                    val c = outlineColor
+                    drawLine(c, Offset(size.width - 0.5f, 0f), Offset(size.width - 0.5f, size.height), 1f)
+                    drawLine(c, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1f)
+                })
         }
 
         // Kontextmenü (Rechtsklick)
         contextAt?.let { at ->
             Box(Modifier.offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }) {
-                DropdownMenu(expanded = true, onDismissRequest = { contextAt = null }) {
+                DropdownMenu(expanded = true, onDismissRequest = { contextAt = null }, modifier = Modifier.widthIn(min = 360.dp)) {
                     contextMenu { contextAt = null }
                 }
             }
         }
 
-        Surface(
-            Modifier.align(Alignment.BottomStart).padding(12.dp),
+        // Niedrige Fenster (Handy quer): kleinere Zoomleiste, damit sie nicht die halbe Arbeitsfläche verdeckt
+        val lowZoomBar = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480
+        if (lowZoomBar) Surface(
+            Modifier.align(Alignment.BottomStart).padding(start = 8.dp + rulerInset, bottom = 8.dp),
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shadowElevation = 3.dp,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(36.dp).padding(horizontal = 4.dp)) {
+                val st = MaterialTheme.typography.labelLarge
+                Text("${(viewport.scale * 100).roundToInt()} %", Modifier.padding(horizontal = 10.dp), style = st)
+                for ((label, act) in listOf(tr("Einpassen") to { viewport.fit() }, "100 %" to { viewport.zoomTo(1f) })) Text(
+                    label, style = st, color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = act).padding(horizontal = 10.dp, vertical = 8.dp),
+                )
+                if (state.snapshots.isNotEmpty()) CompareButton(state, vm, 36.dp)
+            }
+        } else Surface(
+            Modifier.align(Alignment.BottomStart).padding(start = 12.dp + rulerInset, bottom = 12.dp),
             shape = RoundedCornerShape(50),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shadowElevation = 3.dp,
@@ -1038,8 +1080,42 @@ fun CanvasArea(
                 Text("${(viewport.scale * 100).roundToInt()} %", Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.labelLarge)
                 TextButton(onClick = { viewport.fit() }) { Text(tr("Einpassen")) }
                 TextButton(onClick = { viewport.zoomTo(1f) }) { Text("100 %") }
+                if (state.snapshots.isNotEmpty()) CompareButton(state, vm, 40.dp)
             }
         }
+
+        // Während des Vergleichs: welcher Stand zu sehen ist
+        state.comparing?.let { i ->
+            Surface(
+                // Unten mittig: oben liegt oft die schwebende Optionsleiste
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.inverseSurface, shadowElevation = 3.dp,
+            ) {
+                Text(tr("Vorher: {0}", state.snapshots.getOrNull(i) ?: ""), style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            }
+        }
+    }
+}
+
+/** Gedrückt halten = Vorher (erster Schnappschuss, meist „Geöffnet“), loslassen = Nachher. */
+@Composable
+private fun CompareButton(state: EditorUiState, vm: EditorViewModel, size: androidx.compose.ui.unit.Dp) {
+    val active = state.comparing != null
+    Box(
+        Modifier.size(size).clip(RoundedCornerShape(50))
+            .background(if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+            .pointerInput(Unit) {
+                detectTapGestures(onPress = {
+                    vm.beginSnapshotCompare(0)
+                    tryAwaitRelease()
+                    vm.endSnapshotCompare()
+                })
+            }
+            .semantics { contentDescription = tr("Vorher/Nachher (gedrückt halten)") },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Filled.Compare, null, Modifier.size(20.dp), tint = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -1239,7 +1315,7 @@ private fun Ruler(vp: ViewportState, vertical: Boolean, modifier: Modifier) {
     val fg = MaterialTheme.colorScheme.onSurfaceVariant
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.labelSmall.copy(color = fg, fontSize = androidx.compose.ui.unit.TextUnit(9f, androidx.compose.ui.unit.TextUnitType.Sp))
-    Canvas(modifier.background(bg)) {
+    Canvas(modifier.background(bg).clipToBounds()) {
         val minPx = 60.dp.toPx()
         // Kleinste Schrittweite der Folge 1, 2, 5, 10, 20, 50 … mit genug Abstand
         val raw = minPx / vp.scale
@@ -1248,7 +1324,7 @@ private fun Ruler(vp: ViewportState, vertical: Boolean, modifier: Modifier) {
         while (bases[i] * exp < raw) { i++; if (i == bases.size) { i = 0; exp *= 10 } }
         val step = bases[i] * exp
         val sub = step / 5
-        val origin = if (vertical) vp.offset.y - 20.dp.toPx() else vp.offset.x
+        val origin = if (vertical) vp.offset.y - 20.dp.toPx() else vp.offset.x - 20.dp.toPx()
         val len = if (vertical) size.height else size.width
         val first = kotlin.math.floor(-origin / vp.scale / sub).toLong()
         val last = kotlin.math.ceil((len - origin) / vp.scale / sub).toLong()
@@ -1261,7 +1337,9 @@ private fun Ruler(vp: ViewportState, vertical: Boolean, modifier: Modifier) {
             else drawLine(fg, Offset(at, size.height - tick), Offset(at, size.height), 1f)
             if (major) {
                 val text = measurer.measure(v.roundToInt().toString(), labelStyle)
-                if (vertical) drawText(text, topLeft = Offset(1f, at + 1f)) else drawText(text, topLeft = Offset(at + 2f, 0f))
+                // Senkrechtes Lineal: Zahl entlang des Lineals gedreht (läuft vom Strich nach oben), sonst ist „-200“ breiter als das Lineal
+                if (vertical) rotate(-90f, pivot = Offset(1f, at - 2f)) { drawText(text, topLeft = Offset(1f, at - 2f)) }
+                else drawText(text, topLeft = Offset(at + 2f, 0f))
             }
         }
         if (vertical) drawLine(fg.copy(alpha = 0.4f), Offset(size.width - 0.5f, 0f), Offset(size.width - 0.5f, size.height), 1f)

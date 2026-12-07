@@ -2,6 +2,7 @@ package de.photographics.app.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -55,6 +56,8 @@ fun VerticalSlider(
                 .height(trackHeight)
                 .shadow(3.dp, RoundedCornerShape(18.dp))
                 .background(track, RoundedCornerShape(18.dp))
+                // Feine Kante: auf dunkler Arbeitsfläche sonst kaum zu sehen
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
                 .pointerInput(Unit) {
                     detectTapGestures { p -> change((1f - p.y / size.height).coerceIn(0f, 1f)) }
                 }

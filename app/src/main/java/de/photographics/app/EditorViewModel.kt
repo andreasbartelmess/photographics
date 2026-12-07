@@ -1,5 +1,8 @@
 package de.photographics.app
 
+import de.photographics.core.export.ExportPreset
+import de.photographics.core.print.PrintOptions
+import de.photographics.core.print.PrintSource
 import de.photographics.core.tr
 import android.app.Application
 import android.graphics.Bitmap
@@ -304,10 +307,22 @@ data class EditorUiState(
     val contentsUnsaved: Boolean = false,
     /** Datei, in die Strg+S direkt speichert (null = „Speichern unter“ nötig). */
     val saveTarget: String? = null,
-    /** Automatische Sicherung vom letzten Mal, über die noch entschieden werden muss. */
-    val recovery: de.photographics.core.editor.Recovery.Info? = null,
+    /** Automatische Sicherungen vom letzten Mal, über die noch entschieden werden muss (älteste zuerst). */
+    val recoveries: List<de.photographics.core.editor.Recovery.Info> = emptyList(),
+    /** Geöffnete Dokumente (Reiter) und das angezeigte. */
+    val tabs: List<TabInfo> = emptyList(),
+    /** Vorschaubilder der Reiter (nur für den Export angefordert, siehe [EditorViewModel.requestTabThumbs]). */
+    val tabThumbs: Map<Int, ImageBitmap> = emptyMap(),
+    val activeTabId: Int = 0,
     val canRedo: Boolean = false,
     val undoLabel: String? = null,
+    /** Protokoll: Schritte bis zum jetzigen Stand (ältester zuerst) und wiederherstellbare danach. */
+    val historySteps: List<String> = emptyList(),
+    val redoSteps: List<String> = emptyList(),
+    /** Schnappschüsse des aktiven Dokuments (Namen; „Geöffnet“ automatisch). */
+    val snapshots: List<String> = emptyList(),
+    /** Vorher/Nachher: Index des gezeigten Schnappschusses, null = aktueller Stand. */
+    val comparing: Int? = null,
     val redoLabel: String? = null,
     val busy: Boolean = false,
     val message: String? = null,
@@ -423,6 +438,10 @@ private const val SETTLE_MS = 300L
 private const val RENDER_BAND_PIXELS = 2_000_000
 
 /** Eintrag der ICC-Profilbibliothek. */
+/** Reiter eines geöffneten Dokuments. Für den aktiven gelten fileName/unsaved des [EditorUiState]. */
+/** Reiter: Name, ungespeichert, Bildgröße (px) und Auflösung (dpi; 0 = noch kein Dokument). */
+data class TabInfo(val id: Int, val name: String, val unsaved: Boolean, val width: Int = 0, val height: Int = 0, val dpi: Float = 72f)
+
 data class IccEntry(val fileName: String, val description: String, val colorSpace: String, val deviceClass: String) {
     val isRgb get() = colorSpace == "RGB"
     /** Ausgabeprofil (Drucker) – sinnvoll für den Proof. */
@@ -434,13 +453,41 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private val engine = Executors.newSingleThreadExecutor { r -> Thread(r, "photographics-engine") }.asCoroutineDispatcher()
     /** Grafikkarte für die Anzeige; ihr GL-Kontext gehört dem Engine-Thread. */
     private val gpu = de.photographics.app.gpu.GpuState.create()
-    /** Automatische Sicherung (siehe [autosaveNow]). */
-    private val recovery = de.photographics.core.editor.Recovery(java.io.File(app.filesDir, "recovery"))
+    /** Sicherungen aller Reiter (je Reiter ein eigenes Verzeichnis, siehe [autosaveNow]). */
+    private val recoveryRoot = java.io.File(app.filesDir, "recovery-tabs")
+    private fun newRecovery() = de.photographics.core.editor.Recovery(java.io.File(recoveryRoot, "t-${System.nanoTime()}"))
+    /** Automatische Sicherung des aktiven Reiters. */
+    private var recovery = newRecovery()
+    /** Sicherungen vom letzten Lauf, über die noch entschieden werden muss. */
+    private var foundRecoveries: List<Pair<de.photographics.core.editor.Recovery, de.photographics.core.editor.Recovery.Info>> = emptyList()
+    private val recoveryPending get() = foundRecoveries.isNotEmpty()
 
     private val _state = MutableStateFlow(EditorUiState())
     val state: StateFlow<EditorUiState> = _state.asStateFlow()
 
     private var editor: Editor? = null
+    private val parents = java.util.concurrent.CopyOnWriteArrayList<ParentDoc>()
+    /**
+     * Ein geöffnetes Dokument. Das aktive arbeitet in [editor], [docTarget], [parents], [recovery] und
+     * [autosavedAt]; beim Wechsel werden sie hier abgelegt ([stashTab]) bzw. von hier geholt ([loadTab]).
+     */
+    private class DocTab(val id: Int, var placeholder: Boolean) {
+        var editor: Editor? = null
+        var docTarget: Pair<Uri, SaveFormat>? = null
+        var docSource: Uri? = null
+        var parents: List<ParentDoc> = emptyList()
+        var fileName = ""
+        var saveTarget: String? = null
+        var editingContentsOf: String? = null
+        var unsaved = false
+        var autosavedAt = -1L
+        lateinit var recovery: de.photographics.core.editor.Recovery
+    }
+    private var nextTabId = 1
+    /** Nur auf dem Engine-Thread ändern. */
+    private val tabs = java.util.concurrent.CopyOnWriteArrayList<DocTab>()
+    private var activeTab: DocTab = DocTab(0, placeholder = true).also { it.recovery = recovery; tabs += it }
+
     private var bitmap: TiledBitmap? = null
     /**
      * Zählt fertige Render-Schritte. Bewusst nicht im [EditorUiState]: nur die Zeichenfunktion der
@@ -688,7 +735,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun releaseMemory() = onEngine {
-        val freed = editor?.history?.spillAll() ?: 0L
+        // Automatische Schnappschüsse („Geöffnet“) zuerst aufgeben – eigene bleiben
+        for (e in listOfNotNull(editor) + tabs.mapNotNull { it.editor } + parents.map { it.editor }) e.snapshots.removeAll { it.auto }
+        val freed = (editor?.history?.spillAll() ?: 0L) + tabs.filter { it !== activeTab }.sumOf { t ->
+            (t.editor?.history?.spillAll() ?: 0L) + t.parents.sumOf { p -> p.editor.history.spillAll() }
+        } + parents.sumOf { p -> p.editor.history.spillAll() }
         TileMemory.current.flush()
         System.gc()
         (TileMemory.current as? SlabTileMemory)?.reclaim()
@@ -698,7 +749,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     init {
         app.registerComponentCallbacks(memoryCallbacks)
         TextRasterizer.current = AndroidTextRasterizer
-        _state.update { it.copy(recent = recentFiles.list(), recovery = recovery.info()) }
+        // Sicherungen vom letzten Lauf: frühere Einzelsicherung (bis 0.6) und je Reiter eine
+        foundRecoveries = (listOf(java.io.File(app.filesDir, "recovery")) + (recoveryRoot.listFiles()?.filter { it.isDirectory }.orEmpty()))
+            .mapNotNull { d -> val r = de.photographics.core.editor.Recovery(d); r.info()?.let { r to it } ?: run { r.delete(); null } }
+            .sortedBy { it.second.time }
+        _state.update { it.copy(recent = recentFiles.list(), recoveries = foundRecoveries.map { p -> p.second }) }
         newDocument(2000, 1500, transparent = false, showEditor = false)
         loadLutLibrary()
         loadIccLibrary()
@@ -740,12 +795,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val doc = Document.blank(w, h, if (transparent) null else 0xFFFFFFFF.toInt())
         doc.dpi = dpi
         doc.colorProfile = settings.value.workingRgb.profile
+        prepareTab(placeholder = !showEditor)
         docTarget = null
         if (showEditor) dropAutosave()
-        setDocument(doc, tr("Unbenannt"), emptyList())
+        setDocument(doc, tr("Unbenannt"), emptyList(), autoSnapshot = false)
         _state.update { it.copy(saveTarget = null) }
         rebuildProof()
         if (showEditor) _state.update { it.copy(showStart = false) }
+        publishTabs()
     }
 
     /** [remember]: in „Zuletzt verwendet“ eintragen (nicht bei Beispieldokumenten für Screenshots). */
@@ -760,13 +817,20 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 if (remember) runCatching { cr.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                 false
             }
-            // Altes Dokument samt Verlauf vorher freigeben – sonst liegen beim Laden zwei Dokumente im Speicher
-            editor?.history?.clear()
-            System.gc()
+            // Schon geöffnet? Dann nur zu diesem Reiter wechseln (wie Photoshop)
+            tabs.firstOrNull { t -> (if (t === activeTab) docSource else t.docSource) == uri }?.let { t ->
+                if (!busyEditing()) activateTab(t)
+                _state.update { it.copy(showStart = false) }
+                message(tr("„{0}“ ist schon geöffnet.", ImageIO.displayName(cr, uri)))
+                return@onEngine
+            }
             val s = settings.value
             val working = s.workingRgb.profile
             val loaded = ImageIO.open(cr, uri, getApplication<Application>().cacheDir, working)
             val warnings = loaded.doc.importWarnings.toMutableList()
+            // Schon geöffnet? Dann nur zu diesem Reiter wechseln (wie Photoshop)
+            prepareTab()
+            docSource = uri
             docTarget = SaveFormat.of(loaded.name)?.takeIf { writable }?.let { uri to it }
             dropAutosave()
             setDocument(loaded.doc, loaded.name, emptyList())
@@ -785,6 +849,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             if (warnings.isNotEmpty()) _state.update { it.copy(warnings = warnings) }
             _state.update { it.copy(showStart = false) }
             if (remember) addRecent(uri, loaded.name, loaded.doc)
+            publishTabs()
         } catch (e: PsdFormatException) {
             message(tr("PSD konnte nicht gelesen werden: {0}", e.message))
         } catch (e: de.photographics.core.tiff.TiffFormatException) {
@@ -804,7 +869,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val scale = 360f / max(doc.width, doc.height)
         val tw = max(1, (doc.width * scale).roundToInt()); val th = max(1, (doc.height * scale).roundToInt())
         val bmp = thumbnail(doc, tw, th)
-        recentFiles.add(uri, name, tr("{0} × {1} px · {2} Ebenen", doc.width, doc.height, doc.allLayers().size), bmp)
+        recentFiles.add(uri, name, doc.allLayers().size.let { n -> if (n == 1) tr("{0} × {1} px · 1 Ebene", doc.width, doc.height) else tr("{0} × {1} px · {2} Ebenen", doc.width, doc.height, n) }, bmp)
         bmp.recycle()
         _state.update { it.copy(recent = recentFiles.list()) }
     }
@@ -925,6 +990,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Datei, in die Strg+S speichert (geöffnet mit Schreibrecht oder zuletzt gespeichert). */
     @Volatile private var docTarget: Pair<Uri, SaveFormat>? = null
+    /** Datei, aus der das Dokument stammt (auch ohne Schreibrecht) – erkennt bereits geöffnete Dateien. */
+    @Volatile private var docSource: Uri? = null
 
     /**
      * Strg+S: in die Datei des Dokuments speichern. false = kein Ziel (Aufrufer startet „Speichern unter“).
@@ -967,7 +1034,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             ed.history.markSaved()
             dropAutosave()
             val name = ImageIO.displayName(cr, uri)
-            docTarget = uri to fmt
+            docTarget = uri to fmt; docSource = uri
             runCatching { cr.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
             _state.update { it.copy(fileName = name, saveTarget = name) }
             refreshLayers()
@@ -987,27 +1054,97 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Ausstehende Exportoptionen (aus dem Dialog „Exportieren als“): Größe, Qualität. */
-    var exportSize: Pair<Int, Int>? = null
+    /** Ausstehende Exportoptionen (aus dem Dialog „Exportieren als“): Format, Größe, Qualität, sRGB. */
+    var pendingExport: ExportPreset? = null
 
-    fun export(uri: Uri, format: ImageIO.ExportFormat) = withEditor { ed ->
+    /** Aktuelles Dokument in die gewählte Datei exportieren (Einstellungen aus [pendingExport]). */
+    fun export(uri: Uri) = withEditor { ed ->
         settleFloating(ed, commit = true)
+        val spec = pendingExport ?: settings.value.exportSpec
         busy(true)
         try {
-            val s = settings.value
-            val toSrgb = s.exportToSrgb
-            val (w, h) = exportSize?.takeIf { it.first > 0 && it.second > 0 } ?: (ed.doc.width to ed.doc.height)
-            ImageIO.export(getApplication<Application>().contentResolver, uri, ed.doc, format, toSrgb, s.jpegQuality, w, h)
-            val profileNote = if (toSrgb || ed.doc.colorProfile.bytes.contentEquals(IccProfiles.sRGB.bytes)) "sRGB" else tr("Profil „{0}“ eingebettet", ed.doc.colorProfile.description)
-            message(tr("Exportiert als {0} ({1}).", format.ext.uppercase(), profileNote))
+            val (w, h) = spec.size(ed.doc.width, ed.doc.height)
+            ImageIO.export(getApplication<Application>().contentResolver, uri, ed.doc, spec.format, spec.srgb, spec.quality, w, h)
+            val profileNote = if (spec.srgb || ed.doc.colorProfile.bytes.contentEquals(IccProfiles.sRGB.bytes)) "sRGB" else tr("Profil „{0}“ eingebettet", ed.doc.colorProfile.description)
+            message(tr("Exportiert als {0} ({1}).", spec.format.label, profileNote))
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            message(tr("Export fehlgeschlagen: {0}", e.message ?: e.javaClass.simpleName))
         } finally {
             busy(false)
         }
     }
 
+    /** Dateiname ohne Endung für den Export (Reitername, Zusatz der Vorgabe). */
+    private fun exportBaseName(name: String) = name.substringBeforeLast('.').ifBlank { tr("Unbenannt") }
+
+    /**
+     * Mehrere geöffnete Dokumente ([ids], Reihenfolge der Reiter) mit [spec] in den Ordner [tree]
+     * exportieren (Photoshop: Exportieren als mit mehreren Zeichenflächen/Dokumenten).
+     */
+    fun exportTabs(tree: Uri, ids: List<Int>, spec: ExportPreset) = onEngine {
+        val cr = getApplication<Application>().contentResolver
+        editor?.let { settleFloating(it, commit = true) }
+        val dir = runCatching {
+            android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, android.provider.DocumentsContract.getTreeDocumentId(tree))
+        }.getOrNull() ?: run { message(tr("Der Ordner ist nicht verfügbar.")); return@onEngine }
+        val chosen = tabs.filter { it.id in ids }
+        busy(true)
+        var done = 0
+        val failed = mutableListOf<String>()
+        try {
+            for ((k, t) in chosen.withIndex()) {
+                val active = t === activeTab
+                val doc = (if (active) (parents.firstOrNull()?.editor ?: editor) else (t.parents.firstOrNull()?.editor ?: t.editor))?.doc ?: continue
+                val name = if (active) (parents.firstOrNull()?.name ?: _state.value.fileName) else (t.parents.firstOrNull()?.name ?: t.fileName)
+                _state.update { it.copy(progress = k / chosen.size.toFloat(), progressLabel = tr("Exportieren: {0}", name)) }
+                try {
+                    val file = exportBaseName(name) + spec.suffix + "." + spec.format.ext
+                    val uri = android.provider.DocumentsContract.createDocument(cr, dir, spec.format.mime, file)
+                        ?: throw java.io.IOException(tr("Export nicht möglich"))
+                    val (w, h) = spec.size(doc.width, doc.height)
+                    ImageIO.export(cr, uri, doc, spec.format, spec.srgb, spec.quality, w, h)
+                    done++
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    android.util.Log.w("photographics", "Export von $name fehlgeschlagen", e)
+                    failed += name
+                }
+            }
+        } finally {
+            _state.update { it.copy(progress = null, progressLabel = null) }
+            busy(false)
+        }
+        message(if (failed.isEmpty()) tr("{0} Bilder exportiert.", done) else tr("{0} Bilder exportiert, fehlgeschlagen: {1}", done, failed.joinToString()))
+    }
+
+    /** Kleine Vorschaubilder der geöffneten Dokumente (für die Bildleiste beim Export). */
+    /** Hauptdokument eines Reiters (bei geöffnetem Smartobjekt-Inhalt das äußere). */
+    private fun tabDoc(t: DocTab): Document? =
+        (if (t === activeTab) (parents.firstOrNull()?.editor ?: editor) else (t.parents.firstOrNull()?.editor ?: t.editor))?.doc
+
+    /** Vorschaubilder aller Reiter ([size] = lange Kante; Bildleiste 192, Druckvorschau größer). */
+    fun requestTabThumbs(size: Int = 192) = onEngine {
+        val out = HashMap<Int, ImageBitmap>()
+        for (t in tabs) {
+            val doc = tabDoc(t) ?: continue
+            val k = size.toDouble() / maxOf(doc.width, doc.height)
+            val w = maxOf(1, (doc.width * k).toInt()); val h = maxOf(1, (doc.height * k).toInt())
+            runCatching {
+                val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                de.photographics.core.render.ExportRender.bands(doc, w, h, toSrgb = true, onWhite = false) { r, px -> bmp.setPixels(px, 0, r.width, 0, r.top, r.width, r.height) }
+                out[t.id] = bmp.asImageBitmap()
+            }.onFailure { android.util.Log.w("photographics", "Vorschaubild für Reiter ${t.id}", it) }
+        }
+        _state.update { it.copy(tabThumbs = out) }
+    }
+
     private fun busy(b: Boolean) = _state.update { it.copy(busy = b) }
 
-    private companion object { const val AUTOSAVE_IDLE_MS = 120_000L }
+    private companion object {
+        const val AUTOSAVE_IDLE_MS = 120_000L
+        const val AUTO_SNAPSHOT_MAX_PIXELS = 16_000_000L
+    }
 
     private fun withEditor(block: suspend (Editor) -> Unit) = onEngine { editor?.let { block(it) } }
 
@@ -1033,7 +1170,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private fun autosaveNow() {
         // Beim Bearbeiten eines Smartobjekt-Inhalts das eigentliche Dokument sichern
         val ed = parents.firstOrNull()?.editor ?: editor ?: return
-        if (_state.value.recovery != null) return   // alte Sicherung noch nicht entschieden: nicht überschreiben
+        if (recoveryPending) return   // alte Sicherungen noch nicht entschieden: nicht überschreiben
         if (ed.history.atSavedState && floating == null) { dropAutosave(); return }
         if (ed.history.changeCount == autosavedAt) return
         if (stroke != null) { scheduleAutosave(); return }   // mitten im Pinselstrich: später
@@ -1053,47 +1190,71 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun dropAutosave() {
         autosaveJob?.cancel(); autosavedAt = -1
-        if (_state.value.recovery == null) recovery.clear()
+        if (!recoveryPending) recovery.clear()
     }
 
-    /** Sicherung vom letzten Mal öffnen – als ungespeichertes Dokument mit dem alten Namen und Speicherziel. */
+    /** Sicherungen vom letzten Mal öffnen – je eine als ungespeichertes Dokument (eigener Reiter) mit altem Namen und Speicherziel. */
     fun restoreRecovery() = onEngine {
-        val info = _state.value.recovery ?: return@onEngine
+        val found = foundRecoveries
+        if (found.isEmpty()) return@onEngine
+        foundRecoveries = emptyList()
+        _state.update { it.copy(recoveries = emptyList()) }
         busy(true)
+        val app = getApplication<Application>()
+        var restored = 0
         try {
-            val app = getApplication<Application>()
-            val buf = java.io.RandomAccessFile(recovery.file, "r").use { f -> f.channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, f.length()) }
-            val doc = de.photographics.core.psd.PsdReader.read(buf, settings.value.workingRgb.profile)
-            // Speicherziel nur, wenn das Schreibrecht noch besteht
-            val target = info.target?.let { Uri.parse(it) }?.takeIf { u -> app.contentResolver.persistedUriPermissions.any { it.uri == u && it.isWritePermission } }
-            docTarget = target?.let { u -> runCatching { SaveFormat.valueOf(info.format ?: "") }.getOrNull()?.let { u to it } }
-            _state.update { it.copy(recovery = null) }
-            setDocument(doc, info.name, emptyList())
-            editor?.history?.markUnsaved()
-            autosavedAt = editor?.history?.changeCount ?: -1   // die Sicherung entspricht genau diesem Stand
-            rebuildProof()
-            _state.update { it.copy(saveTarget = docTarget?.let { info.name }, showStart = false) }
-            refreshLayers()
-            message(tr("Wiederhergestellt – noch nicht gespeichert."))
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            _state.update { it.copy(recovery = null) }
-            recovery.clear()
-            message(tr("Die Sicherung konnte nicht gelesen werden: {0}", e.message ?: e.javaClass.simpleName))
+            for ((r, info) in found) {
+                val doc = try {
+                    val buf = java.io.RandomAccessFile(r.file, "r").use { f -> f.channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, f.length()) }
+                    de.photographics.core.psd.PsdReader.read(buf, settings.value.workingRgb.profile)
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    r.delete()   // unlesbare Sicherung: verwerfen (sonst käme die Frage bei jedem Start)
+                    message(tr("Die Sicherung konnte nicht gelesen werden: {0}", e.message ?: e.javaClass.simpleName))
+                    continue
+                }
+                try {
+                    // Speicherziel nur, wenn das Schreibrecht noch besteht
+                    val target = info.target?.let { Uri.parse(it) }?.takeIf { u -> app.contentResolver.persistedUriPermissions.any { it.uri == u && it.isWritePermission } }
+                    prepareTab()
+                    // Die vorhandene Sicherung gehört ab jetzt zu diesem Reiter
+                    recovery.delete(); recovery = r; activeTab.recovery = r
+                    docTarget = target?.let { u -> runCatching { SaveFormat.valueOf(info.format ?: "") }.getOrNull()?.let { u to it } }
+                    docSource = info.target?.let { Uri.parse(it) }
+                    setDocument(doc, info.name, emptyList())
+                    editor?.history?.markUnsaved()
+                    autosavedAt = editor?.history?.changeCount ?: -1   // die Sicherung entspricht genau diesem Stand
+                    rebuildProof()
+                    _state.update { it.copy(saveTarget = docTarget?.let { info.name }, showStart = false) }
+                    refreshLayers()
+                    restored++
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    // Sicherung bleibt erhalten (nächster Start fragt erneut)
+                    android.util.Log.w("photographics", "Wiederherstellen fehlgeschlagen", e)
+                    message(tr("Wiederherstellen fehlgeschlagen: {0}", e.message ?: e.javaClass.simpleName))
+                }
+            }
         } finally {
             busy(false)
+            publishTabs()
         }
+        if (restored > 0) message(tr("Wiederhergestellt – noch nicht gespeichert."))
     }
 
-    fun discardRecovery() = onEngine { _state.update { it.copy(recovery = null) }; recovery.clear() }
+    fun discardRecovery() = onEngine {
+        foundRecoveries.forEach { it.first.delete() }
+        foundRecoveries = emptyList()
+        _state.update { it.copy(recoveries = emptyList()) }
+    }
 
-    private fun setDocument(doc: Document, name: String, warnings: List<String>) {
+    private fun setDocument(doc: Document, name: String, warnings: List<String>, autoSnapshot: Boolean = true) {
         // Neues Dokument während „Inhalt bearbeiten“: zurück zum eigentlichen Editor
         if (parents.isNotEmpty()) { editor = parents.first().editor; parents.clear(); _state.update { it.copy(editingContentsOf = null) } }
         val ed = editor
         if (ed == null) editor = Editor(doc).also { e ->
             // Arbeitsvolume für ausgelagerte Verlaufsschritte (wie bei Photoshop)
-            e.history.scratch = de.photographics.core.history.ScratchDisk(java.io.File(getApplication<Application>().cacheDir, "scratch"))
+            e.history.scratch = de.photographics.core.history.ScratchDisk(java.io.File(getApplication<Application>().cacheDir, "scratch-${activeTab.id}"))
         } else ed.replaceDocument(doc)
         resetTransient()
         // Anzeige-Bitmap auf max. ~4096 px Kantenlänge begrenzen
@@ -1109,10 +1270,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 hasDocument = true, docWidth = doc.width, docHeight = doc.height, fileName = name,
                 bitmap = bmp, displayScale = displayScale, warnings = warnings, cropRect = null,
                 cloneSource = null, paintTarget = PaintTarget.PIXELS, filterActive = null,
-                textEdit = null, transform = null, adjustEdit = null, docDpi = doc.dpi,
+                textEdit = null, transform = null, adjustEdit = null, docDpi = doc.dpi, comparing = null,
             )
         }
         fullRefresh()
+        // „Geöffnet“ für Vorher/Nachher (wie Photoshops erster Schnappschuss); bei sehr großen Bildern
+        // nicht automatisch – das zusammengefügte Bild kostet so viel Speicher wie eine Ebene
+        if (autoSnapshot && doc.width.toLong() * doc.height <= AUTO_SNAPSHOT_MAX_PIXELS) {
+            runCatching { editor?.takeSnapshot(tr("Geöffnet"), auto = true) }
+                .onFailure { android.util.Log.w("photographics", "Schnappschuss „Geöffnet“", it) }
+            refreshLayers()
+        }
     }
 
     private fun resetTransient() {
@@ -1126,7 +1294,6 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Dokument, aus dem „Inhalt bearbeiten“ geöffnet wurde (Stapel: Smartobjekte in Smartobjekten). */
     private class ParentDoc(val editor: Editor, val name: String, val docTarget: Pair<Uri, SaveFormat>?, val saveTarget: String?, @Volatile var layerId: Int)
-    private val parents = java.util.concurrent.CopyOnWriteArrayList<ParentDoc>()
 
     /** Smartobjekt [id]: seinen Inhalt an Stelle des Dokuments bearbeiten (Photoshop: „Inhalt bearbeiten“). */
     fun editSmartContents(id: Int) = withEditor { ed ->
@@ -1137,7 +1304,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         parents += ParentDoc(ed, s.fileName, docTarget, s.saveTarget, l.id)
         docTarget = null
         editor = Editor(contents).also { e ->
-            e.history.scratch = de.photographics.core.history.ScratchDisk(java.io.File(getApplication<Application>().cacheDir, "scratch-inhalt-${parents.size}"))
+            e.history.scratch = de.photographics.core.history.ScratchDisk(java.io.File(getApplication<Application>().cacheDir, "scratch-${activeTab.id}-inhalt-${parents.size}"))
         }
         resetTransient()
         _state.update { it.copy(fileName = l.name + ".psb", saveTarget = null, editingContentsOf = s.fileName, paintTarget = PaintTarget.PIXELS,
@@ -1183,6 +1350,129 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         p.editor.doc.findLayer(p.layerId)?.let { p.editor.setActive(it) }
         setDocumentKeepHistory(p.editor.doc)
         refreshLayers()
+    }
+
+    // ---------------------------------------------------------------- Reiter (mehrere Dokumente)
+
+    /**
+     * Engine: Reiter für ein neues Dokument bereitstellen – den unberührten Platzhalter (leeres Dokument
+     * beim Start) wiederverwenden, sonst den aktiven ablegen und einen neuen anlegen.
+     */
+    private fun prepareTab(placeholder: Boolean = false) {
+        val cur = activeTab
+        val untouched = cur.placeholder && (editor?.history?.let { it.changeCount == 0L || it.atSavedState && !it.canUndo } ?: true) && parents.isEmpty()
+        if (untouched) { cur.placeholder = placeholder; return }
+        editor?.let { ed -> runCatching { kotlinx.coroutines.runBlocking { endTransientEdits(ed) } } }
+        autosaveNow()
+        stashTab(cur)
+        val t = DocTab(nextTabId++, placeholder).also { it.recovery = newRecovery() }
+        tabs.add(tabs.indexOf(cur) + 1, t)
+        activeTab = t
+        editor = null; docTarget = null; docSource = null; parents.clear()
+        recovery = t.recovery; autosavedAt = -1
+        resetTransient()
+        _state.update { it.copy(editingContentsOf = null, activeTabId = t.id) }
+    }
+
+    private fun stashTab(t: DocTab) {
+        val s = _state.value
+        t.editor = editor; t.docTarget = docTarget; t.docSource = docSource; t.parents = parents.toList()
+        t.fileName = s.fileName; t.saveTarget = s.saveTarget; t.editingContentsOf = s.editingContentsOf
+        t.unsaved = s.unsaved; t.autosavedAt = autosavedAt; t.recovery = recovery
+    }
+
+    private fun loadTab(t: DocTab) {
+        activeTab = t
+        editor = t.editor; docTarget = t.docTarget; docSource = t.docSource
+        parents.clear(); parents.addAll(t.parents)
+        recovery = t.recovery; autosavedAt = t.autosavedAt
+        t.editor = null; t.parents = emptyList()   // gehört jetzt den aktiven Feldern
+        val doc = editor?.doc ?: return
+        resetTransient()
+        _state.update {
+            it.copy(fileName = t.fileName, saveTarget = t.saveTarget, editingContentsOf = t.editingContentsOf, activeTabId = t.id,
+                hasDocument = true, docDpi = doc.dpi, paintTarget = PaintTarget.PIXELS, textEdit = null, transform = null,
+                adjustEdit = null, filterActive = null, cropRect = null, cloneSource = null)
+        }
+        rebuildProof()
+        refreshLayers()
+    }
+
+    private fun activateTab(t: DocTab) {
+        if (t === activeTab) return
+        editor?.let { ed -> kotlinx.coroutines.runBlocking { endTransientEdits(ed) } }
+        autosaveNow()   // der abgelegte Reiter ändert sich nicht mehr – seine Sicherung ist damit aktuell
+        stashTab(activeTab)
+        loadTab(t)
+        publishTabs()
+    }
+
+    private fun publishTabs() {
+        val s = _state.value
+        _state.update {
+            it.copy(activeTabId = activeTab.id, tabs = tabs.map { t ->
+                val d = tabDoc(t)
+                if (t === activeTab) TabInfo(t.id, s.fileName, s.unsaved, d?.width ?: 0, d?.height ?: 0, d?.dpi ?: 72f)
+                else TabInfo(t.id, t.fileName, t.unsaved, d?.width ?: 0, d?.height ?: 0, d?.dpi ?: 72f)
+            })
+        }
+    }
+
+    /** Laufende Bearbeitung, die vor einem Reiterwechsel abgeschlossen sein muss (null = keine). */
+    private fun busyEditing(): Boolean {
+        val s = _state.value
+        return s.transform != null || s.textEdit != null || s.adjustEdit != null || s.cropRect != null || s.filterActive != null
+    }
+
+    /** Zu Reiter [id] wechseln. */
+    fun switchTab(id: Int) = onEngine {
+        val t = tabs.firstOrNull { it.id == id } ?: return@onEngine
+        if (t === activeTab) return@onEngine
+        if (busyEditing()) { message(tr("Erst die laufende Bearbeitung abschließen oder abbrechen.")); return@onEngine }
+        activateTab(t)
+    }
+
+    /** Nächster ([step] = 1) bzw. vorheriger (-1) Reiter, ringsum. */
+    fun cycleTab(step: Int) = onEngine {
+        if (tabs.size < 2) return@onEngine
+        if (busyEditing()) { message(tr("Erst die laufende Bearbeitung abschließen oder abbrechen.")); return@onEngine }
+        val i = tabs.indexOf(activeTab)
+        activateTab(tabs[(i + step + tabs.size) % tabs.size])
+    }
+
+    /** Reiter [id] schließen (ohne Nachfrage – das erledigt die Oberfläche). Der letzte führt zum Startbildschirm. */
+    fun closeTab(id: Int) = onEngine {
+        val t = tabs.firstOrNull { it.id == id } ?: return@onEngine
+        if (t === activeTab) {
+            editor?.let { ed -> endTransientEdits(ed) }
+            val i = tabs.indexOf(t)
+            tabs.remove(t)
+            disposeEditors(editor, parents.map { it.editor })
+            recovery.delete()
+            editor = null; parents.clear(); docTarget = null
+            val next = tabs.getOrNull(i) ?: tabs.getOrNull(i - 1)
+            if (next != null) {
+                loadTab(next)
+                publishTabs()
+            } else {
+                // Letzter Reiter: neues leeres Platzhalter-Dokument, Startbildschirm
+                activeTab = DocTab(nextTabId++, placeholder = true).also { n -> n.recovery = newRecovery(); tabs += n }
+                recovery = activeTab.recovery; autosavedAt = -1
+                _state.update { it.copy(editingContentsOf = null, showStart = true, recent = recentFiles.list()) }
+                newDocument(2000, 1500, transparent = false, showEditor = false)
+            }
+        } else {
+            tabs.remove(t)
+            disposeEditors(t.editor, t.parents.map { it.editor })
+            t.editor = null; t.parents = emptyList()
+            t.recovery.delete()
+            publishTabs()
+        }
+        System.gc()
+    }
+
+    private fun disposeEditors(main: Editor?, more: List<Editor>) {
+        for (e in listOfNotNull(main) + more) runCatching { e.history.clear() }
     }
 
     // ---------------------------------------------------------------- Rendern
@@ -1889,6 +2179,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun refreshLayers(thumbFor: Layer? = null) {
+        recordingTick()
         val ed = editor ?: return
         val doc = ed.doc
         if (_state.value.guides != doc.guides) _state.update { it.copy(guides = doc.guides) }
@@ -1951,6 +2242,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 docWidth = doc.width, docHeight = doc.height,
                 preferPsb = doc.loadedAsPsb || doc.width > de.photographics.core.psd.PsdWriter.PSD_MAX_SIZE || doc.height > de.photographics.core.psd.PsdWriter.PSD_MAX_SIZE,
                 canUndo = h.canUndo, canRedo = h.canRedo, undoLabel = h.undoLabel, redoLabel = h.redoLabel,
+                historySteps = h.entries, redoSteps = h.redoLabels, snapshots = ed.snapshots.map { s -> s.name },
                 unsaved = !h.atSavedState || floating != null || parents.any { p -> !p.editor.history.atSavedState },
                 contentsUnsaved = parents.isNotEmpty() && (!h.atSavedState || floating != null),
                 hasSelection = sel != null, selectionOutlines = sel?.outlines ?: emptyList(),
@@ -1968,6 +2260,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (h.changeCount != autosaveScheduledFor) {
             autosaveScheduledFor = h.changeCount
             if (!h.atSavedState && h.changeCount != autosavedAt) scheduleAutosave()
+            _state.value.let { st -> st.tabs.firstOrNull { t -> t.id == activeTab.id }?.let { t -> if (t.name != st.fileName || t.unsaved != st.unsaved) publishTabs() } }
         }
     }
 
@@ -2340,7 +2633,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                         layer == null -> tr("Keine Ebene ausgewählt.")
                         !layer.visible -> tr("Die Ebene ist ausgeblendet.")
                         s.paintTarget.isMask && !tool.supportsMask -> tr("{0} funktioniert nicht auf Masken.", tool.label)
-                        else -> tr("Auf dieser Ebene kann nicht gemalt werden (Gruppe?).")
+                        // Ursache nennen und den Ausweg dazu (wie Photoshop: „Smartobjekt nicht direkt bearbeitbar“)
+                        layer is SmartLayer -> tr("Ein Smartobjekt lässt sich nicht direkt bemalen – erst rastern oder den Inhalt bearbeiten.")
+                        layer is TextLayer -> tr("Eine Textebene lässt sich nicht direkt bemalen – erst rastern.")
+                        layer is de.photographics.core.doc.ShapeLayer -> tr("Eine Formebene lässt sich nicht direkt bemalen – erst rastern.")
+                        layer is de.photographics.core.doc.FillLayer -> tr("Eine Füllebene lässt sich nicht direkt bemalen – erst rastern oder auf ihrer Maske malen.")
+                        layer is AdjustmentLayer -> tr("Eine Einstellungsebene hat keine Pixel – auf ihrer Maske malen.")
+                        layer is GroupLayer -> tr("Auf einer Gruppe lässt sich nicht malen – eine Ebene darin auswählen.")
+                        else -> tr("Auf dieser Ebene kann nicht gemalt werden.")
                     },
                 )
                 return@withEditor
@@ -3014,7 +3314,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private fun layerById(ed: Editor, id: Int) = ed.doc.findLayer(id)
 
     fun selectLayer(id: Int) = withEditor { ed -> ed.setActive(layerById(ed, id)); refreshLayers() }
-    fun addLayer() = withEditor { it.addLayer(); refreshLayers() }
+    fun addLayer() = withEditor { it.addLayer(); it.recordStep(de.photographics.core.actions.ActionStep(de.photographics.core.actions.ActionCommands.NEW_LAYER)); refreshLayers() }
     fun addGroup() = withEditor { it.addGroup(); refreshLayers() }
     fun groupActive() = withEditor { it.groupActive(); fullRefresh() }
     fun duplicateLayer() = withEditor { it.duplicateLayer(); fullRefresh() }
@@ -3070,6 +3370,141 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleVisibility(id: Int) = withEditor { ed ->
         val l = layerById(ed, id) ?: return@withEditor
         ed.setProps(l, if (l.visible) tr("Ebene ausblenden") else tr("Ebene einblenden")) { visible = !visible }
+        renderNow(null); refreshLayers()
+    }
+
+    // ---------------------------------------------------------------- Protokoll und Schnappschüsse
+
+    /** Zu einem Protokollschritt springen: [index] in [EditorUiState.historySteps] + [EditorUiState.redoSteps]; -1 = vor dem ersten Schritt. */
+    fun jumpHistory(index: Int) = withEditor { ed ->
+        if (settleFloating(ed, commit = false)) return@withEditor
+        endAdjustEdit(ed)
+        val cur = ed.history.entries.size - 1
+        val w = ed.doc.width; val h = ed.doc.height
+        val dirty = if (index < cur) ed.stepHistory(cur - index, 0) else ed.stepHistory(0, index - cur)
+        if (dirty != null) afterHistoryJump(ed, w, h, dirty) else refreshLayers()
+    }
+
+    fun takeSnapshot() = withEditor { ed ->
+        settleFloating(ed, commit = true)
+        val n = ed.snapshots.count { !it.auto } + 1
+        busy(true)
+        try {
+            ed.takeSnapshot(tr("Schnappschuss {0}", n))
+        } catch (e: OutOfMemoryError) {
+            message(tr("Zu wenig Speicher für einen Schnappschuss.")); return@withEditor
+        } finally { busy(false) }
+        refreshLayers()
+        message(tr("Schnappschuss {0} angelegt – zum Vergleichen gedrückt halten.", n))
+    }
+
+    fun deleteSnapshot(index: Int) = withEditor { ed ->
+        ed.snapshots.getOrNull(index)?.let { ed.deleteSnapshot(it) }
+        if (_state.value.comparing != null) endSnapshotCompare()
+        refreshLayers()
+    }
+
+    fun renameSnapshot(index: Int, name: String) = withEditor { ed ->
+        val s = ed.snapshots.getOrNull(index) ?: return@withEditor
+        ed.snapshots[index] = de.photographics.core.history.DocSnapshot(name.ifBlank { s.name }, s.image, s.width, s.height, s.auto)
+        refreshLayers()
+    }
+
+    /** Schnappschuss als neues Dokument in einem eigenen Reiter (eine Ebene). */
+    fun openSnapshot(index: Int) = onEngine {
+        val ed = editor ?: return@onEngine
+        val snap = ed.snapshots.getOrNull(index) ?: return@onEngine
+        settleFloating(ed, commit = true)
+        val doc = ed.snapshotDocument(snap)
+        val name = _state.value.fileName.substringBeforeLast('.') + " – " + snap.name
+        prepareTab()
+        docTarget = null
+        setDocument(doc, name, emptyList(), autoSnapshot = false)
+        editor?.history?.markUnsaved()
+        refreshLayers()   // „ungespeichert“ neu berechnen (Punkt im Titel und Reiter)
+        rebuildProof()
+        _state.update { it.copy(saveTarget = null, showStart = false) }
+        publishTabs()
+    }
+
+    /** Vorher/Nachher: Schnappschuss [index] statt des aktuellen Stands zeigen (solange gedrückt gehalten). */
+    fun beginSnapshotCompare(index: Int = 0) = withEditor { ed ->
+        val snap = ed.snapshots.getOrNull(index) ?: run {
+            message(tr("Noch kein Schnappschuss – im Protokoll einen anlegen.")); return@withEditor
+        }
+        val bmp = bitmap ?: return@withEditor
+        settleFloating(ed, commit = true)
+        dropLiveBelow(); dropGpu(); resetDetail()
+        val s = displayScale
+        val out = IntRect(0, 0, bmp.width, bmp.height)
+        val bandH = maxOf(1, 65_536 / maxOf(1, out.width))
+        if (snap.width == ed.doc.width && snap.height == ed.doc.height) {
+            // Gleiche Größe: wie das Dokument über die Mipmaps rendern
+            val tmp = Document(snap.width, snap.height).also { it.root.add(PixelLayer("", snap.image)) }
+            if (s > 1) Compositor.prepare(tmp, s, out)
+            var y = 0
+            while (y < out.height) {
+                val band = IntRect(0, y, out.width, minOf(out.height, y + bandH))
+                val px = if (s > 1) Compositor.renderArgbSampled(tmp, band, s) else Compositor.renderArgb(tmp, band)
+                applyProof(px)
+                bmp.setPixels(px, 0, band.width, band.left, band.top, band.width, band.height)
+                y = band.bottom
+            }
+        } else {
+            // Andere Größe (z. B. inzwischen freigestellt): auf die Anzeige skaliert
+            val g = de.photographics.core.image.Resample.resizeGrid(snap.image, out.width, out.height, de.photographics.core.image.ResampleMethod.BILINEAR)
+            var y = 0
+            while (y < out.height) {
+                val band = IntRect(0, y, out.width, minOf(out.height, y + bandH))
+                val px = IntArray(band.width * band.height).also { g.readRect(band, it) }
+                applyProof(px)
+                bmp.setPixels(px, 0, band.width, band.left, band.top, band.width, band.height)
+                y = band.bottom
+            }
+        }
+        _state.update { it.copy(comparing = index) }
+        bumpRender()
+    }
+
+    fun endSnapshotCompare() = withEditor {
+        if (_state.value.comparing == null) return@withEditor
+        _state.update { it.copy(comparing = null) }
+        renderNow(null)
+    }
+
+    // ---------------------------------------------------------------- Retusche-Ebenen
+
+    /** Frequenztrennung anlegen (Gruppe mit Tiefen und Höhen über der aktiven Ebene). */
+    fun addFrequencySeparation(radius: Float, fromVisible: Boolean) = withEditor { ed ->
+        settleFloating(ed, commit = true)
+        busy(true)
+        try {
+            if (ed.addFrequencySeparation(radius, fromVisible) == null) {
+                message(tr("Dafür muss eine Pixelebene aktiv sein – oder „Sichtbares Bild“ wählen."))
+                return@withEditor
+            }
+            renderNow(null); refreshLayers()
+            message(tr("Frequenztrennung angelegt: Struktur und Farbe & Ton sind getrennte Ebenen."))
+        } finally { busy(false) }
+    }
+
+    /** Ebene zum Abwedeln und Nachbelichten; Pinsel mit Weiß und geringer Deckkraft vorbereiten. */
+    fun addDodgeBurnLayer() = withEditor { ed ->
+        settleFloating(ed, commit = true)
+        ed.addDodgeBurnLayer()
+        renderNow(null); refreshLayers()
+        withContext(kotlinx.coroutines.Dispatchers.Main) {
+            selectTool(Tool.BRUSH)
+            _state.update { it.copy(color = 0xFFFFFFFF.toInt(), bgColor = 0xFF000000.toInt(), brush = it.brush.copy(opacity = 0.08f)) }
+        }
+        message(tr("Weiß hellt auf, Schwarz dunkelt ab (X tauscht die Farben). Deckkraft 8 %."))
+    }
+
+    /** Hilfsebenen (Schwarzweiß, Kontrast) anlegen bzw. ein-/ausblenden. */
+    fun toggleRetouchHelpers() = withEditor { ed ->
+        val g = ed.retouchHelpers()
+        if (g == null) ed.addRetouchHelpers()
+        else ed.setProps(g, if (g.visible) tr("Ebene ausblenden") else tr("Ebene einblenden")) { visible = !visible }
         renderNow(null); refreshLayers()
     }
 
@@ -3416,6 +3851,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val v = viewVisible.takeIf { !it.isEmpty } ?: d.bounds
         val cx = ((v.left + v.right) / 2 - cw / 2).coerceIn(0, d.width - cw); val cy = ((v.top + v.bottom) / 2 - ch / 2).coerceIn(0, d.height - ch)
         fit to GallerySource(IntArray(cw * ch).also { src.readRect(IntRect(cx, cy, cx + cw, cy + ch), it) }, cw, ch, cx, cy, 1f)
+    }
+
+    /**
+     * Freier Zoom der Filtergalerie: Ausschnitt [rw]×[rh] in voller Auflösung um ([cx], [cy])
+     * (Dokumentpixel, am Rand eingepasst); null = keine Pixelebene.
+     */
+    suspend fun galleryDetail(cx: Int, cy: Int, rw: Int, rh: Int): GallerySource? = kotlinx.coroutines.withContext(engine) {
+        val ed = editor ?: return@withContext null
+        val src = galleryTarget?.below ?: (ed.doc.activeLayer as? PixelLayer)?.pixels ?: (ed.doc.activeLayer as? SmartLayer)?.raster ?: return@withContext null
+        val d = ed.doc
+        val w = rw.coerceIn(1, d.width); val h = rh.coerceIn(1, d.height)
+        val x = (cx - w / 2).coerceIn(0, d.width - w); val y = (cy - h / 2).coerceIn(0, d.height - h)
+        GallerySource(IntArray(w * h).also { src.readRect(IntRect(x, y, x + w, y + h), it) }, w, h, x, y, 1f)
     }
 
     /**
@@ -4067,22 +4515,39 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------------------------------------------------------- Drucken & Export
 
     /** Zusammengesetztes Bild für den Druck (max. ~4000 px Kantenlänge). */
-    fun renderForPrint(onReady: (Bitmap) -> Unit) = withEditor { ed ->
-        val d = ed.doc
-        val f = minOf(1f, 4000f / max(d.width, d.height))
-        val bmp = if (f >= 1f) ImageIO.renderBitmap(d, flattenOnWhite = true) else {
-            val w = max(1, (d.width * f).roundToInt()); val h = max(1, (d.height * f).roundToInt())
-            val small = Resample.resizeGrid(Compositor.renderGrid(d), w, h, ResampleMethod.LANCZOS)
-            val out = IntArray(w * h); small.readRect(IntRect(0, 0, w, h), out)
-            // Drucken: Druckdienste erwarten sRGB
-            val conv = de.photographics.core.color.ColorTransform.rgb(d.colorProfile, IccProfiles.sRGB, de.photographics.core.color.RenderingIntent.RELATIVE, true)
-            for (i in out.indices) {
-                val c = de.photographics.core.image.Colors.srcOver(0xFFFFFFFF.toInt(), out[i])
-                out[i] = if (conv != null) (c and 0xFF000000.toInt()) or conv.map(c and 0xFFFFFF) else c
+    /**
+     * Bilder für den Druckdialog: aktives Dokument oder (Kontaktabzug) alle Reiter, auf Weiß, in der
+     * Größe, die auf dem Papier höchstens gebraucht wird ([maxPx] lange Kante). Farben: Druckerprofil
+     * aus der Bibliothek ([PrintOptions.printerIcc], mit Rendering Intent und Tiefenkompensierung),
+     * sonst sRGB wie bisher.
+     */
+    fun renderPrintImages(o: PrintOptions, onReady: (List<Pair<PrintSource, Bitmap>>) -> Unit) = onEngine {
+        editor?.let { settleFloating(it, commit = true) }
+        busy(true)
+        try {
+            val printer = o.printerIcc?.let { iccProfile(it) }
+            if (o.printerIcc != null && printer == null) message(tr("Druckerprofil „{0}“ ließ sich nicht laden – es wird sRGB gedruckt.", o.printerIcc))
+            val chosen = if (o.contactSheet) tabs.toList() else listOf(activeTab)
+            val maxPx = if (o.contactSheet && chosen.size > 1) 1600 else 5000
+            val out = ArrayList<Pair<PrintSource, Bitmap>>()
+            for (t in chosen) {
+                val d = tabDoc(t) ?: continue
+                val name = if (t === activeTab) _state.value.fileName else t.fileName
+                val k = minOf(1.0, maxPx.toDouble() / maxOf(d.width, d.height))
+                val w = maxOf(1, (d.width * k).roundToInt()); val h = maxOf(1, (d.height * k).roundToInt())
+                val conv = if (printer != null && printer.colorSpace.trim() == "RGB")
+                    de.photographics.core.color.ColorTransform.rgb(d.colorProfile, printer, o.intent, o.bpc) else null
+                val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                de.photographics.core.render.ExportRender.bands(d, w, h, toSrgb = conv == null, onWhite = true) { r, px ->
+                    if (conv != null) for (i in px.indices) px[i] = (px[i] and 0xFF000000.toInt()) or conv.map(px[i] and 0xFFFFFF)
+                    bmp.setPixels(px, 0, r.width, 0, r.top, r.width, r.height)
+                }
+                out += PrintSource(d.width, d.height, d.dpi, name) to bmp
             }
-            Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
-        }
-        withContext(kotlinx.coroutines.Dispatchers.Main) { onReady(bmp) }
+            withContext(kotlinx.coroutines.Dispatchers.Main) { onReady(out) }
+        } catch (e: OutOfMemoryError) {
+            message(tr("Zu wenig Speicher für den Druck."))
+        } finally { busy(false) }
     }
 
     // Erst hier, nach allen Feldern: Kotlin initialisiert in Deklarationsreihenfolge, die
@@ -4092,4 +4557,223 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         loadPalettes()
     }
 
+
+    // ---------------------------------------------------------------- Aktionen
+
+    private val actionsFile get() = java.io.File(getApplication<Application>().filesDir, "actions.pga")
+    private val _actionSets = MutableStateFlow<List<de.photographics.core.actions.ActionSet>>(emptyList())
+    /** Aktionssätze (wie Photoshops Aktionen-Bedienfeld), gespeichert in actions.pga. */
+    val actionSets: StateFlow<List<de.photographics.core.actions.ActionSet>> = _actionSets
+    private var actionsLoaded = false
+
+    fun loadActions() {
+        if (actionsLoaded) return
+        actionsLoaded = true
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val sets = runCatching { if (actionsFile.exists()) de.photographics.core.actions.ActionCodec.decode(actionsFile.readText()) else null }.getOrNull()
+                ?: de.photographics.core.actions.ActionDefaults.sets()
+            _actionSets.value = sets
+        }
+    }
+
+    fun updateActions(f: (List<de.photographics.core.actions.ActionSet>) -> List<de.photographics.core.actions.ActionSet>) {
+        val next = f(_actionSets.value)
+        _actionSets.value = next
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val tmp = java.io.File(actionsFile.parentFile, "actions.pga.tmp")
+                tmp.writeText(de.photographics.core.actions.ActionCodec.encode(next))
+                tmp.renameTo(actionsFile)
+            }
+        }
+    }
+
+    /** Laufende Aufnahme: Anzahl Schritte, sonst null. */
+    private val _recording = MutableStateFlow<Int?>(null)
+    val recording: StateFlow<Int?> = _recording
+    private var recordTarget: Pair<Int, Int>? = null
+
+    fun startRecording(target: Pair<Int, Int>) = withEditor { ed ->
+        ed.recorder = de.photographics.core.actions.ActionRecorder()
+        recordTarget = target
+        _recording.value = 0
+    }
+
+    /** Nach jeder Bearbeitung: Zähler der Aufnahme aktualisieren (aus dem Engine-Thread). */
+    private fun recordingTick() { editor?.recorder?.let { r -> _recording.value = r.size } }
+
+    fun stopRecording() = onEngine {
+        val ed = editor
+        val steps = ed?.recorder?.steps.orEmpty()
+        ed?.recorder = null
+        val target = recordTarget
+        recordTarget = null
+        _recording.value = null
+        withContext(kotlinx.coroutines.Dispatchers.Main) {
+            if (target != null && steps.isNotEmpty()) updateActions { sets ->
+                sets.mapIndexed { i, st -> if (i != target.first) st else st.copy(actions = st.actions.mapIndexed { k, a -> if (k == target.second) steps.fold(a) { acc, x -> acc.append(x) } else a }) }
+            }
+            message(if (steps.isEmpty()) tr("Keine Schritte aufgenommen") else tr("{0} Schritte aufgenommen", steps.size))
+        }
+    }
+
+    /** Schritte des Protokolls als neue Aktion. */
+    fun actionFromHistory(set: Int) = withEditor { ed ->
+        val steps = ed.historySteps()
+        withContext(kotlinx.coroutines.Dispatchers.Main) {
+            if (steps.isEmpty()) { message(tr("Im Protokoll stehen keine Schritte, die sich als Aktion speichern lassen.")); return@withContext }
+            val name = freeActionName(tr("Aus Protokoll"))
+            updateActions { sets -> addAction(sets, set, steps.fold(de.photographics.core.actions.PgAction.empty(name)) { a, x -> a.append(x) }) }
+            message(tr("Aktion mit {0} Schritten angelegt", steps.size))
+        }
+    }
+
+    fun freeActionName(base: String): String {
+        val names = _actionSets.value.flatMap { it.actions }.map { it.name }.toSet()
+        if (base !in names) return base
+        var n = 2
+        while ("$base $n" in names) n++
+        return "$base $n"
+    }
+
+    fun addAction(sets: List<de.photographics.core.actions.ActionSet>, set: Int, a: de.photographics.core.actions.PgAction) =
+        if (sets.isEmpty()) listOf(de.photographics.core.actions.ActionSet(tr("Eigene Aktionen"), listOf(a)))
+        else sets.mapIndexed { i, st -> if (i != set.coerceIn(0, sets.size - 1)) st else st.copy(actions = st.actions + a) }
+
+    /** Exportziel für Aktionen (dauerhaft freigegebener Ordner). */
+    private fun actionHost(name: String, tree: Uri?, index: Int = 1, onFile: () -> Unit = {}): de.photographics.core.actions.ActionHost {
+        val cr = getApplication<Application>().contentResolver
+        return object : de.photographics.core.actions.ActionHost {
+            override val sourceName = name
+            override val index = index
+            override fun export(doc: Document, preset: ExportPreset, folder: String, fileName: String) {
+                val t = tree ?: throw de.photographics.core.actions.ActionException(tr("Kein Zielordner für Exporte – bitte einen Ordner wählen."))
+                val dir = android.provider.DocumentsContract.buildDocumentUriUsingTree(t, android.provider.DocumentsContract.getTreeDocumentId(t))
+                val uri = android.provider.DocumentsContract.createDocument(cr, dir, preset.format.mime, fileName + preset.suffix + "." + preset.format.ext)
+                    ?: throw de.photographics.core.actions.ActionException(tr("Export nicht möglich"))
+                val (w, h) = preset.size(doc.width, doc.height)
+                ImageIO.export(cr, uri, doc, preset.format, preset.srgb, preset.quality, w, h)
+                onFile()
+            }
+        }
+    }
+
+    /** Ordner für Exporte aus Aktionen merken (Berechtigung bleibt über Neustarts). */
+    fun setActionsFolder(tree: Uri) {
+        runCatching { getApplication<Application>().contentResolver.takePersistableUriPermission(tree, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+        getApplication<Application>().getSharedPreferences("actions", 0).edit().putString("tree", tree.toString()).apply()
+    }
+
+    val actionsFolder: Uri? get() = getApplication<Application>().getSharedPreferences("actions", 0).getString("tree", null)?.let(Uri::parse)
+        ?.takeIf { u -> getApplication<Application>().contentResolver.persistedUriPermissions.any { it.uri == u && it.isWritePermission } }
+
+    /** Aktion auf dem offenen Bild abspielen – ein Verlaufsschritt. */
+    fun playAction(a: de.photographics.core.actions.PgAction) = withEditor { ed ->
+        settleFloating(ed, commit = true)
+        busy(true)
+        var files = 0
+        val label = tr("Aktion „{0}“", a.name)
+        val warn = try {
+            ed.grouped(label) { de.photographics.core.actions.ActionRunner.run(a, ed, actionHost(_state.value.fileName, actionsFolder) { files++ }) }.warnings
+        } catch (e: de.photographics.core.actions.ActionException) { listOf(e.message ?: label) }
+        finally { busy(false) }
+        documentGeometryChanged()
+        val parts = buildList {
+            if (files > 0) add(if (files == 1) tr("1 Datei exportiert") else tr("{0} Dateien exportiert", files))
+            addAll(warn.take(2))
+        }
+        message(parts.joinToString(" · ").ifBlank { tr("Aktion „{0}“ ausgeführt", a.name) })
+    }
+
+    /** Vorschaubilder je Knoten (an einer verkleinerten Kopie des offenen Bildes). */
+    private var actionBase: Pair<Any?, Document>? = null
+
+    suspend fun actionPreview(a: de.photographics.core.actions.PgAction): Pair<Map<Int, ImageBitmap>, String?> = withContext(engine) {
+        val ed = editor ?: return@withContext emptyMap<Int, ImageBitmap>() to null
+        val key = ed.history.lastEntry
+        val base = actionBase?.takeIf { it.first === key && key != null }?.second ?: run {
+            val d = ed.doc.duplicate()
+            val e = Editor(d)
+            val sc = 360.0 / maxOf(d.width, d.height)
+            if (sc < 1) e.resizeImage(maxOf(1, (d.width * sc).roundToInt()), maxOf(1, (d.height * sc).roundToInt()))
+            e.doc.also { actionBase = key to it }
+        }
+        val out = HashMap<Int, ImageBitmap>()
+        val host = object : de.photographics.core.actions.ActionHost {
+            override val sourceName = _state.value.fileName
+            override val preview = true
+            override fun export(doc: Document, preset: ExportPreset, folder: String, fileName: String) {}
+        }
+        val err = try {
+            de.photographics.core.actions.ActionRunner.run(a, Editor(base.duplicate()), host) { n, e ->
+                val d = e.doc
+                val step = maxOf(1, kotlin.math.ceil(maxOf(d.width, d.height) / 360.0).toInt())
+                val w = (d.width + step - 1) / step; val h = (d.height + step - 1) / step
+                val px = de.photographics.core.render.Compositor.renderArgbSampled(d, de.photographics.core.image.IntRect(0, 0, w, h), step)
+                val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                bmp.setPixels(px, 0, w, 0, 0, w, h)
+                out[n.id] = bmp.asImageBitmap()
+            }
+            null
+        } catch (e: Exception) { e.message ?: e.toString() }
+        out to err
+    }
+
+    fun importAtn(uri: Uri) = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        val cr = getApplication<Application>().contentResolver
+        try {
+            val bytes = cr.openInputStream(uri)?.use { it.readBytes() } ?: throw java.io.IOException()
+            val imp = de.photographics.core.actions.Atn.import(de.photographics.core.actions.Atn.read(bytes))
+            withContext(kotlinx.coroutines.Dispatchers.Main) {
+                updateActions { it + imp.set }
+                message(if (imp.unsupported.isEmpty()) tr("„{0}“ geladen: {1} Aktionen", imp.set.name, imp.set.actions.size)
+                    else tr("„{0}“ geladen – {1} Photoshop-Schritte bleiben erhalten, tun hier aber nichts", imp.set.name, imp.unsupported.size))
+            }
+        } catch (e: Exception) {
+            message(tr("Aktionsdatei nicht lesbar: {0}", e.message ?: ""))
+        }
+    }
+
+    fun exportAtn(uri: Uri, set: Int) = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        val s = _actionSets.value.getOrNull(set) ?: return@launch
+        try {
+            val ex = de.photographics.core.actions.Atn.export(s)
+            getApplication<Application>().contentResolver.openOutputStream(uri, "wt")?.use { it.write(ex.bytes) } ?: throw java.io.IOException()
+            message(if (ex.skipped.isEmpty()) tr("Gesichert: {0}", s.name) else tr("Gesichert – ohne Entsprechung in Photoshop ausgelassen: {0}", ex.skipped.take(3).joinToString()))
+        } catch (e: Exception) { message(tr("Sichern fehlgeschlagen: {0}", e.message ?: "")) }
+    }
+
+    /**
+     * Stapelverarbeitung: [uris] einzeln öffnen, Aktion abspielen, Exporte in [tree]; mit [result]
+     * zusätzlich das Endbild in diesem Format. Offene Bilder bleiben unberührt.
+     */
+    fun batchAction(a: de.photographics.core.actions.PgAction, uris: List<Uri>, tree: Uri, result: de.photographics.core.export.ExportFormat?) = onEngine {
+        val cr = getApplication<Application>().contentResolver
+        busy(true)
+        var done = 0; var files = 0
+        val problems = ArrayList<String>()
+        try {
+            for ((k, u) in uris.withIndex()) {
+                val name = runCatching { ImageIO.displayName(cr, u) }.getOrDefault(u.lastPathSegment ?: "?")
+                _state.update { it.copy(progress = k / uris.size.toFloat(), progressLabel = tr("{0} von {1}: {2}", k + 1, uris.size, name)) }
+                try {
+                    val loaded = ImageIO.open(cr, u, getApplication<Application>().cacheDir, settings.value.workingRgb.profile)
+                    val ed = Editor(loaded.doc)
+                    val host = actionHost(name, tree, k + 1) { files++ }
+                    val r = de.photographics.core.actions.ActionRunner.run(a, ed, host)
+                    if (result != null) host.export(ed.doc, ExportPreset("", result, settings.value.jpegQuality, 0, 100, true, ""), "", name.substringBeforeLast('.'))
+                    done++
+                    r.warnings.firstOrNull()?.let { problems += "$name: $it" }
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    problems += "$name: ${e.message ?: e}"
+                }
+            }
+        } finally {
+            _state.update { it.copy(progress = null, progressLabel = null) }
+            busy(false)
+        }
+        val head = (if (done == 1) tr("1 Bild verarbeitet") else tr("{0} Bilder verarbeitet", done)) + " · " + (if (files == 1) tr("1 Datei geschrieben") else tr("{0} Dateien geschrieben", files))
+        message(if (problems.isEmpty()) head else tr("{0} verarbeitet, {1} mit Problemen: {2}", done, problems.size, problems.take(2).joinToString()))
+    }
 }

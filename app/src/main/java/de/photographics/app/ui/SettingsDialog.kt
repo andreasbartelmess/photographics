@@ -29,6 +29,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Colorize
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Contrast
+import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.ColorLens
+import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -83,9 +96,30 @@ import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.TextButton
 import kotlin.math.roundToInt
 
-enum class SettingsTab(val label: String) { APPEARANCE(tr("Darstellung")), WORKSPACE(tr("Arbeitsbereich")), COLOR(tr("Farbmanagement")), PROOF(tr("Farbproof")), ABOUT(tr("Über")) }
+/** Bereiche der Einstellungen – in dieser Reihenfolge in der Liste. */
+enum class SettingsTab(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    GENERAL(tr("Allgemein"), Icons.Filled.Settings),
+    APPEARANCE(tr("Darstellung"), Icons.Filled.Contrast),
+    WORKSPACE(tr("Arbeitsbereich"), Icons.Filled.Dashboard),
+    COLOR(tr("Farbmanagement"), Icons.Filled.ColorLens),
+    PROOF(tr("Farbproof"), Icons.Filled.Print),
+    ABOUT(tr("Über"), Icons.Filled.Info),
+}
 
-/** Voreinstellungen: Farben der App, Arbeitsbereich und Farbproof – Änderungen wirken sofort. */
+/** Kurze Zusammenfassung unter dem Bereichsnamen (Handy-Übersicht). */
+private fun SettingsTab.summary(s: AppSettings, proofOn: Boolean): String = when (this) {
+    SettingsTab.GENERAL -> s.language.label + " · " + (if (s.gpuCompose) tr("Grafikkarte an") else tr("Grafikkarte aus"))
+    SettingsTab.APPEARANCE -> s.themeMode.label + " · " + s.colorSource.label
+    SettingsTab.WORKSPACE -> tr("Leisten, Ebenen-Panel, Schnellregler")
+    SettingsTab.COLOR -> s.workingRgb.label
+    SettingsTab.PROOF -> if (proofOn) tr("An") + " · " + s.proofCondition.label else tr("Aus")
+    SettingsTab.ABOUT -> tr("Version {0}", de.photographics.app.BuildConfig.VERSION_NAME)
+}
+
+/**
+ * Voreinstellungen – Änderungen wirken sofort. Handy: Vollbild mit Bereichsliste, ein Bereich öffnet sich als
+ * eigene Seite (wie die Android-Einstellungen). Tablet: zweispaltig, Bereiche links, Inhalt rechts.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsDialog(
@@ -98,33 +132,75 @@ fun SettingsDialog(
     onToggleGamut: () -> Unit,
     iccLibrary: List<IccEntry>,
     onImportIcc: () -> Unit,
-    onDeleteIcc: (String) -> Unit,
     onDismiss: () -> Unit,
+    onDeleteIcc: (String) -> Unit,
+    /** true: direkt im Bereich [initialTab] öffnen (z. B. aus dem Menü „Proof einrichten …“). */
+    openDirectly: Boolean = initialTab != SettingsTab.GENERAL,
 ) {
-    var tab by remember { mutableIntStateOf(initialTab.ordinal) }
     var picker by remember { mutableStateOf<String?>(null) }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(
+    val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
+    // Handy: null = Übersicht; Tablet: immer ein Bereich ausgewählt
+    var page by remember { mutableStateOf(if (openDirectly || !compact) initialTab else null) }
+    val content: @Composable (SettingsTab) -> Unit = { t ->
+        when (t) {
+            SettingsTab.GENERAL -> General(settings, onChange)
+            SettingsTab.APPEARANCE -> Appearance(settings, onChange, onPickSeed = { picker = "seed" }, onPickCanvas = { picker = "canvas" })
+            SettingsTab.WORKSPACE -> Workspace(settings, onChange, compact)
+            SettingsTab.COLOR -> ColorManagement(settings, onChange, iccLibrary, onImportIcc, onDeleteIcc)
+            SettingsTab.ABOUT -> About()
+            SettingsTab.PROOF -> Proof(settings, proofOn, gamutWarning, onChange, onToggleProof, onToggleGamut, onPickWarn = { picker = "warn" }, iccLibrary, onImportIcc)
+        }
+    }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = !compact)) {
+        if (compact) {
+            androidx.activity.compose.BackHandler(enabled = page != null && !openDirectly) { page = null }
+            FullscreenDialogBars()
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+                    androidx.compose.material3.TopAppBar(
+                        title = { Text(page?.label ?: tr("Einstellungen")) },
+                        navigationIcon = {
+                            if (page != null && !openDirectly) IconButton(onClick = { page = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Zurück")) }
+                            else IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, tr("Schließen")) }
+                        },
+                        actions = { if (page != null && !openDirectly) IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, tr("Schließen")) } },
+                    )
+                    val current = page
+                    if (current == null) Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+                        for (t in SettingsTab.entries) androidx.compose.material3.ListItem(
+                            headlineContent = { Text(t.label) },
+                            supportingContent = { Text(t.summary(settings, proofOn), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            leadingContent = { Icon(t.icon, null, tint = MaterialTheme.colorScheme.primary) },
+                            colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier.clickable { page = t }.padding(horizontal = 8.dp),
+                        )
+                    } else Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 32.dp)) { content(current) }
+                }
+            }
+        } else Surface(
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.padding(16.dp).widthIn(max = 720.dp).fillMaxWidth().heightIn(max = 760.dp),
+            modifier = Modifier.padding(24.dp).widthIn(max = 960.dp).fillMaxWidth().fillMaxHeight(0.9f).heightIn(max = 1000.dp),
         ) {
-            Column {
-                Row(Modifier.padding(start = 24.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(tr("Einstellungen"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-                    IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, tr("Schließen")) }
+            Row {
+                // Bereichsliste links
+                Column(Modifier.width(248.dp).padding(12.dp)) {
+                    Text(tr("Einstellungen"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 16.dp))
+                    for (t in SettingsTab.entries) androidx.compose.material3.NavigationDrawerItem(
+                        label = { Text(t.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        icon = { Icon(t.icon, null) },
+                        selected = page == t,
+                        onClick = { page = t },
+                        modifier = Modifier.padding(vertical = 2.dp),
+                    )
                 }
-                PrimaryScrollableTabRow(selectedTabIndex = tab, containerColor = Color.Transparent, edgePadding = 16.dp) {
-                    for (t in SettingsTab.entries) Tab(selected = tab == t.ordinal, onClick = { tab = t.ordinal }, text = { Text(t.label) })
-                }
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp, 16.dp, 24.dp, 24.dp)) {
-                    when (SettingsTab.entries[tab]) {
-                        SettingsTab.APPEARANCE -> Appearance(settings, onChange, onPickSeed = { picker = "seed" }, onPickCanvas = { picker = "canvas" })
-                        SettingsTab.WORKSPACE -> Workspace(settings, onChange)
-                        SettingsTab.COLOR -> ColorManagement(settings, onChange, iccLibrary, onImportIcc, onDeleteIcc)
-                        SettingsTab.ABOUT -> About()
-                        SettingsTab.PROOF -> Proof(settings, proofOn, gamutWarning, onChange, onToggleProof, onToggleGamut, onPickWarn = { picker = "warn" }, iccLibrary, onImportIcc)
+                androidx.compose.material3.VerticalDivider()
+                Column(Modifier.weight(1f)) {
+                    Row(Modifier.padding(start = 24.dp, end = 8.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text((page ?: SettingsTab.GENERAL).label, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                        IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, tr("Schließen")) }
                     }
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp, 0.dp, 24.dp, 24.dp)) { content(page ?: SettingsTab.GENERAL) }
                 }
             }
         }
@@ -136,31 +212,38 @@ fun SettingsDialog(
     }
 }
 
+// ---------------------------------------------------------------- Allgemein
+
+@Composable
+private fun General(s: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit) {
+    Section(tr("Sprache"))
+    Segmented(Language.entries, s.language, { it.label }) { l -> onChange { it.copy(language = l) } }
+    Hint(tr("Die Sprache wird beim nächsten Start der App übernommen."))
+    Section(tr("Leistung"))
+    SwitchRow(tr("Grafikkarte verwenden"), de.photographics.app.gpu.GpuState.status(), s.gpuCompose) { v -> onChange { it.copy(gpuCompose = v) } }
+}
+
 // ---------------------------------------------------------------- Darstellung
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Appearance(s: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit, onPickSeed: () -> Unit, onPickCanvas: () -> Unit) {
-    Section(tr("Sprache"))
-    Segmented(Language.entries, s.language, { it.label }) { l -> onChange { it.copy(language = l) } }
-    Text(tr("Die Sprache wird beim nächsten Start der App übernommen."), style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
-
     Section(tr("Design"))
     Segmented(ThemeMode.entries, s.themeMode, { it.label }) { m -> onChange { it.copy(themeMode = m) } }
+
     SwitchRow(tr("Tiefschwarz im dunklen Design"), tr("Schwarze Flächen – spart Strom auf OLED-Displays"), s.pureBlack) { v -> onChange { it.copy(pureBlack = v) } }
 
     Section(tr("Farben der App"))
     val dynamicAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     RadioRow(
         ColorSource.DYNAMIC.label,
-        if (dynamicAvailable) tr("Akzentfarben passend zum Hintergrundbild des Tablets") else tr("Erst ab Android 12 verfügbar"),
+        if (dynamicAvailable) tr("Akzentfarben passend zum Hintergrundbild des Geräts") else tr("Erst ab Android 12 verfügbar"),
         selected = s.colorSource == ColorSource.DYNAMIC, enabled = dynamicAvailable,
     ) { onChange { it.copy(colorSource = ColorSource.DYNAMIC) } }
     RadioRow(ColorSource.SEED.label, tr("Das ganze Farbschema wird aus dieser Farbe abgeleitet"), selected = s.colorSource == ColorSource.SEED) {
         onChange { it.copy(colorSource = ColorSource.SEED) }
     }
-    FlowRow(Modifier.padding(start = 48.dp, top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    FlowRow(Modifier.padding(top = 8.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         for ((name, c) in SEED_PRESETS) {
             Swatch(Color(c), name, selected = s.colorSource == ColorSource.SEED && s.seedColor == c) {
                 onChange { it.copy(colorSource = ColorSource.SEED, seedColor = c) }
@@ -172,16 +255,15 @@ private fun Appearance(s: AppSettings, onChange: ((AppSettings) -> AppSettings) 
     }
 
     Section(tr("Hintergrund der Arbeitsfläche"))
-    Text(tr("Neutrale Grautöne verfälschen die Farbwahrnehmung beim Retuschieren am wenigsten."),
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Hint(tr("Neutrale Grautöne verfälschen die Farbwahrnehmung beim Retuschieren am wenigsten."))
+    FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         for (bg in CanvasBg.entries) {
             val color = when (bg) {
                 CanvasBg.AUTO -> if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFF202020) else Color(0xFFD4D4D4)
                 CanvasBg.CUSTOM -> Color(s.canvasCustom)
                 else -> Color(bg.color!!)
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(76.dp)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(84.dp)) {
                 Swatch(color, bg.label, selected = s.canvasBg == bg, icon = bg == CanvasBg.CUSTOM && s.canvasBg != CanvasBg.CUSTOM, square = true) {
                     if (bg == CanvasBg.CUSTOM) onPickCanvas() else onChange { it.copy(canvasBg = bg) }
                 }
@@ -195,18 +277,32 @@ private fun Appearance(s: AppSettings, onChange: ((AppSettings) -> AppSettings) 
 // ---------------------------------------------------------------- Arbeitsbereich
 
 @Composable
-private fun Workspace(s: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit) {
-    LayoutSketch(s, Modifier.fillMaxWidth().height(150.dp))
+private fun Workspace(s: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit, compact: Boolean) {
+    if (compact) Hint(tr("Gilt für Tablets und das Querformat. Im Hochformat auf dem Handy liegen die Werkzeuge unten."), Modifier.padding(top = 8.dp, bottom = 8.dp))
+    run {
+        // Seitenverhältnis des Geräts im Querformat (für das die Einstellungen gelten), nicht beliebig gestreckt
+        val conf = androidx.compose.ui.platform.LocalConfiguration.current
+        val ratio = (maxOf(conf.screenWidthDp, conf.screenHeightDp).toFloat() / minOf(conf.screenWidthDp, conf.screenHeightDp).coerceAtLeast(1)).coerceIn(1.3f, 2.4f)
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            LayoutSketch(s, Modifier.widthIn(max = 460.dp).fillMaxWidth().aspectRatio(ratio))
+        }
+    }
     Section(tr("Vorlagen"))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Nebeneinander nur, wenn genug Platz ist – sonst untereinander statt gequetscht
+    BoxWithConstraints {
+        val stacked = maxWidth < 520.dp
+        val cards: @Composable (Modifier) -> Unit = { m ->
         for (p in AppSettings.Preset.entries) {
-            OutlinedCard(onClick = { onChange { it.withPreset(p) } }, modifier = Modifier.weight(1f)) {
+            OutlinedCard(onClick = { onChange { it.withPreset(p) } }, modifier = m) {
                 Column(Modifier.padding(12.dp)) {
                     Text(p.label, style = MaterialTheme.typography.titleSmall)
                     Text(p.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
+        }
+        if (stacked) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { cards(Modifier.fillMaxWidth()) }
+        else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { cards(Modifier.weight(1f)) }
     }
     Section(tr("Werkzeugleiste"))
     LabeledSegmented(tr("Position"), Side.entries, s.toolbarSide, { it.label }) { v -> onChange { it.copy(toolbarSide = v) } }
@@ -214,12 +310,10 @@ private fun Workspace(s: AppSettings, onChange: ((AppSettings) -> AppSettings) -
     Section(tr("Ebenen-Panel"))
     LabeledSegmented(tr("Position"), Side.entries, s.layersSide, { it.label }) { v -> onChange { it.copy(layersSide = v) } }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-        Text(tr("Breite"), modifier = Modifier.width(120.dp))
+        Text(tr("Breite"), modifier = Modifier.width(if (compact) 72.dp else 120.dp))
         Slider(s.layersWidth.toFloat(), { v -> onChange { it.copy(layersWidth = (v / 10).roundToInt() * 10) } }, valueRange = 260f..520f, modifier = Modifier.weight(1f))
         Text(tr("{0} dp", s.layersWidth), style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(64.dp).padding(start = 8.dp))
     }
-    Section(tr("Leistung"))
-    SwitchRow(tr("Grafikkarte verwenden"), de.photographics.app.gpu.GpuState.status(), s.gpuCompose) { v -> onChange { it.copy(gpuCompose = v) } }
     Section(tr("Werkzeugoptionen und Schnellregler"))
     LabeledSegmented(tr("Optionsleiste"), BarPosition.entries, s.optionsBar, { it.label }) { v -> onChange { it.copy(optionsBar = v) } }
     Spacer(Modifier.height(8.dp))
@@ -228,39 +322,86 @@ private fun Workspace(s: AppSettings, onChange: ((AppSettings) -> AppSettings) -
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
 }
 
-/** Schematische Vorschau des Arbeitsbereichs. */
+/**
+ * Vorschau des Arbeitsbereichs als kleines Abbild des Editors: Kopfleiste, Werkzeugleiste (mit oder ohne
+ * Beschriftung), Bild auf der Arbeitsfläche, Optionsleiste, Schnellregler und Ebenen-Panel.
+ */
 @Composable
 private fun LayoutSketch(s: AppSettings, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
     val bg = canvasBackground
-    Canvas(modifier.background(cs.surfaceContainerLowest, RoundedCornerShape(16.dp)).padding(10.dp)) {
-        val w = size.width; val h = size.height
-        val r = CornerRadius(6f, 6f)
-        val bar = h * 0.12f
-        drawRoundRect(cs.surfaceContainer, Offset(0f, 0f), Size(w, bar), r)
-        val top = bar + 4f
-        val railW = if (s.toolLabels) w * 0.08f else w * 0.055f
-        val panelW = w * (s.layersWidth / 1400f)
-        val railX = if (s.toolbarSide == Side.LEFT) 0f else w - railW
-        val panelX = if (s.layersSide == Side.LEFT) 0f else w - panelW
-        // Werkzeugleiste und Ebenen dürfen auf derselben Seite liegen – dann innen/außen
+    Canvas(
+        modifier.clip(RoundedCornerShape(16.dp)).background(cs.surfaceContainerLowest)
+            .border(1.dp, cs.outlineVariant, RoundedCornerShape(16.dp)),
+    ) {
+        val u = 1.dp.toPx()
+        val pad = 14 * u; val gap = 8 * u
+        val w = size.width - 2 * pad; val h = size.height - 2 * pad
+        fun rr(c: Color, x: Float, y: Float, ww: Float, hh: Float, r: Float = 4 * u) =
+            drawRoundRect(c, Offset(pad + x, pad + y), Size(ww, hh), CornerRadius(r, r))
+        // Kopfleiste mit Titel und Symbolen
+        val barH = 18 * u
+        rr(cs.surfaceContainer, 0f, 0f, w, barH)
+        rr(cs.onSurfaceVariant.copy(alpha = 0.5f), 8 * u, barH / 2 - 2 * u, 40 * u, 4 * u, 2 * u)
+        for (i in 0 until 4) drawCircle(cs.onSurfaceVariant.copy(alpha = 0.5f), 2.5f * u, Offset(pad + w - 10 * u - i * 12 * u, pad + barH / 2))
+        val top = barH + gap
+        val bodyH = h - top
+        // Werkzeugleiste
+        val railW = (if (s.toolLabels) 34 else 24) * u
+        val panelW = (w * (s.layersWidth / 1500f)).coerceIn(60 * u, w * 0.4f)
         val sameSide = s.toolbarSide == s.layersSide
-        val railXAdj = if (sameSide) (if (s.toolbarSide == Side.LEFT) 0f else w - railW) else railX
-        val panelXAdj = if (sameSide) (if (s.layersSide == Side.LEFT) railW + 4f else w - railW - panelW - 4f) else panelX
-        drawRoundRect(cs.surfaceContainer, Offset(railXAdj, top), Size(railW, h - top), r)
-        for (i in 0 until 6) drawCircle(cs.primary.copy(alpha = if (i == 3) 1f else 0.45f), railW * 0.18f, Offset(railXAdj + railW / 2, top + 16f + i * (h - top - 24f) / 6))
-        drawRoundRect(cs.surfaceContainerHigh, Offset(panelXAdj, top), Size(panelW, h - top), r)
-        for (i in 0 until 4) drawRoundRect(cs.secondaryContainer, Offset(panelXAdj + 6f, top + 10f + i * 22f), Size(panelW - 12f, 16f), r)
-        val cx0 = maxOf(if (railXAdj < w / 2) railXAdj + railW else 0f, if (panelXAdj < w / 2) panelXAdj + panelW else 0f) + 4f
-        val cx1 = minOf(if (railXAdj >= w / 2) railXAdj else w, if (panelXAdj >= w / 2) panelXAdj else w) - 4f
-        drawRoundRect(bg, Offset(cx0, top), Size(cx1 - cx0, h - top), r)
-        val cw = cx1 - cx0
-        drawRect(Color.White, Offset(cx0 + cw * 0.22f, top + (h - top) * 0.2f), Size(cw * 0.56f, (h - top) * 0.6f))
-        val ob = if (s.optionsBar == BarPosition.TOP) top + 6f else h - 20f
-        drawRoundRect(cs.surfaceContainerHighest, Offset(cx0 + cw * 0.2f, ob), Size(cw * 0.6f, 14f), CornerRadius(7f, 7f))
+        val railX = if (s.toolbarSide == Side.LEFT) 0f else w - railW
+        val panelX = when {
+            sameSide && s.layersSide == Side.LEFT -> railW + gap
+            sameSide -> w - railW - gap - panelW
+            s.layersSide == Side.LEFT -> 0f
+            else -> w - panelW
+        }
+        rr(cs.surfaceContainer, railX, top, railW, bodyH)
+        val tools = 5
+        val step = (bodyH - 16 * u) / tools
+        for (i in 0 until tools) {
+            val cy = top + 8 * u + i * step + step / 2 - (if (s.toolLabels) 2 * u else 0f)
+            val active = i == 2
+            if (active) rr(cs.secondaryContainer, railX + railW / 2 - 9 * u, cy - 5 * u, 18 * u, 10 * u, 5 * u)
+            rr(if (active) cs.onSecondaryContainer else cs.onSurfaceVariant.copy(alpha = 0.6f), railX + railW / 2 - 3.5f * u, cy - 3.5f * u, 7 * u, 7 * u, 1.5f * u)
+            if (s.toolLabels) rr(cs.onSurfaceVariant.copy(alpha = 0.35f), railX + railW / 2 - 8 * u, cy + 6 * u, 16 * u, 2 * u, 1 * u)
+        }
+        // Ebenen-Panel: Zeilen mit Vorschaubild, aktive Zeile hervorgehoben
+        rr(cs.surfaceContainerHigh, panelX, top, panelW, bodyH)
+        for (i in 0 until 4) {
+            val y = top + 10 * u + i * 26 * u
+            if (y + 18 * u > top + bodyH) break
+            if (i == 1) rr(cs.secondaryContainer, panelX + 5 * u, y - 4 * u, panelW - 10 * u, 24 * u, 6 * u)
+            rr(cs.outline.copy(alpha = 0.5f), panelX + 8 * u, y, 16 * u, 16 * u, 3 * u)
+            rr(cs.onSurfaceVariant.copy(alpha = 0.45f), panelX + 30 * u, y + 5 * u, (panelW - 44 * u).coerceAtLeast(8 * u), 4 * u, 2 * u)
+        }
+        // Arbeitsfläche zwischen Leiste und Panel
+        val left = listOf(railX + railW, panelX + panelW).filter { it <= w / 2 }.maxOrNull() ?: 0f
+        val right = listOf(railX, panelX).filter { it > w / 2 }.minOrNull() ?: w
+        val cx0 = left + gap; val cw = right - gap - cx0
+        rr(bg, cx0, top, cw, bodyH)
+        // Bild mit leichtem Schatten
+        val iw = cw * 0.46f; val ih = bodyH * 0.5f
+        val ix = cx0 + (cw - iw) / 2; val iy = top + (bodyH - ih) / 2
+        rr(Color.Black.copy(alpha = 0.18f), ix + 1.5f * u, iy + 2 * u, iw, ih, 1 * u)
+        drawRect(
+            androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF7FB2E5), Color(0xFFF2C38B)), Offset(pad + ix, pad + iy), Offset(pad + ix + iw, pad + iy + ih)),
+            Offset(pad + ix, pad + iy), Size(iw, ih),
+        )
+        // Optionsleiste (oben oder unten auf der Arbeitsfläche)
+        val obW = cw * 0.6f; val obH = 12 * u
+        val oby = if (s.optionsBar == BarPosition.TOP) top + 8 * u else top + bodyH - obH - 8 * u
+        rr(cs.surfaceContainerHigh, cx0 + (cw - obW) / 2, oby, obW, obH, obH / 2)
+        for (i in 0 until 3) rr(if (i == 0) cs.secondaryContainer else cs.outlineVariant, cx0 + (cw - obW) / 2 + 6 * u + i * 22 * u, oby + 3 * u, 18 * u, 6 * u, 3 * u)
+        // Schnellregler am Bildrand
         if (s.quickSliders != SliderPlacement.HIDDEN) {
-            val sx = if (s.quickSliders == SliderPlacement.LEFT) cx0 + 8f else cx1 - 18f
-            drawRoundRect(cs.primary.copy(alpha = 0.7f), Offset(sx, top + (h - top) * 0.3f), Size(10f, (h - top) * 0.4f), CornerRadius(5f, 5f))
+            val sx = if (s.quickSliders == SliderPlacement.LEFT) cx0 + 10 * u else cx0 + cw - 18 * u
+            for (k in 0 until 2) {
+                val sy = top + bodyH * (0.2f + k * 0.32f)
+                rr(cs.surfaceContainerHigh, sx, sy, 8 * u, bodyH * 0.26f, 4 * u)
+                rr(cs.primary, sx, sy + bodyH * 0.26f * (0.4f - k * 0.2f), 8 * u, bodyH * 0.26f * (0.6f + k * 0.2f), 4 * u)
+            }
         }
     }
 }
@@ -274,7 +415,7 @@ private fun Proof(
     iccLibrary: List<IccEntry>, onImportIcc: () -> Unit,
 ) {
     SwitchRow(tr("Farbproof anzeigen"), tr("Strg+Y – simuliert die gewählte Ausgabe auf dem Bildschirm"), proofOn) { onToggleProof() }
-    SwitchRow(tr("Farbumfang-Warnung"), tr("Strg+⇧+Y – markiert Farben, die sich nicht drucken lassen"), gamutWarning) { onToggleGamut() }
+    SwitchRow(tr("Farbumfang-Warnung"), tr("Strg+Umschalt+Y – markiert Farben, die sich nicht drucken lassen"), gamutWarning) { onToggleGamut() }
     Section(tr("Zu simulierende Bedingung"))
     for (c in ProofCondition.entries) {
         RadioRow(c.label, c.description, selected = s.proofIcc == null && s.proofCondition == c) { onChange { it.copy(proofCondition = c, proofIcc = null) } }
@@ -297,17 +438,17 @@ private fun Proof(
     Section(tr("Anzeigeoptionen"))
     SwitchRow(tr("Papierfarbe simulieren"), tr("Zeigt Papierweiß und die Schwärze der Druckfarbe (absolut farbmetrisch)"),
         s.proofSimulatePaper, enabled = s.proofIcc != null || s.proofCondition.isPrint) { v -> onChange { it.copy(proofSimulatePaper = v) } }
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
-        Column(Modifier.weight(1f)) {
-            Text(tr("Warnfarbe"))
-            Text(tr("Farbe für nicht druckbare Bereiche"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    // Beschriftung oben, Farbfelder darunter – nebeneinander wird es auf dem Handy zu eng
+    Column(Modifier.padding(vertical = 8.dp)) {
+        Text(tr("Warnfarbe"))
+        Text(tr("Farbe für nicht druckbare Bereiche"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
+            val presets = listOf(0xFF808080.toInt(), 0xFFFF00FF.toInt(), 0xFF00E676.toInt(), 0xFFFFEB3B.toInt())
+            for (c in presets) Swatch(Color(c), tr("Warnfarbe"), selected = s.gamutWarningColor == c) { onChange { it.copy(gamutWarningColor = c) } }
+            val custom = s.gamutWarningColor !in presets
+            Swatch(if (custom) Color(s.gamutWarningColor) else MaterialTheme.colorScheme.surfaceContainerHighest, tr("Eigene Warnfarbe"),
+                selected = custom, icon = !custom, onClick = onPickWarn)
         }
-        for (c in listOf(0xFF808080.toInt(), 0xFFFF00FF.toInt(), 0xFF00E676.toInt(), 0xFFFFEB3B.toInt())) {
-            Swatch(Color(c), tr("Warnfarbe"), selected = s.gamutWarningColor == c, modifier = Modifier.padding(start = 8.dp)) {
-                onChange { it.copy(gamutWarningColor = c) }
-            }
-        }
-        IconButton(onClick = onPickWarn) { Icon(Icons.Filled.Colorize, tr("Eigene Warnfarbe")) }
     }
     Text(
         tr("Die Druckbedingungen werden aus den Normfarbwerten (ISO 12647) berechnet – relativ farbmetrisch mit ") +
@@ -412,8 +553,8 @@ private fun About() {
 
 @Composable
 private fun Section(title: String) = Text(
-    title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
-    modifier = Modifier.padding(top = 20.dp, bottom = 8.dp),
+    title, style = MaterialTheme.typography.titleSmall, color = headingColor,
+    modifier = Modifier.padding(top = 24.dp, bottom = 8.dp),
 )
 
 @Composable
@@ -449,19 +590,34 @@ private fun RadioRow(title: String, subtitle: String?, selected: Boolean, enable
 private fun <T> Segmented(items: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         items.forEachIndexed { i, item ->
-            SegmentedButton(selected = item == selected, onClick = { onSelect(item) }, shape = SegmentedButtonDefaults.itemShape(i, items.size)) {
-                Text(label(item), maxLines = 1, softWrap = false) }
+            // Ohne Häkchen: die Füllung zeigt die Auswahl, und lange Namen („Systemsprache“) haben Platz
+            SegmentedButton(selected = item == selected, onClick = { onSelect(item) }, shape = SegmentedButtonDefaults.itemShape(i, items.size), icon = {}) {
+                // Auf schmalen Bildschirmen Schrift verkleinern statt abschneiden („Systemsprache“)
+                androidx.compose.foundation.text.BasicText(
+                    label(item), maxLines = 1, softWrap = false,
+                    style = androidx.compose.material3.LocalTextStyle.current.copy(color = androidx.compose.material3.LocalContentColor.current),
+                    autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = androidx.compose.material3.LocalTextStyle.current.fontSize),
+                ) }
         }
     }
 }
 
 @Composable
 private fun <T> LabeledSegmented(title: String, items: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(title, modifier = Modifier.width(120.dp))
-        Box(Modifier.weight(1f)) { Segmented(items, selected, label, onSelect) }
+    BoxWithConstraints {
+        if (maxWidth < 440.dp) Column(Modifier.padding(vertical = 4.dp)) {
+            Text(title, modifier = Modifier.padding(bottom = 6.dp))
+            Segmented(items, selected, label, onSelect)
+        } else Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, modifier = Modifier.width(120.dp))
+            Box(Modifier.weight(1f)) { Segmented(items, selected, label, onSelect) }
+        }
     }
 }
+
+@Composable
+private fun Hint(text: String, modifier: Modifier = Modifier.padding(top = 4.dp)) =
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
 
 @Composable
 private fun Swatch(
@@ -470,7 +626,7 @@ private fun Swatch(
 ) {
     val shape = if (square) RoundedCornerShape(12.dp) else CircleShape
     Box(
-        modifier.size(44.dp).background(color, shape)
+        modifier.size(44.dp).clip(shape).background(color, shape)
             .border(if (selected) 3.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, shape)
             .clickable(onClickLabel = description, onClick = onClick),
         contentAlignment = Alignment.Center,

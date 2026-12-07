@@ -16,6 +16,28 @@ object Effects {
     /** Größe → Gauß-Sigma: Photoshops „Größe“ ist etwa die Breite des weichen Übergangs. */
     private const val SIZE_TO_SIGMA = 1f / 2.5f
 
+    /**
+     * Photoshops „Rauschen“ in Schatten und Schein: senkt die Deckung je Pixel zufällig um bis zu
+     * [amount]. Der Zufall hängt nur von der Dokumentposition ab (Kachel- und Zoom-unabhängig);
+     * [x0]/[y0] ist die Ecke der Fläche in Ausgabepixeln, [step] der Abtastschritt.
+     * Stärke nach Photoshops Beschreibung, das genaue Muster ist (noch) nicht nachgemessen.
+     */
+    fun noise(e: FloatArray, w: Int, h: Int, amount: Double, x0: Int, y0: Int, step: Int, salt: Int) {
+        if (amount <= 0.0) return
+        val amt = amount.toFloat()
+        for (y in 0 until h) {
+            val dy = (y0 + y) * step
+            for (x in 0 until w) {
+                val i = y * w + x
+                val v = e[i]; if (v <= 0f) continue
+                var hsh = ((x0 + x) * step) * 0x27d4eb2d xor dy * 0x165667b1 xor salt * 0x7feb352d
+                hsh = hsh xor (hsh ushr 15); hsh *= 0x2c1b3c6d; hsh = hsh xor (hsh ushr 12); hsh *= 0x297a2d39; hsh = hsh xor (hsh ushr 15)
+                val r = (hsh ushr 8) / 16777216f
+                e[i] = v * (1f - amt * r)
+            }
+        }
+    }
+
     fun dropShadow(a: FloatArray, w: Int, h: Int, s: LayerEffects.Shadow, angle: Double, scale: Double): FloatArray {
         val (dx, dy) = offset(angle, s.distance / scale)
         val e = soften(shift(a, w, h, dx, dy), w, h, s.spread, s.size / scale)

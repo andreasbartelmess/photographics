@@ -46,6 +46,38 @@ object Settings {
     var exportFormat: String
         get() = p.getProperty("exportFormat") ?: "JPEG"
         set(v) = set("exportFormat", v)
+    /** Letzte Exportgröße (lange Kante in px, 0 = Prozent), Zusatz am Dateinamen und eigene Vorgaben. */
+    var exportLongEdge: Int
+        get() = p.getProperty("exportLongEdge")?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+        set(v) = set("exportLongEdge", v)
+    var exportPercent: Int
+        get() = p.getProperty("exportPercent")?.toIntOrNull()?.coerceIn(1, 100) ?: 100
+        set(v) = set("exportPercent", v)
+    var exportSuffix: String
+        get() = p.getProperty("exportSuffix") ?: ""
+        set(v) = set("exportSuffix", v)
+    var exportPresets: List<de.photographics.core.export.ExportPreset>
+        get() = p.getProperty("exportPresets")?.lines()?.mapNotNull { de.photographics.core.export.ExportPreset.decode(it) } ?: emptyList()
+        set(v) = set("exportPresets", v.joinToString("\n") { it.encode() })
+    /** Druckeinstellungen (Papier, Rand, Profil …). */
+    var printOptions: de.photographics.core.print.PrintOptions
+        get() = de.photographics.core.print.PrintOptions.decode(p.getProperty("printOptions"))
+        set(v) = set("printOptions", v.encode())
+    /** Breite der rechten Seitenleiste (am Rand ziehbar). */
+    var sidebarWidth: Int
+        get() = p.getProperty("sidebarWidth")?.toIntOrNull()?.coerceIn(220, 640) ?: 320
+        set(v) = set("sidebarWidth", v.toString())
+    /** Zuletzt benutzter Zielordner im Stapelexport. */
+    var batchFolder: String
+        get() = p.getProperty("batchFolder") ?: ""
+        set(v) = set("batchFolder", v)
+
+    /** Aktuelle Exporteinstellungen als (namenlose) Vorgabe. */
+    var exportSpec: de.photographics.core.export.ExportPreset
+        get() = de.photographics.core.export.ExportPreset("",
+            de.photographics.core.export.ExportFormat.entries.firstOrNull { it.name == exportFormat }?.takeIf { FileIO.canWrite(it) } ?: de.photographics.core.export.ExportFormat.JPEG,
+            jpegQuality, exportLongEdge, exportPercent, exportToSrgb, exportSuffix)
+        set(v) { exportFormat = v.format.name; jpegQuality = v.quality; exportLongEdge = v.longEdge; exportPercent = v.percent; exportToSrgb = v.srgb; exportSuffix = v.suffix }
     var tiffCompression: TiffWriter.Compression
         get() = enum("tiffCompression", TiffWriter.Compression.LZW, TiffWriter.Compression.entries.toTypedArray())
         set(v) = set("tiffCompression", v.name)

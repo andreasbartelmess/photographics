@@ -654,7 +654,7 @@ object Compositor {
     private fun fxMargin(fx: de.photographics.core.doc.LayerEffects, step: Int) = kotlin.math.ceil(fx.reach() / step).toInt() + 2
 
     /** Deckungen aller [fxParts] über einer Fläche [w]×[h] mit Inhaltsdeckung [a] (Ausgabepixel bei [step]). */
-    private fun fxMaps(fx: de.photographics.core.doc.LayerEffects, a: FloatArray, w: Int, h: Int, step: Int, lightAngle: Double): List<FloatArray> {
+    private fun fxMaps(fx: de.photographics.core.doc.LayerEffects, a: FloatArray, w: Int, h: Int, step: Int, lightAngle: Double, x0: Int = 0, y0: Int = 0): List<FloatArray> {
         val n = a.size
         var any = false; var full = true
         for (v in a) { if (v > 0f) any = true; if (v < 1f) full = false; if (any && !full) break }
@@ -674,11 +674,13 @@ object Compositor {
         val scale = step.toDouble()
         fun angleOf(s: de.photographics.core.doc.LayerEffects.Shadow) = if (s.useGlobalAngle) lightAngle else s.angle
         val dist by lazy { Effects.distanceToInside(a, w, h) }
+        // Rauschen an festen Dokumentkoordinaten (x0/y0 = linke obere Ecke in Ausgabepixeln)
+        fun FloatArray.noisy(amount: Double, salt: Int) = also { Effects.noise(it, w, h, amount, x0, y0, step, salt) }
         return buildList {
-            for (s in fx.dropShadows) add(Effects.dropShadow(a, w, h, s, angleOf(s), scale))
-            fx.outerGlow?.let { add(Effects.outerGlow(a, w, h, it, scale)) }
-            fx.innerGlow?.let { add(Effects.innerGlow(a, w, h, it, scale)) }
-            for (s in fx.innerShadows) add(Effects.innerShadow(a, w, h, s, angleOf(s), scale))
+            for ((k, s) in fx.dropShadows.withIndex()) add(Effects.dropShadow(a, w, h, s, angleOf(s), scale).noisy(s.noise, 11 + k))
+            fx.outerGlow?.let { add(Effects.outerGlow(a, w, h, it, scale).noisy(it.noise, 23)) }
+            fx.innerGlow?.let { add(Effects.innerGlow(a, w, h, it, scale).noisy(it.noise, 29)) }
+            for ((k, s) in fx.innerShadows.withIndex()) add(Effects.innerShadow(a, w, h, s, angleOf(s), scale).noisy(s.noise, 37 + k))
             for (s in fx.strokes) add(Effects.stroke(a, w, h, s, scale, dist))
             fx.satin?.let { add(Effects.satin(a, w, h, it, scale)) }
             fx.bevel?.let { b -> val (hi, lo) = Effects.bevel(a, w, h, b, if (b.useGlobalAngle) lightAngle else b.angle, scale); add(hi); add(lo) }
@@ -773,7 +775,7 @@ object Compositor {
                 val r = todo[i].second
                 val er = IntRect(r.left - margin, r.top - margin, r.right + margin, r.bottom + margin)
                 val (_, a) = fxContent(l, Area(er, step, angle))
-                val maps = fxMaps(fx, a, er.width, er.height, step, angle)
+                val maps = fxMaps(fx, a, er.width, er.height, step, angle, er.left, er.top)
                 // auf die Kachel zuschneiden und je vier Deckungen in ein ARGB-Wort packen
                 val ew = er.width
                 Array(cache.grids.size) { gi ->
@@ -851,7 +853,7 @@ object Compositor {
             val er = IntRect(r.left - margin, r.top - margin, r.right + margin, r.bottom + margin)
             val (_, ea) = fxContent(layer, Area(er, rect.step, rect.lightAngle))
             val ew = er.width
-            fxMaps(fx, ea, ew, er.height, rect.step, rect.lightAngle).map { e ->
+            fxMaps(fx, ea, ew, er.height, rect.step, rect.lightAngle, er.left, er.top).map { e ->
                 FloatArray(w * h).also { o -> for (y in 0 until h) System.arraycopy(e, (y + margin) * ew + margin, o, y * w, w) }
             }
         }

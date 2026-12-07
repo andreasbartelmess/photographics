@@ -1,10 +1,16 @@
 package de.photographics.app.ui
 
+import de.photographics.core.export.ExportFormat
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.Spacer
 import de.photographics.core.tr
 import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Cloud
@@ -22,7 +28,6 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.platform.LocalContext
-import androidx.print.PrintHelper
 import de.photographics.app.ai.AiPurpose
 import de.photographics.core.adjust.AdjParam
 import de.photographics.core.adjust.AdjustmentType
@@ -41,6 +46,8 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -90,12 +97,24 @@ import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Contrast
+import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.ColorLens
+import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import de.photographics.app.SliderPlacement
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -124,6 +143,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -154,6 +175,7 @@ import de.photographics.app.BarPosition
 import de.photographics.app.EditorViewModel
 import de.photographics.app.Side
 import de.photographics.app.ImageIO
+import de.photographics.app.withExport
 import de.photographics.app.Tool
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -162,7 +184,7 @@ internal val OPEN_TYPES = arrayOf(
     "image/*", "image/vnd.adobe.photoshop", "application/x-photoshop", "application/photoshop", "application/psd", "image/x-xcf", "application/octet-stream",
 )
 
-private enum class DialogKind { UNSAVED, FILL, EXPORT, NEW, IMAGE_SIZE, CANVAS_SIZE, COLOR, TEXT_COLOR, FEATHER, MODIFY_SELECTION, COLOR_RANGE, SHORTCUTS, AI_MODELS, SETTINGS, ASSIGN_PROFILE, CONVERT_PROFILE, TIFF_OPTIONS, BG_COLOR, BRUSH, SWATCHES, CROP_SIZE, ROTATE, NEW_GUIDE, GUIDE_LAYOUT }
+private enum class DialogKind { ACTIONS, UNSAVED, FILL, EXPORT, NEW, IMAGE_SIZE, CANVAS_SIZE, COLOR, TEXT_COLOR, FEATHER, MODIFY_SELECTION, COLOR_RANGE, SHORTCUTS, AI_MODELS, SETTINGS, RETOUCH, PRINT, ASSIGN_PROFILE, CONVERT_PROFILE, TIFF_OPTIONS, BG_COLOR, BRUSH, SWATCHES, CROP_SIZE, ROTATE, NEW_GUIDE, GUIDE_LAYOUT }
 
 /** Ab dieser Breite wird das Ebenen-Panel fest angedockt (Tablet quer, große Tablets hoch). */
 private val DOCK_WIDTH = 840.dp
@@ -176,9 +198,10 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
     val state by vm.state.collectAsStateWithLifecycle()
     val storedSettings by vm.settings.collectAsStateWithLifecycle()
     val settings = adjustSettings(storedSettings)
-    var settingsTab by remember { mutableStateOf(SettingsTab.APPEARANCE) }
+    var settingsTab by remember { mutableStateOf(SettingsTab.GENERAL) }
     val aiStatus by vm.ai.status.collectAsStateWithLifecycle()
     var layersOverlay by remember { mutableStateOf(false) }
+    var phoneLayout by remember { mutableStateOf(false) }
     var layersDocked by remember { mutableStateOf(true) }
     var fullscreen by remember { mutableStateOf(false) }
     var spacePressed by remember { mutableStateOf(false) }
@@ -192,6 +215,7 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
     }
     var adjustSheet by remember { mutableStateOf(false) }
     var galleryOpen by remember { mutableStateOf(false) }
+    var menuPage by remember { mutableStateOf(MenuPage.ROOT) }
     var galleryInitial by remember { mutableStateOf<List<de.photographics.core.filters.GalleryEffect>?>(null) }
     LaunchedEffect(state.galleryEditOpen) {
         state.galleryEditOpen?.let { galleryInitial = it; galleryOpen = true; vm.galleryEditOpened() }
@@ -200,6 +224,16 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
     var overflow by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val viewport = remember { ViewportState() }
+    // Ansicht (Zoom, Ausschnitt) je Reiter merken
+    val tabViews = remember { HashMap<Int, ViewportState.Snapshot>() }
+    var shownTab by remember { mutableIntStateOf(state.activeTabId) }
+    if (state.activeTabId != shownTab) {
+        tabViews[shownTab] = viewport.snapshot()
+        val back = tabViews.remove(state.activeTabId)
+        if (back != null) viewport.restore(back) else viewport.forget()
+        tabViews.keys.retainAll(state.tabs.map { it.id }.toSet())
+        shownTab = state.activeTabId
+    }
     val focus = remember { FocusRequester() }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -221,6 +255,20 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
     fun guarded(action: () -> Unit) {
         if (state.unsaved && state.hasDocument) { pendingReplace = action; dialog = DialogKind.UNSAVED } else action()
     }
+    /** Reiter schließen; ungespeichert → erst zu ihm wechseln und nachfragen (Speichern gilt dem angezeigten Dokument). */
+    fun requestCloseTab(id: Int) {
+        val t = state.tabs.firstOrNull { it.id == id }
+        val unsaved = if (id == state.activeTabId) state.unsaved else t?.unsaved == true
+        if (!unsaved) { vm.closeTab(id); return }
+        if (id != state.activeTabId) {
+            if (state.transform != null || state.textEdit != null || state.adjustEdit != null || state.cropRect != null || state.filterActive != null) {
+                scope.launch { snackbar.showSnackbar(tr("Erst die laufende Bearbeitung abschließen oder abbrechen.")) }
+                return
+            }
+            vm.switchTab(id)
+        }
+        pendingReplace = { vm.closeTab(id) }; dialog = DialogKind.UNSAVED
+    }
     val tiffLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/tiff")) { it?.let(vm::saveTiff) }
     val xcfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/x-xcf")) { it?.let(vm::saveXcf) }
     val paletteImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::importPalette) }
@@ -228,11 +276,14 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
     val paletteExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         uri?.let { vm.exportPalette(it, paletteExportExt) }
     }
-    val pngLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
-        uri?.let { vm.export(it, ImageIO.ExportFormat.PNG) }
-    }
-    val jpgLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/jpeg")) { uri ->
-        uri?.let { vm.export(it, ImageIO.ExportFormat.JPEG) }
+    val pngLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri -> uri?.let { vm.export(it) } }
+    val jpgLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/jpeg")) { uri -> uri?.let { vm.export(it) } }
+    val webpLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/webp")) { uri -> uri?.let { vm.export(it) } }
+    // Mehrere Dokumente: Zielordner wählen
+    var exportIds by remember { mutableStateOf<List<Int>>(emptyList()) }
+    val exportDirLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        val spec = vm.pendingExport
+        if (tree != null && spec != null && exportIds.isNotEmpty()) vm.exportTabs(tree, exportIds, spec)
     }
     val baseName = state.fileName.substringBeforeLast('.')
     val psdExt = if (state.preferPsb) "psb" else "psd"
@@ -278,10 +329,16 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
         if (adjustAsLayer || t == AdjustmentType.COLOR_LOOKUP) vm.addAdjustmentLayer(t) else runFilter(directAdjustmentSpec(t))
     }
 
-    fun print() {
-        vm.renderForPrint { bmp ->
-            PrintHelper(context).apply { scaleMode = PrintHelper.SCALE_MODE_FIT; colorMode = PrintHelper.COLOR_MODE_COLOR }
-                .printBitmap(tr("photographics – {0}", baseName), bmp)
+    fun print() { dialog = DialogKind.PRINT }
+
+    /** Seiten berechnen und an den Android-Druckdienst übergeben (Druckerwahl, Kopien, Papierfach dort). */
+    fun startPrint(o: de.photographics.core.print.PrintOptions) {
+        vm.updateSettings { it.copy(print = o) }
+        vm.renderPrintImages(o) { images ->
+            if (images.isEmpty()) return@renderPrintImages
+            val name = if (o.contactSheet && images.size > 1) tr("photographics – Kontaktabzug") else tr("photographics – {0}", baseName)
+            val pm = context.getSystemService(android.content.Context.PRINT_SERVICE) as android.print.PrintManager
+            pm.print(name, de.photographics.app.PhotoPrintAdapter(context, name, o, images), de.photographics.app.PhotoPrintAdapter.attributes(o, images.first().first))
         }
     }
 
@@ -297,6 +354,8 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
         val ctrl = e.isCtrlPressed || e.isMetaPressed
         val shift = e.isShiftPressed
         val alt = e.isAltPressed
+        // Photoshop: Alt+F9 = Aktionen
+        if (alt && !ctrl && e.key == Key.F9) { dialog = DialogKind.ACTIONS; return true }
         if (ctrl) {
             when (e.key) {
                 Key.Z -> if (shift) vm.redo() else vm.undo()
@@ -305,8 +364,8 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
                 Key.LeftBracket -> state.activeLayerId?.let { if (shift) vm.moveLayerToEdge(front = false) else vm.moveLayer(it, up = false) }
                 Key.Y -> if (shift) vm.toggleGamutWarning() else vm.toggleProof()
                 Key.S -> if (shift || !vm.save()) saveLauncher.launch("$baseName.$psdExt")
-                Key.O -> guarded { openLauncher.launch(OPEN_TYPES) }
-                Key.N -> if (shift) vm.addLayer() else guarded { dialog = DialogKind.NEW }
+                Key.O -> openLauncher.launch(OPEN_TYPES)
+                Key.N -> if (shift) vm.addLayer() else dialog = DialogKind.NEW
                 Key.A -> vm.selectAll()
                 Key.D -> vm.deselect()
                 Key.Backspace, Key.Delete -> vm.fillSelected(background = true)
@@ -317,7 +376,8 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
                 Key.J -> if (shift) vm.layerViaCut() else vm.layerViaCopy()
                 Key.E -> if (shift) dialog = DialogKind.EXPORT else vm.mergeDown()
                 // Photoshop: Strg+Alt+Umschalt+W = Exportieren als
-                Key.W -> if (alt && shift) dialog = DialogKind.EXPORT else return false
+                Key.W -> if (alt && shift) dialog = DialogKind.EXPORT else if (!alt && !shift) requestCloseTab(state.activeTabId) else return false
+                Key.Tab -> vm.cycleTab(if (shift) -1 else 1)
                 Key.G -> if (alt) vm.toggleClippingActive() else vm.groupActive()
                 Key.T -> vm.selectTool(Tool.TRANSFORM)
                 Key.P -> print()
@@ -414,13 +474,16 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
     BackHandler(enabled = activeSpec == null && state.adjustEdit != null) { vm.closeAdjustment() }
     BackHandler(enabled = activeSpec == null && state.fillEdit != null) { vm.closeFill(false) }
     BackHandler(enabled = activeSpec == null && state.transform != null) { vm.cancelTransform() }
-    BackHandler(enabled = activeSpec == null && layersOverlay) { layersOverlay = false }
+    // Auf dem Handy sind die Ebenen ein Bottom Sheet, das Zurück selbst behandelt (sonst doppelt → Startbildschirm)
+    BackHandler(enabled = activeSpec == null && layersOverlay && !phoneLayout) { layersOverlay = false }
     BackHandler(enabled = activeSpec == null && !layersOverlay && fullscreen) { fullscreen = false }
     // „Inhalt bearbeiten“: Zurück schließt den Inhalt (bei Änderungen mit Rückfrage)
     var askCloseContents by remember { mutableStateOf(false) }
     fun closeContents() { if (state.contentsUnsaved) askCloseContents = true else vm.closeSmartContents(apply = false) }
     BackHandler(enabled = !state.showStart && activeSpec == null && state.textEdit == null && state.adjustEdit == null && state.fillEdit == null &&
         state.transform == null && !layersOverlay && !fullscreen) { if (state.editingContentsOf != null) closeContents() else vm.showStartScreen(true) }
+    // Offenes Menü (Navigationsleiste) zuerst schließen; zuletzt registriert = hat Vorrang
+    BackHandler(enabled = drawer.isOpen || drawer.targetValue == DrawerValue.Open) { scope.launch { drawer.close() } }
     if (askCloseContents) AlertDialog(
         onDismissRequest = { askCloseContents = false },
         title = { Text(tr("Inhalt übernehmen?")) },
@@ -429,7 +492,7 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
         dismissButton = {
             Row {
                 TextButton(onClick = { askCloseContents = false }) { Text(tr("Abbrechen")) }
-                TextButton(onClick = { askCloseContents = false; vm.closeSmartContents(apply = false) }) { Text(tr("Verwerfen")) }
+                TextButton(onClick = { askCloseContents = false; vm.closeSmartContents(apply = false) }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(tr("Verwerfen")) }
             }
         },
     )
@@ -440,30 +503,37 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
     }
 
     // Automatische Sicherung vom letzten Mal (App beendet, ohne zu speichern): entscheiden lassen
-    state.recovery?.let { r ->
+    if (state.recoveries.isNotEmpty()) {
+        val list = state.recoveries
+        val fmt = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
         AlertDialog(
             onDismissRequest = {},
             icon = { Icon(Icons.Filled.Restore, null) },
             title = { Text(tr("Ungespeicherte Arbeit wiederherstellen?")) },
             text = {
-                Text(tr("„{0}“ ({1} × {2} px) wurde am {3} automatisch gesichert, aber nicht gespeichert.", r.name, r.width, r.height,
-                    java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(r.time))))
+                if (list.size == 1) list[0].let { r ->
+                    Text(tr("„{0}“ ({1} × {2} px) wurde am {3} automatisch gesichert, aber nicht gespeichert.", r.name, r.width, r.height, fmt.format(java.util.Date(r.time))))
+                } else Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    Text(tr("photographics wurde beendet, ohne zu speichern. Automatisch gesichert:"))
+                    for (r in list) Text("• " + tr("„{0}“ ({1} × {2} px), gesichert am {3}", r.name, r.width, r.height, fmt.format(java.util.Date(r.time))),
+                        style = MaterialTheme.typography.bodyMedium)
+                }
             },
             confirmButton = { Button(onClick = { vm.restoreRecovery() }) { Text(tr("Wiederherstellen")) } },
-            dismissButton = { TextButton(onClick = { vm.discardRecovery() }) { Text(tr("Verwerfen")) } },
+            dismissButton = { TextButton(onClick = { vm.discardRecovery() }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(tr("Verwerfen")) } },
         )
     }
 
     if (state.showStart) {
         StartScreen(
             recent = state.recent,
-            hasDocument = state.hasDocument && state.fileName != tr("Unbenannt") || state.canUndo,
+            hasDocument = state.hasDocument && state.fileName != tr("Unbenannt") || state.canUndo || state.tabs.size > 1,
             loadThumb = vm::loadRecentThumb,
-            onNew = { w, h, dpi -> guarded { vm.newDocument(w, h, transparent = false, dpi = dpi) } },
-            onCustomNew = { guarded { dialog = DialogKind.NEW } },
-            onOpen = { guarded { openLauncher.launch(OPEN_TYPES) } },
-            onGallery = { guarded { galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) } },
-            onOpenRecent = { guarded { vm.open(it.uri) } },
+            onNew = { w, h, dpi -> vm.newDocument(w, h, transparent = false, dpi = dpi) },
+            onCustomNew = { dialog = DialogKind.NEW },
+            onOpen = { openLauncher.launch(OPEN_TYPES) },
+            onGallery = { galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            onOpenRecent = { vm.open(it.uri) },
             onRemoveRecent = { vm.removeRecent(it.uri) },
             onContinue = { vm.showStartScreen(false) },
         )
@@ -478,6 +548,11 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
         // Andocken nur, wenn neben der Breite auch die Höhe reicht (Tablet, nicht Handy quer)
         val wide = screenWidth >= DOCK_WIDTH && maxHeight >= 520.dp
         val compact = screenWidth < 600.dp
+        // Smartphone hochkant: Werkzeuge unten statt Leiste an der Seite, Ebenen als Bottom Sheet
+        val phone = compact && maxHeight > maxWidth
+        // Handy quer: wenig Höhe → Werkzeugleiste nur mit Symbolen, damit alle Gruppen sichtbar bleiben
+        val lowHeight = maxHeight < 480.dp
+        SideEffect { phoneLayout = phone }
         val showDocked = wide && layersDocked && !fullscreen
         val layersVisible = if (wide) layersDocked else layersOverlay
 
@@ -498,23 +573,25 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
                         )
                         HorizontalDivider(Modifier.padding(vertical = 12.dp))
                         DrawerItem(Icons.Filled.Home, tr("Startbildschirm")) { closeDrawerThen { vm.showStartScreen(true) } }
-                        DrawerItem(Icons.Filled.Add, tr("Neues Dokument"), tr("Strg+N")) { closeDrawerThen { guarded { dialog = DialogKind.NEW } } }
-                        DrawerItem(Icons.Filled.FolderOpen, tr("Öffnen"), tr("Strg+O")) { closeDrawerThen { guarded { openLauncher.launch(OPEN_TYPES) } } }
+                        DrawerItem(Icons.Filled.Add, tr("Neues Dokument"), tr("Strg+N")) { closeDrawerThen { dialog = DialogKind.NEW } }
+                        DrawerItem(Icons.Filled.FolderOpen, tr("Öffnen"), tr("Strg+O")) { closeDrawerThen { openLauncher.launch(OPEN_TYPES) } }
                         DrawerItem(Icons.Filled.AddPhotoAlternate, tr("Platzieren …")) { closeDrawerThen { placeLauncher.launch(OPEN_TYPES) } }
+                        DrawerItem(Icons.Filled.Close, tr("Dokument schließen"), tr("Strg+W")) { closeDrawerThen { requestCloseTab(state.activeTabId) } }
                         HorizontalDivider(Modifier.padding(vertical = 12.dp))
                         Text(tr("Speichern & Ausgeben"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(16.dp, 0.dp, 16.dp, 8.dp))
                         if (state.saveTarget != null) DrawerItem(Icons.Filled.Save, tr("Speichern"), tr("Strg+S")) { closeDrawerThen { vm.save() } }
-                        DrawerItem(Icons.Filled.SaveAs, tr("Als PSD speichern …"), if (state.saveTarget != null) tr("Strg+⇧+S") else tr("Strg+S")) { closeDrawerThen { saveLauncher.launch("$baseName.$psdExt") } }
+                        DrawerItem(Icons.Filled.SaveAs, tr("Als PSD speichern …"), if (state.saveTarget != null) tr("Strg+Umschalt+S") else tr("Strg+S")) { closeDrawerThen { saveLauncher.launch("$baseName.$psdExt") } }
                         DrawerItem(Icons.Filled.Layers, tr("Als TIFF speichern …")) { closeDrawerThen { dialog = DialogKind.TIFF_OPTIONS } }
                         DrawerItem(Icons.Filled.Pets, tr("Als GIMP-Datei speichern (.xcf)")) { closeDrawerThen { xcfLauncher.launch("$baseName.xcf") } }
                         DrawerItem(Icons.Filled.Photo, tr("Exportieren als …"), tr("Strg+Umschalt+E")) { closeDrawerThen { dialog = DialogKind.EXPORT } }
                         DrawerItem(Icons.Filled.Gradient, tr("Farbtabelle exportieren (.cube)")) { closeDrawerThen { lutExportLauncher.launch("$baseName.cube") } }
                         DrawerItem(Icons.Filled.Print, tr("Drucken"), tr("Strg+P")) { closeDrawerThen { print() } }
+                        DrawerItem(Icons.Filled.AccountTree, tr("Aktionen"), tr("Alt+F9")) { closeDrawerThen { dialog = DialogKind.ACTIONS } }
                         HorizontalDivider(Modifier.padding(vertical = 12.dp))
                         DrawerItem(Icons.Filled.AutoAwesome, tr("KI-Modelle")) { closeDrawerThen { dialog = DialogKind.AI_MODELS } }
                         DrawerItem(Icons.Filled.Keyboard, tr("Gesten & Tastaturkürzel")) { closeDrawerThen { dialog = DialogKind.SHORTCUTS } }
                         DrawerItem(Icons.Filled.School, tr("Einführung")) { closeDrawerThen { vm.updateSettings { it.copy(introSeen = false) } } }
-                        DrawerItem(Icons.Filled.Settings, tr("Einstellungen")) { closeDrawerThen { settingsTab = SettingsTab.APPEARANCE; dialog = DialogKind.SETTINGS } }
+                        DrawerItem(Icons.Filled.Settings, tr("Einstellungen")) { closeDrawerThen { settingsTab = SettingsTab.GENERAL; dialog = DialogKind.SETTINGS } }
                     }
                 }
             },
@@ -526,14 +603,18 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
                             if (state.editingContentsOf != null) IconButton(onClick = { closeContents() }) { Icon(Icons.Filled.Close, tr("Inhalt schließen")) }
                             else IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Filled.Menu, tr("Menü")) }
                         },
+                        // Handy quer: flachere Titelleiste, Reiter als Liste im Titel
+                        expandedHeight = if (lowHeight) 52.dp else TopAppBarDefaults.TopAppBarExpandedHeight,
                         title = {
-                            Column {
+                            if (lowHeight && state.tabs.size > 1 && state.editingContentsOf == null) {
+                                DocTabTitle(state, onSelect = vm::switchTab, onClose = { requestCloseTab(it) }, onNew = { vm.showStartScreen(true) })
+                            } else Column {
                                 // Punkt = ungespeicherte Änderungen
                                 Text((if (state.unsaved) "• " else "") + state.fileName, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 state.editingContentsOf?.let { parent ->
                                     Text(tr("Inhalt eines Smartobjekts in „{0}“", parent), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
                                 }
-                                if (!compact && state.editingContentsOf == null) Text(
+                                if (!compact && !lowHeight && state.editingContentsOf == null) Text(
                                     tr("{0} × {1} px", state.docWidth, state.docHeight) +
                                         " · ${state.docProfileName}" + (if (state.bitDepth == 16) tr(" · 16 Bit") else "") +
                                         (if (state.proofOn) tr(" · Proof: {0}", state.proofLabel) else "") +
@@ -557,65 +638,92 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
                             ) { Icon(Icons.Filled.Layers, tr("Ebenen")) }
                             Box {
                                 IconButton(onClick = { overflow = true }) { Icon(Icons.Filled.MoreVert, tr("Weitere Optionen")) }
-                                DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
-                                    fun go(action: () -> Unit) { overflow = false; action() }
-                                    MenuHeader(tr("Bild"))
-                                    Item(tr("Bildgröße …"), tr("Strg+Alt+I"), Icons.Filled.PhotoSizeSelectLarge) { go { dialog = DialogKind.IMAGE_SIZE } }
-                                    Item(tr("Arbeitsfläche …"), tr("Strg+Alt+C"), Icons.Filled.AspectRatio) { go { dialog = DialogKind.CANVAS_SIZE } }
-                                    // RGB-Profile passen nicht zu Graustufen-Dokumenten (erst Modus › RGB-Farbe)
-                                    if (!state.grayscale) {
-                                        Item(tr("Profil zuweisen …"), icon = Icons.Filled.Style) { go { dialog = DialogKind.ASSIGN_PROFILE } }
-                                        Item(tr("In Profil umwandeln …"), icon = Icons.Filled.Palette) { go { dialog = DialogKind.CONVERT_PROFILE } }
+                                // Erste Ebene: Kategorien wie eine Menüleiste; ein Eintrag öffnet seine Befehle (Zurück-Zeile oben)
+                                DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false; menuPage = MenuPage.ROOT }, modifier = Modifier.widthIn(min = 260.dp)) {
+                                    fun go(action: () -> Unit) { overflow = false; menuPage = MenuPage.ROOT; action() }
+                                    when (menuPage) {
+                                        MenuPage.ROOT -> {
+                                            SubmenuItem(tr("Bild"), Icons.Filled.Image) { menuPage = MenuPage.IMAGE }
+                                            SubmenuItem(tr("Bearbeiten"), Icons.Filled.Edit) { menuPage = MenuPage.EDIT }
+                                            SubmenuItem(tr("Auswahl"), Icons.Filled.SelectAll) { menuPage = MenuPage.SELECT }
+                                            SubmenuItem(tr("Ansicht"), Icons.Filled.Visibility) { menuPage = MenuPage.VIEW }
+                                            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                                            Item(tr("Drucken …"), tr("Strg+P"), Icons.Filled.Print) { go { print() } }
+                                            Item(tr("Aktionen …"), tr("Alt+F9"), Icons.Filled.AccountTree) { go { dialog = DialogKind.ACTIONS } }
+                                        }
+                                        MenuPage.IMAGE -> {
+                                            MenuBack(tr("Bild")) { menuPage = MenuPage.ROOT }
+                                        Item(tr("Bildgröße …"), tr("Strg+Alt+I"), Icons.Filled.PhotoSizeSelectLarge) { go { dialog = DialogKind.IMAGE_SIZE } }
+                                        Item(tr("Arbeitsfläche …"), tr("Strg+Alt+C"), Icons.Filled.AspectRatio) { go { dialog = DialogKind.CANVAS_SIZE } }
+                                            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                                        // RGB-Profile passen nicht zu Graustufen-Dokumenten (erst Modus › RGB-Farbe)
+                                        if (!state.grayscale) {
+                                            Item(tr("Profil zuweisen …"), icon = Icons.Filled.Style) { go { dialog = DialogKind.ASSIGN_PROFILE } }
+                                            Item(tr("In Profil umwandeln …"), icon = Icons.Filled.Palette) { go { dialog = DialogKind.CONVERT_PROFILE } }
+                                        }
+                                        Item(if (state.grayscale) tr("Modus: RGB-Farbe") else tr("Modus: Graustufen"), icon = Icons.Filled.Contrast) { go { vm.setGrayscale(!state.grayscale) } }
+                                        Item(if (state.bitDepth == 16) tr("Modus: 8 Bit/Kanal") else tr("Modus: 16 Bit/Kanal"), icon = Icons.Filled.HighQuality) { go { vm.setBitDepth(if (state.bitDepth == 16) 8 else 16) } }
+                                        Item(tr("Farbeinstellungen …"), icon = Icons.Filled.ColorLens) { go { settingsTab = SettingsTab.COLOR; dialog = DialogKind.SETTINGS } }
+                                            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                                        Item(tr("Freistellen"), "C", Icons.Filled.Crop) { go { vm.selectTool(Tool.CROP) } }
+                                        Item(tr("Nach rechts drehen"), icon = Icons.Filled.Rotate90DegreesCw) { go { vm.rotate(true) } }
+                                        Item(tr("Nach links drehen"), icon = Icons.Filled.Rotate90DegreesCcw) { go { vm.rotate(false) } }
+                                        Item(tr("Horizontal spiegeln"), icon = Icons.Filled.Flip) { go { vm.flip(true) } }
+                                        Item(tr("Vertikal spiegeln"), icon = Icons.Filled.Flip, iconRotation = 90f) { go { vm.flip(false) } }
+                                        Item(tr("Drehen um Winkel …"), icon = Icons.Filled.Straighten) { go { dialog = DialogKind.ROTATE } }
+                                            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                                        Item(tr("Auf Hintergrund reduzieren"), icon = Icons.Filled.Layers) { go { vm.flatten() } }
+                                        }
+                                        MenuPage.EDIT -> {
+                                            MenuBack(tr("Bearbeiten")) { menuPage = MenuPage.ROOT }
+                                        Item(tr("Frei transformieren"), tr("Strg+T"), Icons.Filled.Transform) { go { vm.selectTool(Tool.TRANSFORM) } }
+                                            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                                        Item(tr("Fläche füllen …"), tr("Umschalt+F5"), Icons.Filled.FormatColorFill) { go { dialog = DialogKind.FILL } }
+                                        Item(tr("Inhaltsbasiert füllen"), icon = Icons.Filled.AutoFixHigh) { go { vm.contentAwareFill() } }
+                                        Item(tr("KI-Füllen (Auswahl entfernen)"), icon = Icons.Filled.AutoAwesome) { go { vm.aiFillSelection() } }
+                                        Item(tr("Retusche-Ebenen …"), icon = Icons.Filled.Face) { go { dialog = DialogKind.RETOUCH } }
+                                        }
+                                        MenuPage.SELECT -> {
+                                            MenuBack(tr("Auswahl")) { menuPage = MenuPage.ROOT }
+                                        Item(tr("Alles auswählen"), tr("Strg+A"), Icons.Filled.SelectAll) { go { vm.selectAll() } }
+                                        Item(tr("Auswahl aufheben"), tr("Strg+D"), Icons.Filled.Deselect) { go { vm.deselect() } }
+                                        Item(tr("Auswahl umkehren"), tr("Strg+Umschalt+I"), Icons.Filled.FlipToBack) { go { vm.invertSelection() } }
+                                            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                                        Item(tr("Motiv"), icon = Icons.Filled.Person) { go { vm.selectByModel(de.photographics.core.ai.AiPurpose.SUBJECT) } }
+                                        Item(tr("Himmel"), icon = Icons.Filled.Cloud) { go { vm.selectByModel(de.photographics.core.ai.AiPurpose.SKY) } }
+                                        Item(tr("Farbbereich …"), icon = Icons.Filled.Colorize) { go { dialog = DialogKind.COLOR_RANGE } }
+                                            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                                        Item(tr("Auswahl verändern …"), icon = Icons.Filled.OpenInFull) { go { if (state.hasSelection) dialog = DialogKind.MODIFY_SELECTION else vm.modifySelection(de.photographics.core.selection.SelectionModifyKind.EXPAND, 0, false) } }
+                                        Item(tr("Weiche Auswahlkante …"), icon = Icons.Filled.BlurOn) { go { dialog = DialogKind.FEATHER } }
+                                        }
+                                        MenuPage.VIEW -> {
+                                            MenuBack(tr("Ansicht")) { menuPage = MenuPage.ROOT }
+                                        CheckItem(tr("Farbproof"), tr("Strg+Y"), state.proofOn) { go { vm.toggleProof() } }
+                                        CheckItem(tr("Farbumfang-Warnung"), tr("Strg+Umschalt+Y"), state.gamutWarning) { go { vm.toggleGamutWarning() } }
+                                            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                                        CheckItem(tr("Lineale"), tr("Strg+R"), settings.showRulers) { go { vm.updateSettings { it.copy(showRulers = !it.showRulers) } } }
+                                        CheckItem(tr("Hilfslinien"), tr("Strg+;"), settings.showGuides) { go { vm.updateSettings { it.copy(showGuides = !it.showGuides) } } }
+                                        CheckItem(tr("Ausrichten"), tr("Strg+Umschalt+;"), settings.snap) { go { vm.updateSettings { it.copy(snap = !it.snap) } } }
+                                        CheckItem(tr("Intelligente Hilfslinien"), null, settings.smartGuides) { go { vm.updateSettings { it.copy(smartGuides = !it.smartGuides) } } }
+                                            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                                        Item(tr("Neue Hilfslinie …"), icon = Icons.Filled.HorizontalRule) { go { dialog = DialogKind.NEW_GUIDE } }
+                                        Item(tr("Hilfslinienlayout …"), icon = Icons.Filled.GridOn) { go { dialog = DialogKind.GUIDE_LAYOUT } }
+                                        Item(tr("Hilfslinien löschen"), icon = Icons.Filled.Clear) { go { vm.clearGuides() } }
+                                            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                                        Item(tr("Proof einrichten …"), icon = Icons.Filled.Palette) { go { settingsTab = SettingsTab.PROOF; dialog = DialogKind.SETTINGS } }
+                                        Item(tr("Arbeitsbereich …"), icon = Icons.Filled.Dashboard) { go { settingsTab = SettingsTab.WORKSPACE; dialog = DialogKind.SETTINGS } }
+                                            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                                        Item(tr("Vollbild"), "F", Icons.Filled.Fullscreen) { go { fullscreen = true } }
+                                        }
                                     }
-                                    Item(if (state.grayscale) tr("Modus: RGB-Farbe") else tr("Modus: Graustufen"), icon = Icons.Filled.Tune) { go { vm.setGrayscale(!state.grayscale) } }
-                                    Item(if (state.bitDepth == 16) tr("Modus: 8 Bit/Kanal") else tr("Modus: 16 Bit/Kanal"), icon = Icons.Filled.Tune) { go { vm.setBitDepth(if (state.bitDepth == 16) 8 else 16) } }
-                                    Item(tr("Farbeinstellungen …"), icon = Icons.Filled.Tune) { go { settingsTab = SettingsTab.COLOR; dialog = DialogKind.SETTINGS } }
-                                    Item(tr("Freistellen"), "C", Icons.Filled.Crop) { go { vm.selectTool(Tool.CROP) } }
-                                    Item(tr("Nach rechts drehen"), icon = Icons.Filled.Rotate90DegreesCw) { go { vm.rotate(true) } }
-                                    Item(tr("Nach links drehen"), icon = Icons.Filled.Rotate90DegreesCcw) { go { vm.rotate(false) } }
-                                    Item(tr("Horizontal spiegeln"), icon = Icons.Filled.Flip) { go { vm.flip(true) } }
-                                    Item(tr("Vertikal spiegeln"), icon = Icons.Filled.Flip, iconRotation = 90f) { go { vm.flip(false) } }
-                                    Item(tr("Drehen um Winkel …"), icon = Icons.Filled.Straighten) { go { dialog = DialogKind.ROTATE } }
-                                    Item(tr("Auf Hintergrund reduzieren"), icon = Icons.Filled.Layers) { go { vm.flatten() } }
-                                    HorizontalDivider()
-                                    MenuHeader(tr("Bearbeiten"))
-                                    Item(tr("Frei transformieren"), tr("Strg+T"), Icons.Filled.Transform) { go { vm.selectTool(Tool.TRANSFORM) } }
-                                    Item(tr("Fläche füllen …"), "⇧F5", Icons.Filled.FormatColorFill) { go { dialog = DialogKind.FILL } }
-                                    Item(tr("Inhaltsbasiert füllen"), icon = Icons.Filled.AutoFixHigh) { go { vm.contentAwareFill() } }
-                                    Item(tr("KI-Füllen (Auswahl entfernen)"), icon = Icons.Filled.AutoAwesome) { go { vm.aiFillSelection() } }
-                                    HorizontalDivider()
-                                    MenuHeader(tr("Auswahl"))
-                                    Item(tr("Alles auswählen"), tr("Strg+A"), Icons.Filled.SelectAll) { go { vm.selectAll() } }
-                                    Item(tr("Auswahl aufheben"), tr("Strg+D"), Icons.Filled.Deselect) { go { vm.deselect() } }
-                                    Item(tr("Auswahl umkehren"), tr("Strg+⇧+I"), Icons.Filled.FlipToBack) { go { vm.invertSelection() } }
-                                    Item(tr("Motiv"), icon = Icons.Filled.Person) { go { vm.selectByModel(de.photographics.core.ai.AiPurpose.SUBJECT) } }
-                                    Item(tr("Himmel"), icon = Icons.Filled.Cloud) { go { vm.selectByModel(de.photographics.core.ai.AiPurpose.SKY) } }
-                                    Item(tr("Farbbereich …"), icon = Icons.Filled.Colorize) { go { dialog = DialogKind.COLOR_RANGE } }
-                                    Item(tr("Auswahl verändern …"), icon = Icons.Filled.Tune) { go { if (state.hasSelection) dialog = DialogKind.MODIFY_SELECTION else vm.modifySelection(de.photographics.core.selection.SelectionModifyKind.EXPAND, 0, false) } }
-                                    Item(tr("Weiche Auswahlkante …"), icon = Icons.Filled.BlurOn) { go { dialog = DialogKind.FEATHER } }
-                                    HorizontalDivider()
-                                    MenuHeader(tr("Ansicht"))
-                                    CheckItem(tr("Farbproof"), tr("Strg+Y"), state.proofOn) { go { vm.toggleProof() } }
-                                    CheckItem(tr("Farbumfang-Warnung"), tr("Strg+⇧+Y"), state.gamutWarning) { go { vm.toggleGamutWarning() } }
-                                    CheckItem(tr("Lineale"), tr("Strg+R"), settings.showRulers) { go { vm.updateSettings { it.copy(showRulers = !it.showRulers) } } }
-                                    CheckItem(tr("Hilfslinien"), tr("Strg+;"), settings.showGuides) { go { vm.updateSettings { it.copy(showGuides = !it.showGuides) } } }
-                                    CheckItem(tr("Ausrichten"), tr("Strg+⇧+;"), settings.snap) { go { vm.updateSettings { it.copy(snap = !it.snap) } } }
-                                    CheckItem(tr("Intelligente Hilfslinien"), null, settings.smartGuides) { go { vm.updateSettings { it.copy(smartGuides = !it.smartGuides) } } }
-                                    Item(tr("Neue Hilfslinie …"), icon = Icons.Filled.HorizontalRule) { go { dialog = DialogKind.NEW_GUIDE } }
-                                    Item(tr("Hilfslinienlayout …"), icon = Icons.Filled.GridOn) { go { dialog = DialogKind.GUIDE_LAYOUT } }
-                                    Item(tr("Hilfslinien löschen"), icon = Icons.Filled.Clear) { go { vm.clearGuides() } }
-                                    Item(tr("Proof einrichten …"), icon = Icons.Filled.Palette) { go { settingsTab = SettingsTab.PROOF; dialog = DialogKind.SETTINGS } }
-                                    Item(tr("Arbeitsbereich …"), icon = Icons.Filled.Dashboard) { go { settingsTab = SettingsTab.WORKSPACE; dialog = DialogKind.SETTINGS } }
-                                    Item(tr("Vollbild"), "F", Icons.Filled.Fullscreen) { go { fullscreen = true } }
-                                    HorizontalDivider()
-                                    Item(tr("Drucken …"), tr("Strg+P"), Icons.Filled.Print) { go { print() } }
                                 }
                             }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                     )
                 },
-                snackbarHost = { SnackbarHost(snackbar) },
+                // Handy: Hinweise über der Werkzeugleiste (in der Bildfläche), sonst unten im Fenster
+                snackbarHost = { if (!phone) SnackbarHost(snackbar) },
             ) { padding ->
                 val rail: @Composable () -> Unit = {
                     ToolRail(
@@ -627,44 +735,48 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
                         onSwapColors = vm::swapColors,
                         onResetColors = vm::resetColors,
                         onSwatches = { dialog = DialogKind.SWATCHES },
-                        showLabels = settings.toolLabels,
+                        showLabels = settings.toolLabels && !lowHeight,
+                        dense = lowHeight,
                     )
                 }
                 val dockedLayers: @Composable () -> Unit = {
-                    if (showDocked) LayersPanel(
-                        state, vm, width = settings.layersWidth.dp,
-                        onAddAdjustment = { adjustAsLayer = true; adjustSheet = true },
-                    )
+                    if (showDocked) Row {
+                        val line: @Composable () -> Unit = { androidx.compose.material3.VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
+                        if (settings.layersSide != Side.LEFT) line()
+                        LayersPanel(
+                            state, vm, width = settings.layersWidth.dp,
+                            onAddAdjustment = { adjustAsLayer = true; adjustSheet = true },
+                        )
+                        if (settings.layersSide == Side.LEFT) line()
+                    }
                 }
                 val layersLeft = settings.layersSide == Side.LEFT
-                Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-                    // Reihenfolge nach Einstellungen: Werkzeugleiste außen, Ebenen innen, wenn beide auf einer Seite
-                    if (settings.toolbarSide == Side.LEFT) rail()
-                    if (layersLeft) dockedLayers()
-                    Box(Modifier.weight(1f).fillMaxSize()) {
+                val canvasBox: @Composable (Modifier) -> Unit = { boxModifier -> Column(boxModifier) {
+                    if (state.tabs.size > 1 && !lowHeight) DocTabStrip(state, onSelect = vm::switchTab, onClose = { requestCloseTab(it) }, onNew = { vm.showStartScreen(true) })
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
                         CanvasArea(
                             state, vm, viewport, spacePressed, Modifier.fillMaxSize(), keys = keyMods,
-                            sliders = settings.quickSliders, optionsAtBottom = settings.optionsBar == BarPosition.BOTTOM,
+                            sliders = if (phone) SliderPlacement.HIDDEN else settings.quickSliders, optionsAtBottom = settings.optionsBar == BarPosition.BOTTOM,
                             showRulers = settings.showRulers, showGuides = settings.showGuides,
                             contextMenu = { close ->
                                 fun go(action: () -> Unit) { close(); action() }
                                 Item(tr("Rückgängig"), tr("Strg+Z")) { go { vm.undo() } }
-                                Item(tr("Wiederholen"), tr("Strg+⇧+Z")) { go { vm.redo() } }
+                                Item(tr("Wiederholen"), tr("Strg+Umschalt+Z")) { go { vm.redo() } }
                                 HorizontalDivider()
                                 Item(tr("Ausschneiden"), tr("Strg+X")) { go { vm.cut() } }
                                 Item(tr("Kopieren"), tr("Strg+C")) { go { vm.copy() } }
-                                Item(tr("Auf eine Ebene reduziert kopieren"), tr("Strg+⇧+C")) { go { vm.copy(merged = true) } }
+                                Item(tr("Auf eine Ebene reduziert kopieren"), tr("Strg+Umschalt+C")) { go { vm.copy(merged = true) } }
                                 if (de.photographics.core.editor.Clipboard.clip != null) {
                                     Item(tr("Einfügen"), tr("Strg+V")) { go { vm.paste() } }
-                                    Item(tr("An Originalposition einfügen"), tr("Strg+⇧+V")) { go { vm.paste(inPlace = true) } }
+                                    Item(tr("An Originalposition einfügen"), tr("Strg+Umschalt+V")) { go { vm.paste(inPlace = true) } }
                                 }
                                 HorizontalDivider()
                                 if (state.hasSelection) {
                                     Item(tr("Auswahl aufheben"), tr("Strg+D")) { go { vm.deselect() } }
-                                    Item(tr("Auswahl umkehren"), tr("Strg+⇧+I")) { go { vm.invertSelection() } }
+                                    Item(tr("Auswahl umkehren"), tr("Strg+Umschalt+I")) { go { vm.invertSelection() } }
                                     Item(tr("Ebene durch Kopie"), tr("Strg+J")) { go { vm.layerViaCopy() } }
-                                    Item(tr("Ebene durch Ausschneiden"), tr("Strg+⇧+J")) { go { vm.layerViaCut() } }
-                                    Item(tr("Fläche füllen …"), "⇧F5") { go { dialog = DialogKind.FILL } }
+                                    Item(tr("Ebene durch Ausschneiden"), tr("Strg+Umschalt+J")) { go { vm.layerViaCut() } }
+                                    Item(tr("Fläche füllen …"), tr("Umschalt+F5")) { go { dialog = DialogKind.FILL } }
                                     Item(tr("Inhaltsbasiert füllen")) { go { vm.contentAwareFill() } }
                                     Item(tr("KI-Füllen")) { go { vm.aiFillSelection() } }
                                     Item(tr("Löschen"), tr("Entf")) { go { vm.clearSelected() } }
@@ -673,20 +785,27 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
                                 }
                                 HorizontalDivider()
                                 Item(tr("Frei transformieren"), tr("Strg+T")) { go { vm.selectTool(Tool.TRANSFORM) } }
-                                Item(tr("Neue Ebene"), tr("Strg+⇧+N")) { go { vm.addLayer() } }
+                                Item(tr("Neue Ebene"), tr("Strg+Umschalt+N")) { go { vm.addLayer() } }
                                 Item(tr("Einpassen"), tr("Strg+0")) { go { viewport.fit() } }
                             },
                         )
 
-                        ToolOptionsBar(
+                        if (!phone) ToolOptionsBar(
                             state, vm,
                             onFeatherClick = { dialog = DialogKind.FEATHER },
                             onFillClick = { dialog = DialogKind.FILL },
                             onManageAi = { dialog = DialogKind.AI_MODELS },
                             onBrushSettings = { dialog = DialogKind.BRUSH },
                             onTargetSize = { dialog = DialogKind.CROP_SIZE },
-                            modifier = Modifier.align(if (settings.optionsBar == BarPosition.TOP) Alignment.TopCenter else Alignment.BottomCenter)
-                                .padding(12.dp, 12.dp, 12.dp, if (settings.optionsBar == BarPosition.TOP) 12.dp else 76.dp),
+                            onRetouchLayers = { dialog = DialogKind.RETOUCH },
+                            modifier = if (lowHeight) Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                            else Modifier.align(if (settings.optionsBar == BarPosition.TOP) Alignment.TopCenter else Alignment.BottomCenter)
+                                .padding(
+                                    start = 12.dp + (if (settings.showRulers) 20.dp else 0.dp), end = 12.dp,
+                                    top = 12.dp + (if (settings.showRulers && settings.optionsBar == BarPosition.TOP) 20.dp else 0.dp),
+                                    bottom = if (settings.optionsBar == BarPosition.TOP) 12.dp else 76.dp,
+                                ),
+                            attached = lowHeight,
                         )
                         if (state.busy) {
                             val p = state.progress
@@ -706,8 +825,20 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
                             ) { Icon(Icons.Filled.FullscreenExit, tr("Vollbild beenden")) }
                         }
 
+                        if (phone) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 56.dp))
+                        // Laufende Aktionsaufnahme: oben mittig, antippen beendet
+                        RecordingChip(vm, Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
+                        // Handy: Ebenen-Chip mit Anzahl unten rechts auf der Bildfläche
+                        if (phone && !fullscreen) AssistChip(
+                            onClick = { layersOverlay = true },
+                            label = { Text(state.layers.size.toString()) },
+                            leadingIcon = { Icon(Icons.Filled.Layers, tr("Ebenen"), Modifier.size(18.dp)) },
+                            colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
+                        )
+
                         val panelModifier = Modifier.align(if (!wide) Alignment.BottomCenter else if (layersLeft) Alignment.BottomStart else Alignment.BottomEnd)
-                            .padding(16.dp).widthIn(max = if (wide) 420.dp else 640.dp)
+                            .padding(if (phone) 8.dp else 16.dp).widthIn(max = if (wide) 420.dp else 640.dp)
                         val spec = activeSpec
                         val adj = state.adjustEdit
                         val text = state.textEdit
@@ -742,7 +873,7 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
                         }
 
                         // Ebenen als modales Side Sheet auf schmalen Bildschirmen
-                        if (!wide && layersOverlay) {
+                        if (!wide && !phone && layersOverlay) {
                             Box(
                                 Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)).clickable(
                                     interactionSource = remember { MutableInteractionSource() }, indication = null,
@@ -750,7 +881,7 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
                             )
                         }
                         androidx.compose.animation.AnimatedVisibility(
-                            visible = !wide && layersOverlay,
+                            visible = !wide && !phone && layersOverlay,
                             enter = slideInHorizontally { if (layersLeft) -it else it },
                             exit = slideOutHorizontally { if (layersLeft) -it else it },
                             modifier = Modifier.align(if (layersLeft) Alignment.CenterStart else Alignment.CenterEnd).fillMaxHeight(),
@@ -763,9 +894,50 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
                                 onAddAdjustment = { adjustAsLayer = true; adjustSheet = true },
                             )
                         }
+                }
+                } }
+                if (phone) Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+                    canvasBox(Modifier.weight(1f).fillMaxWidth())
+                    if (!fullscreen) {
+                        HorizontalDivider()
+                        ToolOptionsBar(
+                            state, vm,
+                            onFeatherClick = { dialog = DialogKind.FEATHER },
+                            onFillClick = { dialog = DialogKind.FILL },
+                            onManageAi = { dialog = DialogKind.AI_MODELS },
+                            onBrushSettings = { dialog = DialogKind.BRUSH },
+                            onTargetSize = { dialog = DialogKind.CROP_SIZE },
+                            onRetouchLayers = { dialog = DialogKind.RETOUCH },
+                            modifier = Modifier.fillMaxWidth(),
+                            docked = true,
+                        )
+                        PhoneToolBar(
+                            state,
+                            lastTool = { g -> lastTools[g] ?: g.tools.first() },
+                            onTool = { vm.selectTool(it) },
+                            onColorClick = { dialog = DialogKind.COLOR },
+                            onBgColorClick = { dialog = DialogKind.BG_COLOR },
+                            onSwapColors = vm::swapColors,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
+                } else Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+                    // Reihenfolge nach Einstellungen: Werkzeugleiste außen, Ebenen innen, wenn beide auf einer Seite
+                    if (settings.toolbarSide == Side.LEFT) rail()
+                    if (layersLeft) dockedLayers()
+                    canvasBox(Modifier.weight(1f).fillMaxSize())
                     if (!layersLeft) dockedLayers()
                     if (settings.toolbarSide == Side.RIGHT) rail()
+                }
+                if (phone && layersOverlay) ModalBottomSheet(
+                    onDismissRequest = { layersOverlay = false },
+                    // Gleich ganz offen: halb geöffnet wäre nur eine Ebene zu sehen
+                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                ) {
+                    LayersPanel(
+                        state, vm, modifier = Modifier.fillMaxHeight(0.7f).navigationBarsPadding(), width = screenWidth,
+                        onAddAdjustment = { layersOverlay = false; adjustAsLayer = true; adjustSheet = true },
+                    )
                 }
             }
         }
@@ -799,7 +971,7 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
             dismissButton = {
                 Row {
                     TextButton(onClick = { dialog = null; pendingReplace = null }) { Text(tr("Abbrechen")) }
-                    TextButton(onClick = { val action = pendingReplace; pendingReplace = null; dialog = null; action?.invoke() }) { Text(tr("Verwerfen")) }
+                    TextButton(onClick = { val action = pendingReplace; pendingReplace = null; dialog = null; action?.invoke() }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(tr("Verwerfen")) }
                 }
             },
         )
@@ -841,14 +1013,33 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
             onDismiss = { dialog = null },
         )
         DialogKind.EXPORT -> ExportDialog(
-            state.docWidth, state.docHeight, settings.exportJpeg, settings.jpegQuality, settings.exportToSrgb,
-            showSrgb = !state.docProfileIsSrgb,
-            onConfirm = { jpeg, q, w, h, srgb ->
-                vm.updateSettings { it.copy(exportJpeg = jpeg, jpegQuality = q, exportToSrgb = srgb) }
-                vm.exportSize = w to h
+            state, settings,
+            onRequestThumbs = vm::requestTabThumbs,
+            onSavePresets = { list -> vm.updateSettings { it.copy(exportPresets = list) } },
+            onExport = { ids, spec ->
+                vm.updateSettings { it.withExport(spec) }
+                vm.pendingExport = spec
                 dialog = null
-                if (jpeg) jpgLauncher.launch("$baseName.jpg") else pngLauncher.launch("$baseName.png")
+                if (ids.size == 1 && ids[0] == state.activeTabId) {
+                    val file = "$baseName${spec.suffix}.${spec.format.ext}"
+                    when (spec.format) {
+                        ExportFormat.JPEG -> jpgLauncher.launch(file)
+                        ExportFormat.PNG -> pngLauncher.launch(file)
+                        ExportFormat.WEBP -> webpLauncher.launch(file)
+                    }
+                } else { exportIds = ids; exportDirLauncher.launch(null) }
             },
+            onDismiss = { dialog = null },
+        )
+        DialogKind.ACTIONS -> ActionsScreen(vm, hasImage = !state.showStart && state.docWidth > 0, onClose = { dialog = null })
+        DialogKind.PRINT -> PrintDialog(
+            state, settings.print, onRequestThumbs = { vm.requestTabThumbs(900) }, onImportIcc = { iccLauncher.launch(arrayOf("*/*")) },
+            onPrint = { o -> dialog = null; startPrint(o) }, onDismiss = { dialog = null },
+        )
+        DialogKind.RETOUCH -> RetouchDialog(
+            state.docWidth, state.docHeight,
+            helpersVisible = state.layers.firstOrNull { it.depth == 0 && it.isGroup && it.name == de.photographics.core.editor.RETOUCH_HELPERS }?.visible,
+            onFrequency = vm::addFrequencySeparation, onDodgeBurn = vm::addDodgeBurnLayer, onHelpers = vm::toggleRetouchHelpers,
             onDismiss = { dialog = null },
         )
         DialogKind.TIFF_OPTIONS -> TiffOptionsDialog(settings.tiffCompression, settings.tiffLayers,
@@ -881,16 +1072,47 @@ fun EditorScreen(vm: EditorViewModel, adjustSettings: (de.photographics.app.AppS
 private fun DrawerItem(icon: ImageVector, label: String, shortcut: String? = null, onClick: () -> Unit) {
     NavigationDrawerItem(
         icon = { Icon(icon, null) },
-        label = { Text(label) },
-        badge = shortcut?.let { { Text(it, style = MaterialTheme.typography.labelMedium) } },
+        label = { Text(label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+        badge = shortcut?.takeIf { hasKeyboard() }?.let { { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false) } },
         selected = false,
         onClick = onClick,
     )
 }
 
+private enum class MenuPage { ROOT, IMAGE, EDIT, SELECT, VIEW }
+
+/** Tastenkürzel nur zeigen, wenn eine Tastatur angeschlossen ist – auf dem Handy wären sie nur Ballast. */
+@Composable
+private fun hasKeyboard(): Boolean = androidx.compose.ui.platform.LocalConfiguration.current.keyboard != android.content.res.Configuration.KEYBOARD_NOKEYS
+
+@Composable
+private fun Shortcut(text: String) = Text(
+    text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 24.dp, end = 4.dp),
+)
+
+@Composable
+private fun SubmenuItem(label: String, icon: ImageVector, onClick: () -> Unit) = DropdownMenuItem(
+    text = { Text(label) },
+    leadingIcon = { Icon(icon, null) },
+    trailingIcon = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
+    onClick = onClick,
+)
+
+/** Kopfzeile einer Untermenü-Seite: Zurück zur Kategorienliste. */
+@Composable
+private fun MenuBack(title: String, onBack: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(title, style = MaterialTheme.typography.titleSmall, color = headingColor) },
+        leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Zurück")) },
+        onClick = onBack,
+    )
+    HorizontalDivider(Modifier.padding(bottom = 4.dp))
+}
+
 @Composable
 private fun MenuHeader(text: String) = Text(
-    text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+    text, style = MaterialTheme.typography.labelLarge, color = headingColor,
     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
 )
 
@@ -898,7 +1120,7 @@ private fun MenuHeader(text: String) = Text(
 private fun CheckItem(label: String, shortcut: String?, checked: Boolean, onClick: () -> Unit) = DropdownMenuItem(
     text = { Text(label) },
     leadingIcon = { Icon(if (checked) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank, null) },
-    trailingIcon = shortcut?.let { { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
+    trailingIcon = shortcut?.takeIf { hasKeyboard() }?.let { { Shortcut(it) } },
     onClick = onClick,
 )
 
@@ -906,7 +1128,7 @@ private fun CheckItem(label: String, shortcut: String?, checked: Boolean, onClic
 private fun Item(label: String, shortcut: String? = null, icon: ImageVector? = null, iconRotation: Float = 0f, onClick: () -> Unit) = DropdownMenuItem(
     text = { Text(label) },
     leadingIcon = icon?.let { { Icon(it, null, Modifier.rotate(iconRotation)) } },
-    trailingIcon = shortcut?.let { { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
+    trailingIcon = shortcut?.takeIf { hasKeyboard() }?.let { { Shortcut(it) } },
     onClick = onClick,
 )
 
@@ -923,8 +1145,11 @@ private fun AdjustmentsSheet(
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-            Text(tr("Korrekturen"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+        // Breite Bildschirme (Tablet): zwei Spalten statt einer langen Liste
+        BoxWithConstraints {
+        val cols = if (maxWidth >= 560.dp) 2 else 1
+        Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp)) {
+            Text(tr("Korrekturen"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 12.dp))
             SingleChoiceSegmentedButtonRow(Modifier.padding(horizontal = 24.dp).fillMaxWidth()) {
                 SegmentedButton(asLayer, { onModeChange(true) }, SegmentedButtonDefaults.itemShape(0, 2)) { Text(tr("Als Einstellungsebene"), maxLines = 1, softWrap = false) }
                 SegmentedButton(!asLayer, { onModeChange(false) }, SegmentedButtonDefaults.itemShape(1, 2)) { Text(tr("Direkt anwenden"), maxLines = 1, softWrap = false) }
@@ -932,58 +1157,53 @@ private fun AdjustmentsSheet(
             Text(
                 if (asLayer) tr("Nicht-destruktiv: jederzeit änderbar, mit Maske, bleibt in der PSD erhalten.") else tr("Verändert die Pixel der aktiven Ebene."),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
+                modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 8.dp),
             )
-            if (asLayer) {
-                ListItem(
-                    headlineContent = { Text(tr("Volltonfarbe")) },
-                    leadingContent = { Icon(Icons.Filled.FormatColorFill, null) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    modifier = Modifier.clickable { onFill(false) }.padding(horizontal = 8.dp),
-                )
-                ListItem(
-                    headlineContent = { Text(tr("Verlauf")) },
-                    leadingContent = { Icon(Icons.Filled.Gradient, null) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    modifier = Modifier.clickable { onFill(true) }.padding(horizontal = 8.dp),
-                )
+            val adjust = buildList<Triple<String, ImageVector, () -> Unit>> {
+                if (asLayer) {
+                    add(Triple(tr("Volltonfarbe"), Icons.Filled.FormatColorFill) { onFill(false) })
+                    add(Triple(tr("Verlauf"), Icons.Filled.Gradient) { onFill(true) })
+                }
+                for (t in AdjustmentType.entries) add(Triple(t.label, t.icon) { onAdjustment(t) })
             }
-            for (t in AdjustmentType.entries) {
-                ListItem(
-                    headlineContent = { Text(t.label) },
-                    leadingContent = { Icon(t.icon, null) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    modifier = Modifier.clickable { onAdjustment(t) }.padding(horizontal = 8.dp),
-                )
-            }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            ListItem(
-                headlineContent = { Text(tr("Filtergalerie …")) },
-                supportingContent = { Text(tr("Künstlerische Effekte mit Vorschau, mehrere nacheinander")) },
-                leadingContent = { Icon(Icons.Filled.AutoAwesome, null) },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                modifier = Modifier.clickable { onGallery() }.padding(horizontal = 8.dp),
-            )
+            SheetGrid(adjust, cols) { (label, icon, act), m -> SheetEntry(label, null, icon, act, m) }
+            HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
+            SheetEntry(tr("Filtergalerie …"), tr("Künstlerische Effekte mit Vorschau, mehrere nacheinander"), Icons.Filled.AutoAwesome, onGallery,
+                Modifier.padding(horizontal = 12.dp).fillMaxWidth())
             for ((group, specs) in FilterSpecs.groupBy { it.group }) {
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                Text(group, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
-                for (spec in specs) SpecItem(spec, onFilter)
+                Text(group, style = MaterialTheme.typography.titleSmall, color = headingColor,
+                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 4.dp))
+                SheetGrid(specs, cols) { spec, m ->
+                    SheetEntry(spec.label, if (spec.params.isEmpty()) tr("Wird direkt angewendet") else spec.params.joinToString { it.label }, spec.icon, { onFilter(spec) }, m)
+                }
             }
+        }
         }
     }
 }
 
+/** Einträge in [cols] Spalten, zeilenweise. */
 @Composable
-private fun SpecItem(spec: FilterSpec, onPick: (FilterSpec) -> Unit) {
-    ListItem(
-        headlineContent = { Text(spec.label) },
-        supportingContent = {
-            Text(if (spec.params.isEmpty()) tr("Wird direkt angewendet") else spec.params.joinToString { it.label }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        },
-        leadingContent = { Icon(spec.icon, null) },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.clickable { onPick(spec) }.padding(horizontal = 8.dp),
-    )
+private fun <T> SheetGrid(items: List<T>, cols: Int, entry: @Composable (T, Modifier) -> Unit) =
+    Column(Modifier.padding(horizontal = 12.dp)) {
+        for (row in items.chunked(cols)) Row(Modifier.fillMaxWidth()) {
+            for (it in row) entry(it, Modifier.weight(1f))
+            repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+
+/** Ein Eintrag im Korrekturen-Blatt: Symbol, Name, optional eine Zeile Erklärung. */
+@Composable
+private fun SheetEntry(label: String, detail: String?, icon: ImageVector, onClick: () -> Unit, modifier: Modifier) = Row(
+    modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    Spacer(Modifier.width(16.dp))
+    Column(Modifier.weight(1f)) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 @Composable

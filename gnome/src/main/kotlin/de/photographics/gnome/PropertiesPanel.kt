@@ -154,10 +154,11 @@ class PropertiesPanel(private val onClosed: () -> Unit) {
 
     /** Filter mit Live-Vorschau. */
     fun showFilter(spec: FilterSpec, c: Controller) {
-        reset(spec.label) { apply -> c.filterFinish(apply, spec.label) }
+        var last = spec.defaults
+        reset(spec.label) { apply -> c.filterFinish(apply, spec.label, de.photographics.core.actions.ActionCommands.filterStep(spec.id, last)) }
         compareWith = c
         if (spec.params.isEmpty()) content.append(Label(tr("Keine Einstellungen")).apply { addCssClass("dim-label") })
-        params(spec.params) { v -> c.filterPreview(spec.build(v)) }
+        params(spec.params) { v -> last = v; c.filterPreview(spec.build(v)) }
         c.filterPreview(spec.build(FloatArray(spec.params.size) { spec.params[it].default }))
     }
 
@@ -181,9 +182,10 @@ class PropertiesPanel(private val onClosed: () -> Unit) {
     fun showDirectAdjustment(t: AdjustmentType, c: Controller) {
         val def = t.createDefault()
         val ps = def.params().map { it.toFilterParam() }
-        reset(t.label) { apply -> c.filterFinish(apply, t.label) }
+        var last = def
+        reset(t.label) { apply -> c.filterFinish(apply, t.label, de.photographics.core.actions.ActionCommands.adjustStep(last)) }
         compareWith = c
-        params(ps) { v -> c.filterPreview(AdjustmentFilter(def.withValues(v))) }
+        params(ps) { v -> last = def.withValues(v); c.filterPreview(AdjustmentFilter(last)) }
         c.filterPreview(AdjustmentFilter(def))
     }
 

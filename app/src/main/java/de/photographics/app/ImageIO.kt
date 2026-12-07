@@ -1,6 +1,7 @@
 package de.photographics.app
 
 import de.photographics.core.tr
+import de.photographics.core.export.ExportFormat
 import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -241,14 +242,17 @@ object ImageIO {
         return bmp
     }
 
-    enum class ExportFormat(val mime: String, val ext: String) { PNG("image/png", "png"), JPEG("image/jpeg", "jpg") }
-
     /** [width]/[height]: Zielgröße (kleiner = verkleinern), [quality] nur für JPEG (1..100). */
     fun export(cr: ContentResolver, uri: Uri, doc: Document, format: ExportFormat, toSrgb: Boolean, quality: Int = 92, width: Int = doc.width, height: Int = doc.height) {
         val bmp = renderBitmap(doc, flattenOnWhite = format == ExportFormat.JPEG, toSrgb = toSrgb, width = width, height = height)
         try {
             cr.openOutputStream(uri, "wt")?.use { out ->
-                val fmt = if (format == ExportFormat.PNG) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+                val fmt = when (format) {
+                    ExportFormat.PNG -> Bitmap.CompressFormat.PNG
+                    ExportFormat.JPEG -> Bitmap.CompressFormat.JPEG
+                    ExportFormat.WEBP -> if (android.os.Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY
+                        else @Suppress("DEPRECATION") Bitmap.CompressFormat.WEBP
+                }
                 if (!bmp.compress(fmt, quality, out)) throw IOException(tr("Export fehlgeschlagen"))
             } ?: throw IOException(tr("Export nicht möglich"))
         } finally {

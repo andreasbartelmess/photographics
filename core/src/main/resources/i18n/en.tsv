@@ -275,13 +275,13 @@ Pinsel kleiner / größer	Smaller / larger brush
 Deckkraft 10 … 100 %	Opacity 10 … 100 %
 Leertaste halten	Hold space
 Ansicht verschieben	Pan the view
-Strg+Z / Strg+⇧Z	Ctrl+Z / Ctrl+⇧Z
+Strg+Z / Strg+Umschalt+Z	Ctrl+Z / Ctrl+Shift+Z
 Rückgängig / Wiederholen	Undo / Redo
-Strg+Y / Strg+⇧Y	Ctrl+Y / Ctrl+⇧Y
+Strg+Y / Strg+Umschalt+Y	Ctrl+Y / Ctrl+Shift+Y
 Farbproof / Farbumfang-Warnung	Proof colors / Gamut warning
 Strg+S / Strg+O / Strg+N	Ctrl+S / Ctrl+O / Ctrl+N
 Speichern / Öffnen / Neu	Save / Open / New
-Strg+A / Strg+D / Strg+⇧I	Ctrl+A / Ctrl+D / Ctrl+⇧I
+Strg+A / Strg+D / Strg+Umschalt+I	Ctrl+A / Ctrl+D / Ctrl+Shift+I
 Alles / Aufheben / Auswahl umkehren	All / Deselect / Invert selection
 Strg+J / Strg+E	Ctrl+J / Ctrl+E
 Ebene durch Kopie / Auf eine Ebene reduzieren	Layer via copy / Merge down
@@ -294,7 +294,7 @@ Panels / Vollbild / Auswahl löschen	Panels / Full screen / Delete selection
 Vorder- und Hintergrundfarbe tauschen / Schwarz-Weiß	Swap foreground and background color / Black and white
 Strg+Alt+G	Ctrl+Alt+G
 Schnittmaske erstellen / zurückwandeln	Create / release clipping mask
-Strg+R / Strg+; / Strg+⇧+;	Ctrl+R / Ctrl+; / Ctrl+⇧+;
+Strg+R / Strg+; / Strg+Umschalt+;	Ctrl+R / Ctrl+; / Ctrl+Shift+;
 Lineale / Hilfslinien / Ausrichten ein-aus	Rulers / Guides / Snap on-off
 Alt+Entf / Strg+Entf	Alt+Del / Ctrl+Del
 Mit Vordergrund- / Hintergrundfarbe füllen	Fill with foreground / background color
@@ -354,19 +354,19 @@ Strg+A	Ctrl+A
 Auswahl aufheben	Deselect
 Strg+D	Ctrl+D
 Auswahl umkehren	Invert selection
-Strg+⇧+I	Ctrl+⇧+I
+Strg+Umschalt+I	Ctrl+Shift+I
 Weiche Auswahlkante …	Feather selection …
 Ansicht	View
 Farbproof	Proof colors
 Strg+Y	Ctrl+Y
 Farbumfang-Warnung	Gamut warning
-Strg+⇧+Y	Ctrl+⇧+Y
+Strg+Umschalt+Y	Ctrl+Shift+Y
 Lineale	Rulers
 Strg+R	Ctrl+R
 Hilfslinien	Guides
 Strg+;	Ctrl+;
 Ausrichten	Snap
-Strg+⇧+;	Ctrl+⇧+;
+Strg+Umschalt+;	Ctrl+Shift+;
 Intelligente Hilfslinien	Smart guides
 Neue Hilfslinie …	New guide …
 Hilfslinienlayout …	Guide layout …
@@ -375,14 +375,14 @@ Arbeitsbereich …	Workspace …
 Vollbild	Full screen
 Drucken …	Print …
 Strg+Z	Ctrl+Z
-Strg+⇧+Z	Ctrl+⇧+Z
+Strg+Umschalt+Z	Ctrl+Shift+Z
 Ebene durch Kopie	Layer via copy
 Strg+J	Ctrl+J
 KI-Füllen	AI fill
 Löschen	Delete
 Entf	Del
 Neue Ebene	New layer
-Strg+⇧+N	Ctrl+⇧+N
+Strg+Umschalt+N	Ctrl+Shift+N
 Strg+0	Ctrl+0
 Vollbild beenden	Exit full screen
 Als Einstellungsebene	As adjustment layer
@@ -594,7 +594,7 @@ Größe/Deckkraft	Size/opacity
 Die Schnellregler am Bildrand lassen sich mit dem Daumen der freien Hand bedienen.	The quick sliders at the edge of the image can be operated with the thumb of your free hand.
 Farbproof anzeigen	Show proof colors
 Strg+Y – simuliert die gewählte Ausgabe auf dem Bildschirm	Ctrl+Y – simulates the chosen output on screen
-Strg+⇧+Y – markiert Farben, die sich nicht drucken lassen	Ctrl+⇧+Y – marks colors that can't be printed
+Strg+Umschalt+Y – markiert Farben, die sich nicht drucken lassen	Ctrl+Shift+Y – marks colors that can't be printed
 Zu simulierende Bedingung	Condition to simulate
 Eigene ICC-Profile	Custom ICC profiles
 Noch keine Profile – z. B. das Profil Ihrer Druckerei (FOGRA, PSO) oder Ihres Fotodruckers hinzufügen.	No profiles yet – add, for example, the profile of your print shop (FOGRA, PSO) or your photo printer.
@@ -1298,11 +1298,11 @@ Strg+X	Ctrl+X
 Kopieren	Copy
 Strg+C	Ctrl+C
 Auf eine Ebene reduziert kopieren	Copy Merged
-Strg+⇧+C	Ctrl+⇧+C
+Strg+Umschalt+C	Ctrl+Shift+C
 Strg+V	Ctrl+V
 An Originalposition einfügen	Paste in Place
-Strg+⇧+V	Ctrl+⇧+V
-Strg+⇧+J	Ctrl+⇧+J
+Strg+Umschalt+V	Ctrl+Shift+V
+Strg+Umschalt+J	Ctrl+Shift+J
 Tippen setzt Ecken · auf den Startpunkt tippen schließt · Umschalt: 45°	Tap to set corners · tap the start point to close · Shift: 45°
 Letzte Ecke entfernen	Remove last corner
 Kein Pixel ausgewählt.	No pixels are selected.
@@ -1578,7 +1578,7 @@ Linie ziehen, um zu messen	Drag a line to measure
 Bild drehen, sodass die Linie waagerecht bzw. senkrecht wird (Eingabe)	Rotate the image so the line becomes horizontal or vertical (Enter)
 Klicken: vergrößern · Alt+Klick: verkleinern · Rahmen ziehen: Bereich einpassen	Click: zoom in · Alt+click: zoom out · drag a rectangle: zoom to area
 Als PSD speichern …	Save as PSD …
-Strg+⇧+S	Ctrl+⇧+S
+Strg+Umschalt+S	Ctrl+Shift+S
 Speichern fehlgeschlagen: {0}	Saving failed: {0}
 Ungespeicherte Arbeit wiederherstellen?	Restore unsaved work?
 „{0}“ ({1} × {2} px) wurde am {3} automatisch gesichert, aber nicht gespeichert.	“{0}” ({1} × {2} px) was backed up automatically on {3} but not saved.
@@ -1656,7 +1656,6 @@ Rand …	Border …
 Abrunden …	Smooth …
 Erweitern …	Expand …
 Verkleinern …	Contract …
-Breite (px)	Width (px)
 Effekt am Arbeitsflächenrand anwenden	Apply effect at canvas bounds
 Ins Bild klicken: Farbe aufnehmen. Umschalt fügt hinzu, Alt zieht ab.	Click into the image to sample a color. Shift adds, Alt subtracts.
 Farben im sichtbaren Bild statt nur in der aktiven Ebene suchen	Look for colors in the visible image instead of only the active layer
@@ -1811,7 +1810,6 @@ Biegung (%)	Bend (%)
 Horizontale Verzerrung (%)	Horizontal distortion (%)
 Vertikale Verzerrung (%)	Vertical distortion (%)
 Motiv auswählen	Select Subject
-Motiv	Subject
 Kein Motiv gefunden.	No subject found.
 Trennt das Hauptmotiv vom Hintergrund, mit feinen Rändern wie Haaren. Rechnet mit 1024 × 1024 Pixeln.	Separates the main subject from the background, with fine edges such as hair. Works at 1024 × 1024 pixels.
 Hauptmotiv per KI auswählen (Auswahl › Motiv)	Select the main subject with AI (Select › Subject)
@@ -1820,9 +1818,6 @@ Himmel auswählen	Select Sky
 Himmel	Sky
 MIT (xiongzhu666)	MIT (xiongzhu666)
 Erkennt den Himmel, auch hinter Ästen und zwischen Bergen. Rechnet mit 320 × 320 Pixeln.	Detects the sky, also behind branches and between mountains. Works at 320 × 320 pixels.
-Auswahl	Selection
-Ebenenmaske	Layer Mask
-Neue Ebene	New Layer
 Neue Ebene mit Ebenenmaske	New Layer with Layer Mask
 Auswählen und maskieren	Select and Mask
 Auswählen und maskieren …	Select and Mask …
@@ -1830,19 +1825,14 @@ Auswählen und maskieren …	Select and Mask …
 Auf Schwarz	On Black
 Auf Weiß	On White
 Laufende Ameisen	Marching Ants
-Ansicht	View
 Auswahl durch das Hauptmotiv ersetzen, danach verfeinern	Replace the selection with the main subject, then refine it
 Kantenerkennung	Edge Detection
-Radius (px)	Radius (px)
 Smartradius	Smart Radius
 Globale Verbesserungen	Global Refinements
-Abrunden	Smooth
 Weiche Kante (px)	Feather (px)
 Kontrast (%)	Contrast (%)
 Kante verschieben (%)	Shift Edge (%)
-Ausgabe	Output Settings
 Farben dekontaminieren	Decontaminate Colors
-Stärke (%)	Amount (%)
 Ausgabe in	Output To
 Zuerst eine Auswahl erstellen (z. B. Auswahl › Motiv).	Make a selection first (e.g. Select › Subject).
 KI-Auswahl fehlgeschlagen: {0}	AI selection failed: {0}
@@ -1966,3 +1956,364 @@ Photoshop-Großformat (PSB)	Photoshop Large Document (PSB)
 Früheren Wert verwenden	Use Legacy
 Sättigung der Filterfarbe	Filter color saturation
 Helligkeit der Filterfarbe	Filter color lightness
+Farbaufnahme	Color Sampler
+{0} × {1} px · 1 Ebene	{0} × {1} px · 1 layer
+Umschalt+F5	Shift+F5
+S / J / Umschalt+J	S / J / Shift+J
+R / Umschalt+R / O / Umschalt+O	R / Shift+R / O / Shift+O
+Strg+E	Ctrl+E
+Ein Smartobjekt lässt sich nicht direkt bemalen – erst rastern oder den Inhalt bearbeiten.	A smart object can't be painted on directly – rasterize it or edit its contents first.
+Eine Textebene lässt sich nicht direkt bemalen – erst rastern.	A text layer can't be painted on directly – rasterize it first.
+Eine Formebene lässt sich nicht direkt bemalen – erst rastern.	A shape layer can't be painted on directly – rasterize it first.
+Eine Füllebene lässt sich nicht direkt bemalen – erst rastern oder auf ihrer Maske malen.	A fill layer can't be painted on directly – rasterize it or paint on its mask.
+Eine Einstellungsebene hat keine Pixel – auf ihrer Maske malen.	An adjustment layer has no pixels – paint on its mask.
+Auf einer Gruppe lässt sich nicht malen – eine Ebene darin auswählen.	You can't paint on a group – select a layer inside it.
+Auf dieser Ebene kann nicht gemalt werden.	You can't paint on this layer.
+Grafikkarte an	Graphics card on
+Grafikkarte aus	Graphics card off
+Leisten, Ebenen-Panel, Schnellregler	Toolbars, layers panel, quick sliders
+An	On
+Akzentfarben passend zum Hintergrundbild des Geräts	Accent colors matching the device's wallpaper
+Gilt für Tablets und das Querformat. Im Hochformat auf dem Handy liegen die Werkzeuge unten.	Applies to tablets and landscape. In portrait on a phone, the tools are at the bottom.
+Zurück	Back
+Wiederherstellen fehlgeschlagen: {0}	Restoring failed: {0}
+Weiteres Dokument	Another document
+Dokument schließen	Close document
+Erst die laufende Bearbeitung abschließen oder abbrechen.	Finish or cancel the current edit first.
+„{0}“ ist schon geöffnet.	“{0}” is already open.
+Strg+W	Ctrl+W
+Werkzeug wählen	Choose tool
+Web (2048 px, JPEG)	Web (2048 px, JPEG)
+Soziale Medien (1080 px)	Social media (1080 px)
+Volle Größe, beste Qualität	Full size, best quality
+PNG mit Transparenz	PNG with transparency
+WebP für Websites	WebP for websites
+Export fehlgeschlagen: {0}	Export failed: {0}
+Der Ordner ist nicht verfügbar.	The folder is not available.
+Exportieren: {0}	Exporting: {0}
+{0} Bilder exportiert.	{0} images exported.
+{0} Bilder exportiert, fehlgeschlagen: {1}	{0} images exported, failed: {1}
+Bilder ({0} von {1})	Images ({0} of {1})
+Nur aktuelles	Current only
+Eigene Einstellungen	Custom settings
+Vorgabe	Preset
+Lange Kante	Long edge
+Maßstab	Scale
+Lange Kante (px)	Long edge (px)
+{0} × {1} px → {2} × {3} px	{0} × {1} px → {2} × {3} px
+kleinere Bilder werden nicht vergrößert	smaller images are not enlarged
+Zusatz zum Dateinamen	File name suffix
+{0} Bilder exportieren …	Export {0} images …
+Alle	All
+Ziehen zum Umsortieren	Drag to reorder
+Frequenztrennung	Frequency separation
+Abwedeln und Nachbelichten	Dodge and burn
+Hilfsebenen	Helper layers
+Schwarzweiß-Hilfe	Black & white helper
+Kontrast-Hilfe	Contrast helper
+Dafür muss eine Pixelebene aktiv sein – oder „Sichtbares Bild“ wählen.	A pixel layer must be active for this – or choose “Visible image”.
+Weiß hellt auf, Schwarz dunkelt ab (X tauscht die Farben). Deckkraft 8 %.	White lightens, black darkens (X swaps the colors). Opacity 8 %.
+Retusche-Ebenen	Retouching layers
+Retusche-Ebenen …	Retouching layers …
+Sichtbares Bild	Visible image
+Aktive Ebene	Active layer
+Leere Ebene im Modus Weiches Licht. Mit Weiß aufhellen, mit Schwarz abdunkeln, bei 5–10 % Deckkraft; der Radiergummi nimmt zurück.	Empty layer in Soft Light mode. Paint with white to lighten and black to darken at 5–10 % opacity; the eraser takes it back.
+Schwarzweiß und eine starke Kontrastkurve ganz oben machen Flecken und unruhige Helligkeit sichtbar. Vor dem Export ausblenden.	Black & white and a strong contrast curve at the top reveal blemishes and uneven brightness. Hide them before exporting.
+Ausblenden	Hide
+Einblenden	Show
+Trennt die Struktur (hohe Frequenzen) von Farbe und Ton (tiefe Frequenzen). Poren und Fältchen auf „Struktur“ mit Kopierstempel oder Reparatur-Pinsel bearbeiten, Flecken und Übergänge auf „Farbe & Ton“ glätten.	Separates texture (high frequencies) from color and tone (low frequencies). Work on pores and fine lines on “Texture” with the clone stamp or healing brush; smooth blotches and transitions on “Color & tone”.
+Größer, wenn Hautstruktur noch in „Farbe & Ton“ zu sehen ist.	Increase it if skin texture is still visible in “Color & tone”.
+Frequenztrennung angelegt: Struktur und Farbe & Ton sind getrennte Ebenen.	Frequency separation created: texture and color & tone are separate layers.
+Farbe & Ton	Color & tone
+10 × 15 cm (Foto)	4 × 6 in (photo)
+13 × 18 cm (Foto)	5 × 7 in (photo)
+20 × 30 cm (Foto)	8 × 12 in (photo)
+{0} Bilder	{0} images
+Druckerprofil „{0}“ ließ sich nicht laden – es wird sRGB gedruckt.	Printer profile “{0}” could not be loaded – printing in sRGB.
+Zu wenig Speicher für den Druck.	Not enough memory to print.
+photographics – Kontaktabzug	photographics – contact sheet
+Bilder	Images
+Dieses Bild	This image
+Kontaktabzug ({0})	Contact sheet ({0})
+Papier	Paper
+Automatisch	Automatic
+Hoch	Portrait
+Quer	Landscape
+Rand	Margin
+{0} mm	{0} mm
+{0} dpi	{0} dpi
+Druckgröße {0} · {1} ppi	Print size {0} · {1} ppi
+Passt bei dieser Auflösung nicht aufs Papier – wird verkleinert.	Doesn't fit the paper at this resolution – it will be scaled down.
+Nur {0} ppi im Druck – das Bild kann unscharf wirken.	Only {0} ppi in print – the image may look soft.
+Drucker verwaltet die Farben (sRGB)	Printer manages colors (sRGB)
+Druckerprofil	Printer profile
+Rendering Intent	Rendering intent
+Im Druckertreiber das Farbmanagement ausschalten, sonst werden die Farben doppelt umgerechnet.	Turn off color management in the printer driver, or the colors will be converted twice.
+Marken und Beschriftung	Marks and caption
+Schnittmarken	Crop marks
+Bildanzahl unten	Image count at the bottom
+Name, Größe und Auflösung	Name, size and resolution
+Papierformat	Paper size
+Geöffnete Dokumente	Open documents
+Schnappschuss {0}	Snapshot {0}
+Zu wenig Speicher für einen Schnappschuss.	Not enough memory for a snapshot.
+Schnappschuss {0} angelegt – zum Vergleichen gedrückt halten.	Snapshot {0} created – press and hold to compare.
+Noch kein Schnappschuss – im Protokoll einen anlegen.	No snapshot yet – create one in History.
+Vorher: {0}	Before: {0}
+Vorher/Nachher (gedrückt halten)	Before/after (press and hold)
+Schnappschüsse	Snapshots
+Schnappschuss anlegen	Create snapshot
+Ein Schnappschuss hält den jetzigen Stand fest – zum Vergleichen oder als neues Dokument.	A snapshot keeps the current state – to compare against or to open as a new document.
+Schritte	Steps
+Ausgangszustand	Starting state
+Noch keine Bearbeitungsschritte.	No edits yet.
+Schnappschuss umbenennen	Rename snapshot
+Vergleichen (gedrückt halten)	Compare (press and hold)
+Als neues Dokument öffnen	Open as new document
+Für Web und Geräte ohne Farbmanagement	For the web and devices without colour management
+Skalieren nach	Scale by
+Ergebnis	Result
+Zusatz am Dateinamen	File name suffix
+Als Vorgabe sichern …	Save as preset …
+Datei	File
+nicht vergrößert	not enlarged
+Als Vorgabe sichern	Save as preset
+Sichern	Save
+Stapelexport	Batch export
+Dateien hinzufügen …	Add files …
+Geöffnetes Bild	Open image
+Noch keine Bilder – Dateien hinzufügen oder Bilder öffnen.	No images yet – add files or open images.
+Bilder für den Stapelexport	Images for batch export
+Zielordner	Destination folder
+Nicht gewählt	Not chosen
+Wählen …	Choose …
+Vorhandene Dateien ersetzen	Replace existing files
+Sonst wird eine Nummer angehängt	Otherwise a number is appended
+Ziel	Destination
+Bitte einen Zielordner wählen.	Please choose a destination folder.
+{0} Bilder exportiert nach {1}	{0} images exported to {1}
+{0} exportiert, {1} fehlgeschlagen	{0} exported, {1} failed
+{0} von {1}: {2}	{0} of {1}: {2}
+Stapelexport …	Batch export …
+Nur RGB-Druckerprofile – „{0}“ ist {1}. Es wird sRGB gedruckt.	RGB printer profiles only – “{0}” is {1}. Printing in sRGB.
+Alle geöffneten Bilder auf einer Seite	All open images on one page
+Rand (mm)	Margin (mm)
+Druckgröße	Print size
+Auf Seite einpassen	Fit to page
+Dokumentauflösung ({0} dpi)	Document resolution ({0} dpi)
+Im Druck	Printed
+ICC-Profil aus Datei …	ICC profile from file …
+ICC-Profile	ICC profiles
+Nur RGB-Druckerprofile lassen sich verwenden.	Only RGB printer profiles can be used.
+Unbekannter Verweis „{0}“	Unknown reference “{0}”
+Aktionen	Actions
+Ablauf	Process
+Ja	Yes
+Nein	No
+Ergebnis ins Bild	Result to image
+Korrektur	Adjustment
+Auf Seitenverhältnis zuschneiden	Crop to aspect ratio
+Spiegeln	Flip
+Farbtiefe	Bit depth
+Auto-Farbton	Auto Tone
+Auto-Kontrast	Auto Contrast
+Ebenenmischer	Layer mixer
+Einstellungsebene: {0}	Adjustment layer: {0}
+Unbekannter Filter „{0}“	Unknown filter “{0}”
+Lange Kante {0} px	Long edge {0} px
+Kurze Kante {0} px	Short edge {0} px
+Breite {0} px	Width {0} px
+Höhe {0} px	Height {0} px
+auch vergrößern	also enlarge
+Rand {0} px	Border {0} px
+Rand {0} %	Border {0} %
+Auf {0} : {1} erweitern	Extend to {0} : {1}
+an Ausrichtung anpassen	match orientation
+{0} Bit	{0} bit
+Einstellungsebene · {0} %	Adjustment layer · {0} %
+wird zum offenen Bild	becomes the open image
+Quadratisch	Square
+Lange Kante größer als	Long edge larger than
+Lange Kante kleiner als	Long edge smaller than
+Hat Transparenz	Has transparency
+Graustufenbild	Grayscale image
+Dateiname enthält	File name contains
+Größe nach	Size by
+Kurze Kante	Short edge
+Breite × Höhe	Width × height
+Nie vergrößern	Never enlarge
+Erweitern um	Extend by
+Rand in Pixel	Border in pixels
+Rand in Prozent	Border in percent
+Seitenverhältnis	Aspect ratio
+Feste Größe	Fixed size
+Rand (% der langen Kante)	Border (% of long edge)
+An Ausrichtung anpassen	Match orientation
+8 Bit	8 bit
+16 Bit	16 bit
+Beschneiden (%)	Clip (%)
+Ordner (leer = neben dem Bild)	Folder (empty = next to the image)
+Dateiname	File name
+Wenn	If
+Modus (oben)	Mode (top)
+Deckkraft oben (%)	Top opacity (%)
+Als Ebenen behalten	Keep as layers
+„{0}“ braucht eine aktive Pixelebene.	“{0}” needs an active pixel layer.
+Unbekannter Filter „{0}“ übersprungen.	Unknown filter “{0}” skipped.
+„In Profil umwandeln“ übersprungen: Graustufenbild.	“Convert to Profile” skipped: grayscale image.
+Unbekannter Schritt „{0}“ übersprungen.	Unknown step “{0}” skipped.
+„{0}“ braucht eine aktive Pixelebene oder ein Smartobjekt.	“{0}” needs an active pixel layer or a smart object.
+Aktionsdatei Version {0} wird nicht unterstützt.	Action file version {0} is not supported.
+Verzweigungen in „{0}“ (als Kette geschrieben)	Branches in “{0}” (written as a chain)
+Web-Export (2048 px)	Web export (2048 px)
+Instagram 4:5 mit Rand	Instagram 4:5 with border
+Für den Bildschirm schärfen	Sharpen for screen
+Schwarzweiß mit Kontrast	Black & white with contrast
+Orton-Effekt (Glühen)	Orton effect (glow)
+Hoch-/Querformat getrennt exportieren	Export portrait/landscape separately
+Standardaktionen	Default actions
+Aktion „{0}“	Action “{0}”
+Eigene Aktionen	My actions
+Kein Zielordner für den Export – im Knoten einen Ordner eintragen oder das Bild zuerst speichern.	No destination folder for the export – enter a folder in the node or save the image first.
+Rückgängig (Strg+Z)	Undo (Ctrl+Z)
+Wiederholen (Strg+Umschalt+Z)	Redo (Ctrl+Shift+Z)
+Knoten hinzufügen (Tab)	Add node (Tab)
+Knoten	Node
+Aktion bearbeiten	Edit action
+Automatisch anordnen	Arrange automatically
+Alles zeigen (F)	Show all (F)
+Vom Ausgang ziehen: verbinden · ins Leere ziehen: neuer Knoten · Leerfläche ziehen: verschieben · Strg+Mausrad: Zoom · Entf: löschen	Drag from an output: connect · drag into empty space: new node · drag the background: pan · Ctrl+wheel: zoom · Del: delete
+Diese Verbindung würde einen Kreis bilden.	This connection would create a loop.
+Die Quelle lässt sich nicht löschen.	The source can't be deleted.
+Aus – Bild läuft unverändert durch	Off – image passes through unchanged
+Nicht verbunden	Not connected
+Offenes Bild oder Datei im Stapel	Open image or file in the batch
+Ausschalten (E)	Turn off (E)
+Einschalten (E)	Turn on (E)
+Duplizieren (Strg+D)	Duplicate (Ctrl+D)
+Verbindungen lösen	Disconnect
+Löschen (Entf)	Delete (Del)
+Verbindung	Connection
+Verbindung löschen	Delete connection
+Aktion	Action
+Graph mit {0} Knoten. Abgespielt wird von der Quelle aus; Verzweigungen arbeiten mit Kopien des Bildes.	Graph with {0} nodes. Playback starts at the source; branches work on copies of the image.
+Kette mit {0} Schritten – wie eine Photoshop-Aktion.	Chain of {0} steps – like a Photoshop action.
+Nicht-destruktiv abspielen	Play non-destructively
+Filter als Smartfilter, Korrekturen als Einstellungsebenen	Filters as smart filters, adjustments as adjustment layers
+Tipps	Tips
+Knoten einfügen	Insert nodes
+Tab, Doppelklick ins Leere oder +. Ist ein Knoten gewählt, kommt der neue dahinter.	Tab, double-click empty space or +. If a node is selected, the new one goes after it.
+Verzweigen	Branch
+Einen Ausgang an mehrere Knoten ziehen – jeder Zweig bekommt eine Kopie, z. B. mehrere Exportgrößen.	Drag one output to several nodes – each branch gets a copy, e.g. several export sizes.
+Ja/Nein-Ausgang nach Format, Größe, Transparenz oder Dateiname.	Yes/no output by format, size, transparency or file name.
+Mischer	Mixer
+Zwei Zweige als Ebenen mit Füllmethode zusammenführen (z. B. Orton-Effekt).	Combine two branches as layers with a blend mode (e.g. Orton effect).
+Was hier ankommt, wird zum offenen Bild. Ohne Ergebnis-Knoten bleibt es beim Hauptzweig.	Whatever arrives here becomes the open image. Without a result node, the main branch is used.
+Knoten löschen (Entf)	Delete node (Del)
+Aktiv	Active
+Aus: das Bild läuft unverändert durch	Off: the image passes through unchanged
+Platzhalter im Namen: {name} Dateiname · {n} laufende Nummer · {w}/{h} Größe · {date} Datum	Placeholders in the name: {name} file name · {n} sequence number · {w}/{h} size · {date} date
+Das Bild, auf dem die Aktion läuft (offenes Bild oder Datei im Stapel).	The image the action runs on (open image or file in the batch).
+Was hier ankommt, wird zum offenen Bild.	Whatever arrives here becomes the open image.
+Leitet das Bild in den Ja- oder Nein-Ausgang.	Routes the image to the yes or no output.
+Legt den oberen Zweig als Ebene über den unteren.	Puts the top branch as a layer over the bottom one.
+Schreibt eine Datei; das Bild läuft unverändert weiter.	Writes a file; the image continues unchanged.
+Werte	Values
+0 = Originalgröße	0 = original size
+Namenszusatz	Name suffix
+Öffne ein Bild, um an jedem Knoten eine Vorschau zu sehen.	Open an image to see a preview at every node.
+Dieser Knoten wird beim Abspielen nicht erreicht.	This node isn't reached during playback.
+Ergebnis (verkleinerte Kopie des offenen Bildes)	Result (reduced copy of the open image)
+Bild nach diesem Knoten	Image after this node
+Vorschau: {0}	Preview: {0}
+Noch keine Aktionen.	No actions yet.
+Stapelverarbeitung	Batch
+Ausführen	Run
+Die Aktion exportiert selbst ({0} Export-Knoten)	The action exports by itself ({0} export nodes)
+Die Aktion exportiert nichts	The action doesn't export anything
+Graph · {0} Knoten	Graph · {0} nodes
+Ordner hinzufügen …	Add folder …
+Geöffnetes Bild (eine Kopie wird bearbeitet)	Open image (a copy is processed)
+… und {0} weitere	… and {0} more
+Noch keine Bilder.	No images yet.
+1 Bild	1 image
+Bilder für die Stapelverarbeitung	Images for the batch
+Ordner mit Bildern	Folder with images
+Nicht gewählt – Exporte gehen neben die Originale	Not chosen – exports go next to the originals
+Ergebnis zusätzlich sichern	Also save the result
+Das Bild am Ende der Aktion als Datei in den Zielordner	The image at the end of the action as a file in the destination folder
+Bei Fehlern anhalten	Stop on errors
+Sonst wird das Bild übersprungen und im Bericht genannt	Otherwise the image is skipped and listed in the report
+1 Bild verarbeitet	1 image processed
+{0} Bilder verarbeitet	{0} images processed
+1 Datei geschrieben	1 file written
+{0} Dateien geschrieben	{0} files written
+{0} verarbeitet, {1} mit Problemen: {2}	{0} processed, {1} with problems: {2}
+Angehalten bei {0}: {1}	Stopped at {0}: {1}
+Aufnahme starten	Start recording
+Auswahl abspielen	Play selection
+Im Knoteneditor bearbeiten	Edit in node editor
+Neue Aktion	New action
+Aufnahme läuft …	Recording …
+Leer	Empty
+Zuerst ein Bild öffnen.	Open an image first.
+Während einer Aufnahme lässt sich keine Aktion abspielen.	An action can't be played while recording.
+1 Datei exportiert	1 file exported
+{0} Dateien exportiert	{0} files exported
+Aktion „{0}“ ausgeführt	Action “{0}” done
+Zielordner für die Exporte	Destination folder for the exports
+Aufnahme beenden	Stop recording
+● Aufnahme: jede Bearbeitung wird zum Schritt	● Recording: every edit becomes a step
+● Aufnahme: 1 Schritt	● Recording: 1 step
+● Aufnahme: {0} Schritte	● Recording: {0} steps
+Keine Schritte aufgenommen	No steps recorded
+{0} Schritte aufgenommen	{0} steps recorded
+Aktion aus Protokoll	Action from history
+Aktion umbenennen	Rename action
+Farbe ändern	Change color
+Neuer Satz …	New set …
+Neuer Satz	New set
+Standardaktionen wiederherstellen	Restore default actions
+Photoshop-Aktionen laden (.atn) …	Load Photoshop actions (.atn) …
+Satz als Photoshop-Aktionen sichern (.atn) …	Save set as Photoshop actions (.atn) …
+Stapelverarbeitung …	Batch …
+Im Protokoll stehen keine Schritte, die sich als Aktion speichern lassen.	The history has no steps that can be saved as an action.
+Aus Protokoll	From history
+Aktion mit {0} Schritten angelegt	Action with {0} steps created
+Photoshop-Aktionen laden	Load Photoshop actions
+Photoshop-Aktionen	Photoshop actions
+„{0}“ geladen: {1} Aktionen	“{0}” loaded: {1} actions
+„{0}“ geladen – {1} Photoshop-Schritte bleiben erhalten, tun hier aber nichts	“{0}” loaded – {1} Photoshop steps are kept but do nothing here
+Aktionsdatei nicht lesbar: {0}	Action file not readable: {0}
+Als Photoshop-Aktionen sichern	Save as Photoshop actions
+Gesichert: {0}	Saved: {0}
+Gesichert – ohne Entsprechung in Photoshop ausgelassen: {0}	Saved – left out because Photoshop has no equivalent: {0}
+Sichern fehlgeschlagen: {0}	Saving failed: {0}
+Stapelverarbeitung mit Aktion …	Batch with action …
+Exportordner wählen …	Choose export folder …
+Eine Aktion wählen, um sie als Knoten zu bearbeiten.	Choose an action to edit it as nodes.
+Abspielen	Play
+Kurzhilfe	Quick help
+Verbinden	Connect
+Vom Ausgang (rechts) zum Eingang (links) ziehen. Ins Leere ziehen öffnet die Knotenauswahl.	Drag from an output (right) to an input (left). Dragging into empty space opens the node picker.
+Ein Finger verschiebt Knoten oder die Fläche, zwei Finger zoomen. Antippen wählt aus.	One finger moves nodes or the canvas, two fingers zoom. Tap to select.
+Noch leer. Mit „Knoten“ einen Schritt hinzufügen, oder in der Aktionsliste aufnehmen.	Still empty. Add a step with “Node”, or record one from the action list.
+Kette mit 1 Schritt – wie eine Photoshop-Aktion.	Chain with 1 step – like a Photoshop action.
+Knoten löschen	Delete node
+Lange Kante (px, 0 = Originalgröße)	Long edge (px, 0 = original size)
+Hinzufügen …	Add …
+Zielordner nicht gewählt	No destination folder chosen
+Zielordner …	Destination folder …
+Aufnahme · 1 Schritt	Recording · 1 step
+Aufnahme · {0} Schritte	Recording · {0} steps
+Alt+F9	Alt+F9
+Aktionen …	Actions …
+Kein Zielordner für Exporte – bitte einen Ordner wählen.	No folder for exports – please choose one.
+Knoten suchen …	Search nodes …
+Tab oder + fügt den ersten Schritt an	Tab or + adds the first step
+Noch leer. Mit „Knoten“ oder Tab einen Schritt hinzufügen, oder im Aktionen-Bedienfeld aufnehmen.	Still empty. Add a step with “Node” or Tab, or record one in the Actions panel.
+Tasten	Keys
+Entf löschen · E ein/aus · Strg+D duplizieren · F alles zeigen · Strg+Mausrad zoomen	Del delete · E on/off · Ctrl+D duplicate · F show all · Ctrl+wheel zoom
+Ziehen, um die Seitenleiste breiter oder schmaler zu machen	Drag to make the sidebar wider or narrower
+Rauschen	Noise
+Kein Knoten gefunden.	No node found.

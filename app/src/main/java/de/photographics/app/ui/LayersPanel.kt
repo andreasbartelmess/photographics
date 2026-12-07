@@ -1,5 +1,7 @@
 package de.photographics.app.ui
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.height
 import de.photographics.core.tr
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -42,6 +44,9 @@ import androidx.compose.ui.zIndex
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Add
@@ -103,6 +108,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import de.photographics.app.EditorUiState
 import de.photographics.app.EditorViewModel
 import de.photographics.app.LayerItem
@@ -148,7 +154,8 @@ fun LayersPanel(
     Surface(
         modifier.width(width).fillMaxHeight(),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        // Gleicher Ton wie Kopf- und Werkzeugleiste – das Panel hebt sich nur durch eine Linie von der Arbeitsfläche ab
+        color = MaterialTheme.colorScheme.surfaceContainer,
         shadowElevation = if (elevated) 6.dp else 0.dp,
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -160,14 +167,33 @@ fun LayersPanel(
         Column(Modifier.fillMaxSize()) {
             // Ebenen | Kanäle | Pfade (wie Photoshops Bedienfeldgruppe)
             androidx.compose.material3.SecondaryTabRow(selectedTabIndex = tab, containerColor = androidx.compose.ui.graphics.Color.Transparent) {
-                for ((k, t) in listOf(tr("Ebenen"), tr("Kanäle"), tr("Pfade"), tr("Info")).withIndex()) androidx.compose.material3.Tab(tab == k, { tab = k }, text = { Text(t, maxLines = 1) })
+                for ((k, t) in listOf(tr("Ebenen"), tr("Kanäle"), tr("Pfade"), tr("Info"), tr("Protokoll")).withIndex()) androidx.compose.material3.Tab(tab == k, { tab = k },
+                    modifier = Modifier.height(48.dp), selectedContentColor = tabSelectedColor,
+                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant) {
+                    // Schmale Innenabstände (fünf Reiter); Schrift schrumpft statt abzuschneiden
+                    Box(Modifier.fillMaxSize().padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                        androidx.compose.foundation.text.BasicText(
+                            t, maxLines = 1,
+                            style = MaterialTheme.typography.titleSmall.copy(color = androidx.compose.material3.LocalContentColor.current),
+                            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = MaterialTheme.typography.titleSmall.fontSize),
+                        )
+                    }
+                }
             }
             androidx.compose.runtime.DisposableEffect(tab == 3) { vm.setInfoVisible(tab == 3); onDispose { vm.setInfoVisible(false) } }
-            if (tab == 1) ChannelsPane(state, vm) else if (tab == 2) PathsPane(state, vm) else if (tab == 3) InfoPane(state, vm) else Column(Modifier.fillMaxSize()) {
+            if (tab == 1) ChannelsPane(state, vm) else if (tab == 2) PathsPane(state, vm) else if (tab == 3) InfoPane(state, vm) else if (tab == 4) HistoryPane(state, vm) else Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+              androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
                 Spacer(Modifier.weight(1f))
                 if (active != null) {
-                    IconToggleButton(checked = showProps, onCheckedChange = { showProps = it }) {
+                    IconToggleButton(
+                        checked = showProps, onCheckedChange = { showProps = it },
+                        colors = androidx.compose.material3.IconButtonDefaults.iconToggleButtonColors(
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                    ) {
                         Icon(Icons.Filled.Tune, tr("Ebeneneigenschaften"))
                     }
                 }
@@ -175,6 +201,7 @@ fun LayersPanel(
                 TipIconButton(Icons.Filled.Contrast, tr("Neue Einstellungsebene")) { onAddAdjustment() }
                 TipIconButton(Icons.Filled.CreateNewFolder, tr("Neue Gruppe")) { vm.addGroup() }
                 TipIconButton(Icons.Filled.Add, tr("Neue Ebene")) { vm.addLayer() }
+              }
             }
 
             if (active != null && showProps) ActiveLayerProperties(active, vm)
@@ -273,7 +300,7 @@ fun LayersPanel(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 val enabled = active != null
@@ -350,7 +377,10 @@ private fun TipTonalButton(icon: ImageVector, label: String, enabled: Boolean, o
         tooltip = { PlainTooltip { Text(label) } },
         state = rememberTooltipState(),
     ) {
-        FilledTonalIconButton(onClick = onClick, enabled = enabled) { Icon(icon, label) }
+        androidx.compose.material3.IconButton(
+            onClick = onClick, enabled = enabled,
+            colors = androidx.compose.material3.IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+        ) { Icon(icon, label) }
     }
 }
 
@@ -372,8 +402,11 @@ private fun ActiveLayerProperties(item: LayerItem, vm: EditorViewModel) {
             ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 val modes = if (item.isGroup) BlendMode.entries else BlendMode.layerModes
                 for (m in modes) {
+                    // Gruppen wie in Photoshop: Normal · Abdunkeln · Aufhellen · Kontrast · Vergleich · Farbe
+                    if (m in BLEND_GROUP_STARTS && m != modes.first()) HorizontalDivider(Modifier.padding(vertical = 4.dp))
                     DropdownMenuItem(
-                        text = { Text(m.label) },
+                        text = { Text(m.label, fontWeight = if (m == item.blendMode) androidx.compose.ui.text.font.FontWeight.Bold else null,
+                            color = if (m == item.blendMode) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Unspecified) },
                         onClick = { vm.setBlendMode(item.id, m); expanded = false },
                         contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
                     )
@@ -414,7 +447,8 @@ private fun PropertySlider(label: String, value: Float, onDone: () -> Unit, onCh
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(76.dp))
         Slider(value, onChange, Modifier.weight(1f), onValueChangeFinished = onDone)
-        Text("${(value * 100).roundToInt()} %", style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(48.dp).padding(start = 8.dp))
+        Text("${(value * 100).roundToInt()} %", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.width(56.dp).padding(start = 8.dp))
     }
 }
 
@@ -528,7 +562,10 @@ private fun SmartFilterBlendingDialog(f: SmartFilterItem, onDismiss: () -> Unit,
                 Box {
                     androidx.compose.material3.OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) { Text(mode.label) }
                     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                        for (m in BlendMode.layerModes) DropdownMenuItem(text = { Text(m.label) }, onClick = { mode = m; open = false })
+                        for (m in BlendMode.layerModes) {
+                            if (m in BLEND_GROUP_STARTS) HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                            DropdownMenuItem(text = { Text(m.label, color = if (m == mode) MaterialTheme.colorScheme.primary else Color.Unspecified) }, onClick = { mode = m; open = false })
+                        }
                     }
                 }
                 Text(tr("Deckkraft: {0} %", (opacity * 100).roundToInt()), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp))
@@ -618,62 +655,73 @@ private fun LayerRowMain(item: LayerItem, selected: Boolean, maskTargeted: Boole
         }
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, tr("Mehr")) }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.widthIn(min = 320.dp)) {
+                // Einträge mit Symbol, in Gruppen; Tastenkürzel rechts statt im Text
                 @Composable
-                fun act(label: String, f: () -> Unit) = DropdownMenuItem(text = { Text(label) }, onClick = { menu = false; vm.selectLayer(item.id); f() })
-                act(tr("Umbenennen …"), onRename)
-                if (item.type.hasStyle) act(tr("Ebenenstil") + " …", onStyle)
-                if (item.type.hasStyle) act(tr("Ebenenstil rastern")) { vm.rasterizeStyle(item.id) }
-                act(if (item.clipped) tr("Schnittmaske zurückwandeln (Strg+Alt+G)") else tr("Schnittmaske erstellen (Strg+Alt+G)")) { vm.toggleClipping(item.id) }
-                if (item.hasMask) act(if (item.maskLinked) tr("Maske von Ebene lösen") else tr("Maske mit Ebene verbinden")) { vm.toggleMaskLink(item.id) }
-                act(if (item.lockTransparency) tr("Transparenz freigeben") else tr("Transparenz fixieren")) { vm.toggleLockTransparency(item.id) }
-                act(tr("In Gruppe verschieben")) { vm.groupActive() }
+                fun act(label: String, icon: ImageVector, shortcut: String? = null, destructive: Boolean = false, f: () -> Unit) = DropdownMenuItem(
+                    text = { Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = { Icon(icon, null) },
+                    trailingIcon = shortcut?.let { { Text(it, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 24.dp)) } },
+                    colors = if (destructive) MenuDefaults.itemColors(textColor = cs.error, leadingIconColor = cs.error) else MenuDefaults.itemColors(),
+                    onClick = { menu = false; vm.selectLayer(item.id); f() },
+                )
+                @Composable
+                fun divider() = HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                act(tr("Umbenennen …"), Icons.Filled.DriveFileRenameOutline, f = onRename)
+                if (item.type.hasStyle) act(tr("Ebenenstil") + " …", Icons.Filled.AutoAwesome, f = onStyle)
+                if (item.type.hasStyle) act(tr("Ebenenstil rastern"), Icons.Filled.Texture) { vm.rasterizeStyle(item.id) }
+                divider()
+                act(if (item.clipped) tr("Schnittmaske zurückwandeln") else tr("Schnittmaske erstellen"), Icons.Filled.SubdirectoryArrowRight, tr("Strg+Alt+G")) { vm.toggleClipping(item.id) }
+                act(if (item.lockTransparency) tr("Transparenz freigeben") else tr("Transparenz fixieren"), if (item.lockTransparency) Icons.Filled.LockOpen else Icons.Filled.Lock) { vm.toggleLockTransparency(item.id) }
+                act(tr("In Gruppe verschieben"), Icons.Filled.CreateNewFolder) { vm.groupActive() }
+                divider()
                 when (item.type) {
-                    LayerType.PIXEL, LayerType.SHAPE, LayerType.GROUP -> act(tr("In Smartobjekt konvertieren")) { vm.convertToSmart(item.id) }
+                    LayerType.PIXEL, LayerType.SHAPE, LayerType.GROUP -> act(tr("In Smartobjekt konvertieren"), Icons.Filled.Inventory2) { vm.convertToSmart(item.id) }
                     LayerType.TEXT -> {
-                        act(tr("Text bearbeiten")) { vm.editTextLayer(item.id) }; act(tr("Ebene rastern")) { vm.rasterizeLayer(item.id) }
-                        act(tr("In Smartobjekt konvertieren")) { vm.convertToSmart(item.id) }
+                        act(tr("Text bearbeiten"), Icons.Filled.TextFields) { vm.editTextLayer(item.id) }
+                        act(tr("Ebene rastern"), Icons.Filled.GridOn) { vm.rasterizeLayer(item.id) }
+                        act(tr("In Smartobjekt konvertieren"), Icons.Filled.Inventory2) { vm.convertToSmart(item.id) }
                     }
                     LayerType.SMART -> {
-                        act(tr("Inhalt bearbeiten")) { vm.editSmartContents(item.id) }
-                        act(tr("Neues Smartobjekt durch Kopie")) { vm.duplicateSmartObject(item.id) }
-                        act(tr("In Ebenen umwandeln")) { vm.convertSmartToLayers(item.id) }
-                        act(tr("Inhalt ersetzen …")) { smart.replace(item.id) }
-                        act(tr("Inhalt exportieren …")) { smart.export(item) }
-                        act(tr("Transformation zurücksetzen")) { vm.resetSmartTransform(item.id) }
-                        act(tr("Ebene rastern")) { vm.rasterizeLayer(item.id) }
+                        act(tr("Inhalt bearbeiten"), Icons.AutoMirrored.Filled.OpenInNew) { vm.editSmartContents(item.id) }
+                        act(tr("Neues Smartobjekt durch Kopie"), Icons.Filled.ContentCopy) { vm.duplicateSmartObject(item.id) }
+                        act(tr("In Ebenen umwandeln"), Icons.Filled.Layers) { vm.convertSmartToLayers(item.id) }
+                        act(tr("Inhalt ersetzen …"), Icons.Filled.FindReplace) { smart.replace(item.id) }
+                        act(tr("Inhalt exportieren …"), Icons.Filled.Upload) { smart.export(item) }
+                        act(tr("Transformation zurücksetzen"), Icons.Filled.RestartAlt) { vm.resetSmartTransform(item.id) }
+                        act(tr("Ebene rastern"), Icons.Filled.GridOn) { vm.rasterizeLayer(item.id) }
                     }
-                    LayerType.ADJUSTMENT -> act(tr("Einstellungen bearbeiten")) { vm.openAdjustment(item.id) }
+                    LayerType.ADJUSTMENT -> act(tr("Einstellungen bearbeiten"), Icons.Filled.Tune) { vm.openAdjustment(item.id) }
                     LayerType.FILL -> {
-                        act(tr("Füllung bearbeiten")) { vm.openFill(item.id) }
-                        act(tr("Ebene rastern")) { vm.rasterizeLayer(item.id) }
+                        act(tr("Füllung bearbeiten"), Icons.Filled.FormatColorFill) { vm.openFill(item.id) }
+                        act(tr("Ebene rastern"), Icons.Filled.GridOn) { vm.rasterizeLayer(item.id) }
                     }
                     else -> {}
                 }
-                if (!item.isGroup) act(tr("Auf darunterliegende reduzieren")) { vm.mergeDown() }
-                HorizontalDivider()
+                if (!item.isGroup) act(tr("Auf darunterliegende reduzieren"), Icons.Filled.MergeType, tr("Strg+E")) { vm.mergeDown() }
+                divider()
                 if (!item.hasMask) {
-                    act(tr("Maske hinzufügen (alles zeigen)")) { vm.addMask(fromSelection = false) }
-                    act(tr("Maske aus Auswahl")) { vm.addMask(fromSelection = true) }
+                    act(tr("Maske hinzufügen (alles zeigen)"), Icons.Filled.Vignette) { vm.addMask(fromSelection = false) }
+                    act(tr("Maske aus Auswahl"), Icons.Filled.HighlightAlt) { vm.addMask(fromSelection = true) }
                 } else {
-                    act(if (item.maskEnabled) tr("Maske deaktivieren") else tr("Maske aktivieren")) { vm.toggleMaskEnabled(item.id) }
-                    if (!item.isGroup) act(tr("Maske anwenden")) { vm.applyMask() }
-                    act(tr("Maske löschen")) { vm.deleteMask() }
+                    act(if (item.maskEnabled) tr("Maske deaktivieren") else tr("Maske aktivieren"), if (item.maskEnabled) Icons.Filled.VisibilityOff else Icons.Filled.Visibility) { vm.toggleMaskEnabled(item.id) }
+                    act(if (item.maskLinked) tr("Maske von Ebene lösen") else tr("Maske mit Ebene verbinden"), if (item.maskLinked) Icons.Filled.LinkOff else Icons.Filled.Link) { vm.toggleMaskLink(item.id) }
+                    if (!item.isGroup) act(tr("Maske anwenden"), Icons.Filled.Check) { vm.applyMask() }
+                    act(tr("Maske löschen"), Icons.Filled.Delete) { vm.deleteMask() }
                 }
-                HorizontalDivider()
                 if (item.vectorMask == null) {
                     if (item.type != LayerType.SHAPE) {
-                        act(tr("Vektormaske: alles einblenden")) { vm.addVectorMask(de.photographics.core.editor.Editor.VectorMaskKind.REVEAL_ALL) }
-                        act(tr("Vektormaske aus Pfad")) { vm.addVectorMask(de.photographics.core.editor.Editor.VectorMaskKind.CURRENT_PATH) }
+                        act(tr("Vektormaske: alles einblenden"), Icons.Filled.Timeline) { vm.addVectorMask(de.photographics.core.editor.Editor.VectorMaskKind.REVEAL_ALL) }
+                        act(tr("Vektormaske aus Pfad"), Icons.Filled.Gesture) { vm.addVectorMask(de.photographics.core.editor.Editor.VectorMaskKind.CURRENT_PATH) }
                     }
                 } else {
-                    act(if (item.vectorMask) tr("Vektormaske deaktivieren") else tr("Vektormaske aktivieren")) { vm.toggleVectorMask(item.id) }
-                    act(tr("Vektormaske rastern")) { vm.rasterizeVectorMask() }
-                    act(tr("Vektormaske löschen")) { vm.deleteVectorMask() }
+                    act(if (item.vectorMask) tr("Vektormaske deaktivieren") else tr("Vektormaske aktivieren"), if (item.vectorMask) Icons.Filled.VisibilityOff else Icons.Filled.Visibility) { vm.toggleVectorMask(item.id) }
+                    act(tr("Vektormaske rastern"), Icons.Filled.GridOn) { vm.rasterizeVectorMask() }
+                    act(tr("Vektormaske löschen"), Icons.Filled.Delete) { vm.deleteVectorMask() }
                 }
-                HorizontalDivider()
-                act(tr("Duplizieren")) { vm.duplicateLayer() }
-                act(tr("Löschen")) { vm.deleteLayer() }
+                divider()
+                act(tr("Duplizieren"), Icons.Filled.ContentCopy, tr("Strg+J")) { vm.duplicateLayer() }
+                act(tr("Löschen"), Icons.Filled.Delete, destructive = true) { vm.deleteLayer() }
             }
         }
     }
@@ -696,3 +744,6 @@ private fun Thumb(bmp: ImageBitmap?, highlighted: Boolean, dimmed: Boolean = fal
 
 /** Aktionen der Smartobjekt-Einträge, die eine Dateiauswahl brauchen (Launcher liegen im Bedienfeld). */
 private class SmartActions(val replace: (Int) -> Unit, val export: (LayerItem) -> Unit)
+
+/** Erste Modi der Mischmodus-Gruppen (Trennlinien in den Auswahllisten). */
+val BLEND_GROUP_STARTS = setOf(BlendMode.DARKEN, BlendMode.LIGHTEN, BlendMode.OVERLAY, BlendMode.DIFFERENCE, BlendMode.HUE)

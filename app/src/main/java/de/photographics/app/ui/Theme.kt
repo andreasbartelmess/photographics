@@ -19,6 +19,7 @@ import de.photographics.app.CanvasBg
 import de.photographics.app.ColorSource
 import de.photographics.app.ThemeMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -134,3 +135,40 @@ val canvasBackground: Color
         ?: if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFF202020) else Color(0xFFD4D4D4)
 
 private fun Color.luminance() = 0.2126f * red + 0.7152f * green + 0.0722f * blue
+
+/** Abschnittsüberschriften in Panels und Dialogen. */
+val headingColor: Color
+    @androidx.compose.runtime.Composable @androidx.compose.runtime.ReadOnlyComposable
+    get() = MaterialTheme.colorScheme.primary
+
+/** Zahlenwerte neben Reglern. */
+val valueColor: Color
+    @androidx.compose.runtime.Composable @androidx.compose.runtime.ReadOnlyComposable
+    get() = MaterialTheme.colorScheme.primary
+
+/** Ausgewählte Fläche (Kachel, Punkt). */
+val accentFill: Color
+    @androidx.compose.runtime.Composable @androidx.compose.runtime.ReadOnlyComposable
+    get() = MaterialTheme.colorScheme.primary
+
+/** Aktiver Reiter. */
+val tabSelectedColor: Color
+    @androidx.compose.runtime.Composable @androidx.compose.runtime.ReadOnlyComposable
+    get() = MaterialTheme.colorScheme.primary
+
+/**
+ * In Vollbild-Dialogen (decorFitsSystemWindows = false) Symbole der Status- und Navigationsleiste
+ * passend zum Design färben – sonst bleibt im hellen Design die weiße Uhr auf hellem Grund.
+ */
+@androidx.compose.runtime.Composable
+fun FullscreenDialogBars() {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    androidx.compose.runtime.SideEffect {
+        val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window ?: return@SideEffect
+        androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = light
+            isAppearanceLightNavigationBars = light
+        }
+    }
+}

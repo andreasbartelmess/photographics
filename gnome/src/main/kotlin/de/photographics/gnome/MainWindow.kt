@@ -1,5 +1,6 @@
 package de.photographics.gnome
 
+import de.photographics.core.export.fileName
 import de.photographics.core.editor.Recovery
 import de.photographics.core.adjust.AdjustmentType
 import de.photographics.core.color.IccProfiles
@@ -61,7 +62,8 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
     private val tabs = Stack()
     private val tabs2 = Stack()
     private val swatches = SwatchesPanel({ window }, { col, bg -> c.setOptions { if (bg) it.copy(bgColor = col or 0xFF000000.toInt()) else it.copy(color = col or 0xFF000000.toInt()) } }, { c.opts.color })
-    private val history = HistoryPanel { steps -> if (c.transforming) c.cancelTransform(); c.edit(null) { e -> var r: IntRect? = IntRect.EMPTY; repeat(steps) { r = null; e.undo() }; r } }
+    private val history by lazy { HistoryPanel(c, { window }, ::openDocument) }
+    private val actionsPanel by lazy { ActionsPanel(c, { window }, ::toast) { app.openImages() } }
     private val props = PropertiesPanel { sideStack.visibleChildName = "layers" }
     private val paths = PathsPanel(c) { window }
     private val channels = ChannelsPanel(c, canvas) { window }
@@ -78,6 +80,15 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
     private val stack = Stack()
     private val toasts = ToastOverlay()
     private val zoomLabel = Button.withLabel("100 %")
+    /** Vorher/Nachher: gedrückt halten zeigt den ersten Schnappschuss (meist „Geöffnet“). */
+    private val compareButton = Button.fromIconName("object-flip-horizontal-symbolic").apply {
+        addCssClass("flat"); tooltipText = tr("Vorher/Nachher (gedrückt halten)"); visible = false
+        addController(org.gnome.gtk.GestureClick().apply {
+            onPressed { _, _, _ -> c.beginSnapshotCompare(0) }
+            onReleased { _, _, _ -> c.endSnapshotCompare() }
+            onStopped { c.endSnapshotCompare() }
+        })
+    }
     // Adw.Spinner: Gtk.Spinner ist seit GTK 4.20 veraltet und zeichnet in der Kopfleiste nichts mehr (0 × 0)
     private val spinner = org.gnome.adw.Spinner().apply { setSizeRequest(16, 16); valign = org.gnome.gtk.Align.CENTER; marginStart = 6 }
     private val actions = HashMap<String, SimpleAction>()
@@ -134,6 +145,7 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
         }))
         zoomLabel.addCssClass("flat"); zoomLabel.addCssClass("numeric")
         zoomLabel.actionName = "win.zoom-fit"; zoomLabel.tooltipText = tr("Einpassen") + " (Strg+0)"
+        header.packEnd(compareButton)
         header.packEnd(docOnly(Box(Orientation.HORIZONTAL, 0).apply {
             append(Button.fromIconName("zoom-out-symbolic").apply { actionName = "win.zoom-out"; tooltipText = tr("Verkleinern") + " (Strg+−)"; addCssClass("flat") })
             append(zoomLabel)
@@ -149,6 +161,7 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
         // Wie Photoshops Arbeitsbereich „Grundelemente“: Farbfelder oben, Ebenen darunter (Höhe verschiebbar)
         tabs2.addTitled(swatches.widget, "swatches", tr("Farbfelder"))
         tabs2.addTitled(history.widget, "history", tr("Protokoll"))
+        tabs2.addTitled(actionsPanel.widget, "actions", tr("Aktionen"))
         tabs2.addTitled(info.widget, "info", tr("Info"))
         tabs2.vexpand = true
         fun group(st: Stack) = Box(Orientation.VERTICAL, 0).apply {
@@ -160,6 +173,37 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
             resizeStartChild = false; resizeEndChild = true; shrinkStartChild = false; shrinkEndChild = false
             position = 250
         }
+        // Schmal: Reiter als Symbole (mit Tooltip), damit die Reiterleiste die Breite nicht erzwingt
+        val tabIcons = mapOf(
+            "swatches" to "color-select-symbolic", "history" to "document-open-recent-symbolic", "actions" to "media-playback-start-symbolic",
+            "info" to "dialog-information-symbolic", "layers" to "view-paged-symbolic", "channels" to "view-dual-symbolic", "paths" to "pg-pen-symbolic",
+        )
+        fun compactTabs(on: Boolean) {
+            for (st in listOf(tabs, tabs2)) {
+                var ch = st.firstChild
+                while (ch != null) { val pg = st.getPage(ch); pg.iconName = if (on) tabIcons[pg.name] else null; ch = ch.nextSibling }
+            }
+        }
+        fun applySidebarWidth(w: Int) {
+            split.minSidebarWidth = w.toDouble(); split.maxSidebarWidth = w.toDouble()
+            compactTabs(w < 300)
+        }
+        applySidebarWidth(Settings.sidebarWidth)
+        // Griff am linken Rand der Seitenleiste: ziehen ändert die Breite
+        val handle = org.gnome.gtk.Box(Orientation.VERTICAL, 0).apply {
+            setSizeRequest(6, -1); vexpand = true
+            cursor = org.gnome.gdk.Cursor.fromName("col-resize", null)
+            tooltipText = tr("Ziehen, um die Seitenleiste breiter oder schmaler zu machen")
+        }
+        var dragStartW = 0
+        handle.addController(org.gnome.gtk.GestureDrag().apply {
+            onDragBegin { _, _ -> dragStartW = split.maxSidebarWidth.toInt() }
+            onDragUpdate { dx, _ -> applySidebarWidth((dragStartW - dx).toInt().coerceIn(220, 640)) }
+            onDragEnd { _, _ -> Settings.sidebarWidth = split.maxSidebarWidth.toInt() }
+        })
+        handle.addController(org.gnome.gtk.GestureClick().apply {
+            onPressed { n, _, _ -> if (n == 2) { applySidebarWidth(320); Settings.sidebarWidth = 320 } }
+        })
         sideStack.addNamed(side, "layers")
         sideStack.addNamed(props.widget, "props")
         sideStack.addNamed(textPage, "text")
@@ -183,9 +227,7 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
         showRulers(Settings.showRulers)
         work.append(grid)
         split.content = work
-        split.sidebar = sideStack
-        split.minSidebarWidth = 280.0
-        split.maxSidebarWidth = 360.0
+        split.sidebar = org.gnome.gtk.Box(Orientation.HORIZONTAL, 0).apply { append(handle); append(sideStack.apply { hexpand = true }) }
         stack.addNamed(empty, "empty")
         stack.addNamed(split, "doc")
         stack.visibleChildName = "empty"
@@ -250,7 +292,8 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
 
     private fun mainMenu() = Menu().apply {
         section { item(tr("Neues Bild …"), "new"); item(tr("Öffnen …"), "open"); item(tr("Platzieren …"), "place") }
-        section { item(tr("Speichern"), "save"); item(tr("Speichern unter …"), "save-as"); item(tr("Exportieren als …"), "export"); item(tr("Drucken …"), "print") }
+        section { item(tr("Speichern"), "save"); item(tr("Speichern unter …"), "save-as"); item(tr("Exportieren als …"), "export"); item(tr("Stapelexport …"), "batch-export"); item(tr("Drucken …"), "print") }
+        section { item(tr("Stapelverarbeitung mit Aktion …"), "batch-action"); item(tr("Aktionen"), "show-actions") }
         submenu(tr("Ansicht")) {
             section { item(tr("Einpassen"), "zoom-fit"); item(tr("Originalgröße"), "zoom-100") }
             section {
@@ -276,6 +319,7 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
             item(tr("Einfügen"), "paste"); item(tr("An Originalposition einfügen"), "paste-in-place")
         }
         section { item(tr("Frei transformieren"), "transform"); item(tr("Fläche füllen …"), "fill"); item(tr("Inhaltsbasiert füllen"), "content-fill") }
+        section { item(tr("Retusche-Ebenen …"), "retouch-layers") }
     }
 
     private fun imageMenu() = Menu().apply {
@@ -425,6 +469,9 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
         action("save", arrayOf("<Control>s")) { save(false) }
         action("save-as", arrayOf("<Control><Shift>s")) { save(true) }
         action("export", arrayOf("<Control><Shift>e")) { chooseExport() }
+        action("batch-export") { ExportDialog.batch(window, app.openImages(), ::toast) }
+        action("batch-action") { BatchActionDialog.show(window, null, app.openImages(), ::toast) }
+        action("show-actions", arrayOf("<Alt>F9")) { tabs2.visibleChildName = "actions" }
         // Während des Transformierens nimmt Strg+Z die Transformation zurück
         action("undo", arrayOf("<Control>z")) { if (c.transforming) c.cancel() else if (!props.open) c.edit(null) { it.undo() } }
         action("redo", arrayOf("<Control><Shift>z", "<Control>y")) { if (c.transforming) c.cancelTransform() else if (!props.open) c.edit(null) { it.redo() } }
@@ -433,14 +480,7 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
         action("zoom-fit", arrayOf("<Control>0")) { canvas.fit() }
         action("zoom-100", arrayOf("<Control>1")) { canvas.setZoom(1.0) }
         action("toggle-sidebar", arrayOf("F7")) { split.showSidebar = !split.showSidebar }
-        action("print", arrayOf("<Control>p")) {
-            val s = session ?: return@action
-            busy(true)
-            Engine.call({ Printing.render(s.doc) to s.doc.dpi }) { r ->
-                busy(false)
-                r.onSuccess { (img, dpi) -> Printing.print(window, s.name, img, dpi) }.onFailure { e -> error(tr("Drucken fehlgeschlagen"), e) }
-            }
-        }
+        action("print", arrayOf("<Control>p")) { showPrint(null) }
         action("ai-models") { de.photographics.gnome.ai.AiDialog.show(window) }
         action("settings", arrayOf("<Control>comma")) { SettingsDialog.show(window) { updateProof() } }
         toggleAction("proof", arrayOf("<Control>y")) { on -> proofOn = on; updateProof() }
@@ -516,7 +556,7 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
         action("flatten") { c.edit(null, busy = true) { it.flatten(); null } }
 
         // Ebenen
-        action("new-layer", arrayOf("<Control><Shift>n")) { c.edit(null) { it.addLayer(); IntRect.EMPTY } }
+        action("new-layer", arrayOf("<Control><Shift>n")) { c.edit(null) { it.addLayer(); it.recordStep(de.photographics.core.actions.ActionStep(de.photographics.core.actions.ActionCommands.NEW_LAYER)); IntRect.EMPTY } }
         action("new-group") { c.edit(null) { it.addGroup(); IntRect.EMPTY } }
         // Mit Mehrfachauswahl wirken die Befehle auf alle ausgewählten Ebenen (wie Photoshop)
         action("group-layers", arrayOf("<Control>g")) { val ids = selectedIds(); c.edit(null) { e -> e.groupLayers(e.selectedLayers(ids)); null } }
@@ -644,6 +684,7 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
         action("fill-fg", arrayOf("<Alt>BackSpace")) { val col = c.opts.color; c.edit(null) { it.fillSelection(col) ?: IntRect.EMPTY } }
         action("fill-bg", arrayOf("<Control>BackSpace")) { val col = c.opts.bgColor; c.edit(null) { it.fillSelection(col) ?: IntRect.EMPTY } }
         action("clear-selection") { c.edit(null) { it.clearSelection() ?: IntRect.EMPTY } }
+        action("retouch-layers") { if (session != null) Retouch.show(window, c) }
         action("content-fill", arrayOf("<Shift>BackSpace")) {
             if (state?.hasSelection != true) toast(tr("Zuerst einen Bereich auswählen."))
             else c.edit(tr("Inhaltsbasiert füllen"), busy = true) { it.contentAwareFill() ?: run { toastLater(tr("Nur auf Pixelebenen möglich.")); IntRect.EMPTY } }
@@ -665,7 +706,7 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
         action("hue-sat", arrayOf("<Control>u")) { c.addAdjustment(AdjustmentType.HUE_SATURATION, ::openAdjustment) }
         action("color-balance", arrayOf("<Control>b")) { c.addAdjustment(AdjustmentType.COLOR_BALANCE, ::openAdjustment) }
         action("invert", arrayOf("<Control>i")) { c.filterTarget { smart ->
-            if (smart == null) { c.filterPreview(AdjustmentFilter(AdjustmentType.INVERT.createDefault())); c.filterFinish(true, AdjustmentType.INVERT.label) }
+            if (smart == null) { c.filterPreview(AdjustmentFilter(AdjustmentType.INVERT.createDefault())); c.filterFinish(true, AdjustmentType.INVERT.label, de.photographics.core.actions.ActionCommands.adjustStep(AdjustmentType.INVERT.createDefault())) }
             else c.smartFilterChange(smart) { ed, l -> ed.addSmartFilter(l, de.photographics.core.doc.SmartFilter("adjust:INVERT")) }
         } }
         action("transform", arrayOf("<Control>t")) { c.setOptions { it.copy(tool = Tool.TRANSFORM) } }
@@ -1052,6 +1093,8 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
     private fun resetColors() = c.setOptions { it.copy(color = 0xFF000000.toInt(), bgColor = 0xFFFFFFFF.toInt()) }
 
     // ------------------------------------------------------------ Controller.Ui
+
+    override fun snapshotCompareChanged() = updateTitle()
 
     override fun stateChanged(st: DocState, dirty: IntRect?) {
         if (dirty == null || !dirty.isEmpty) canvas.invalidate(dirty, st)
@@ -1444,6 +1487,7 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
             busy(false)
             r.onSuccess { (s, st) ->
                 attach(s, st)
+                c.autoSnapshot()
                 app.recent(f)
                 storeThumb(s, f)
                 if (s.doc.importWarnings.isNotEmpty()) toast(s.doc.importWarnings.first())
@@ -1506,6 +1550,23 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
             val (name, doc) = r.getOrNull() ?: return@call
             app.newWindow().also { it.present() }.openContents(doc, "$name.psb", SmartParent(this, s, layerId))
         }
+    }
+
+    /** Druckeinstellungen mit Vorschau; [pdf]: Tests drucken gleich in diese Datei. */
+    private fun showPrint(pdf: File?) {
+        val s = session ?: return
+        if (c.transforming) c.applyTransform()
+        PrintDialog.show(window, Printing.Item(s.doc, s.name), app.printItems(this), pdf)
+    }
+
+    /** Dokument ohne Datei (z. B. aus einem Schnappschuss) – in einem neuen Fenster, wenn hier schon eins offen ist. */
+    fun openDocument(doc: Document, name: String) {
+        if (session != null) { app.newWindow().also { it.present() }.openDocument(doc, name); return }
+        Engine.call({
+            val s = Session(newEditor(doc), null, name, true)
+            s.editor.history.markUnsaved()
+            s to s.state()
+        }) { r -> r.onSuccess { (s, st) -> attach(s, st) }.onFailure { e -> error(tr("Bild konnte nicht angelegt werden"), e) } }
     }
 
     /** Fenster „Inhalt bearbeiten“: Dokument [doc] ohne Datei, gekoppelt an das Smartobjekt [parent]. */
@@ -1603,17 +1664,23 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
         val s = session ?: return
         if (c.transforming) c.applyTransform()
         val st = state ?: return
-        Dialogs.export(window, st.width, st.height) { fmt, o ->
+        ExportDialog.show(window, st.width, st.height) { spec ->
+            val fmt = spec.format
             val d = FileDialog()
             d.title = tr("Exportieren")
-            d.initialName = s.name.substringBeforeLast('.') + "." + fmt.ext
-            d.filters = if (fmt == FileIO.Format.JPEG) filters("JPEG" to listOf("jpg", "jpeg")) else filters("PNG" to listOf("png"))
+            d.initialName = spec.fileName(s.name)
+            d.filters = when (fmt) {
+                de.photographics.core.export.ExportFormat.JPEG -> filters("JPEG" to listOf("jpg", "jpeg"))
+                de.photographics.core.export.ExportFormat.PNG -> filters("PNG" to listOf("png"))
+                de.photographics.core.export.ExportFormat.WEBP -> filters("WebP" to listOf("webp"))
+            }
             d.save(window, null) { res ->
                 val g = runCatching { d.saveFinish(res) }.getOrNull()?.local() ?: return@save
                 // Endung passend zum gewählten Format ergänzen
-                val target = if (FileIO.Format.of(g) == fmt) g else File(g.path + "." + fmt.ext)
+                val ok = g.extension.lowercase().let { it == fmt.ext || (fmt == de.photographics.core.export.ExportFormat.JPEG && it == "jpeg") }
+                val target = if (ok) g else File(g.path + "." + fmt.ext)
                 busy(true)
-                Engine.call({ FileIO.export(s.doc, target, fmt, o) }) { r ->
+                Engine.call({ FileIO.export(s.doc, target, spec) }) { r ->
                     busy(false)
                     r.onSuccess { toast(tr("Exportiert: {0}", target.name)) }.onFailure { e -> error(tr("Export fehlgeschlagen"), e) }
                 }
@@ -1655,8 +1722,10 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
         if (s == null || st == null) { title.title = "photographics"; title.subtitle = ""; window.title = "photographics"; return }
         val mark = if (st.dirty) "• " else ""
         title.title = mark + s.name
-        title.subtitle = "${st.width} × ${st.height} px · " + (if (st.grayscale) tr("Graustufen") + " · " else "") + st.profileName +
-            if (st.bitDepth == 16) tr(" · 16 Bit") else ""
+        title.subtitle = c.snapshotViewName?.let { tr("Vorher: {0}", it) }
+            ?: ("${st.width} × ${st.height} px · " + (if (st.grayscale) tr("Graustufen") + " · " else "") + st.profileName +
+                if (st.bitDepth == 16) tr(" · 16 Bit") else "")
+        compareButton.visible = st.snapshots.isNotEmpty()
         (actions["bit-depth"] as? SimpleAction)?.state = org.gnome.glib.Variant.string(st.bitDepth.toString())
         (actions["color-mode"] as? SimpleAction)?.state = org.gnome.glib.Variant.string(if (st.grayscale) "gray" else "rgb")
         // RGB-Profile zuweisen/umwandeln passt nicht zu einem Graustufen-Dokument (erst Modus › RGB-Farbe)
@@ -1709,6 +1778,23 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
                 for (i in 1..12) c.drag(v[0] + (v[2] - v[0]) * i / 12, v[1] + (v[3] - v[1]) * i / 12, 1f, m)
                 heldAt = v[2] to v[3]
             }
+            // Protokoll: „snapshot“ legt einen an, „snapcmp:on|off“ hält den ersten gedrückt, „jump:i“ springt, „panel:history“ zeigt das Bedienfeld
+            // „batch:/pfad“ exportiert alle offenen Bilder mit den aktuellen Einstellungen dorthin
+            name.startsWith("batch:") -> ExportDialog.batch(window, app.openImages(), ::toast, File(name.substring(6)))
+            // Aktionen: abspielen, Knoteneditor, Aufnahme, Stapel (batch-action:<Ordner>|<Aktion>)
+            name.startsWith("action-play:") -> actionsPanel.debugPlay(name.substringAfter(':'))
+            name.startsWith("action-edit:") -> actionsPanel.debugEdit(name.substringAfter(':'))
+            name.startsWith("node:") -> NodeEditor.debug(name.substring(5))
+            name == "action-record" -> actionsPanel.debugRecord(true)
+            name == "action-stop" -> actionsPanel.debugRecord(false)
+            name.startsWith("batch-action:") -> name.substringAfter(':').split('|').let { (dir, act) ->
+                BatchActionDialog.show(window, ActionStore.sets.flatMap { it.actions }.firstOrNull { it.name == act }, app.openImages(), ::toast, File(dir))
+            }
+            name == "snapshot" -> c.takeSnapshot()
+            name == "snapcmp:on" -> c.beginSnapshotCompare(0)
+            name == "snapcmp:off" -> c.endSnapshotCompare()
+            name.startsWith("jump:") -> c.jumpHistory(name.substring(5).toInt())
+            name.startsWith("panel:") -> tabs2.visibleChildName = name.substring(6)
             name == "compare:on" -> c.compare(true)
             name == "compare:off" -> c.compare(false)
             name == "pathmode" -> c.setOptions { it.copy(shapeLayerMode = false) }
@@ -1784,11 +1870,11 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
             }
             name.startsWith("picker") -> brushPicker(400.0, 300.0)
             name.startsWith("opacity:") -> LayerActions().opacity(name.substring(8).toFloat())
-            name.startsWith("tab:") -> name.substring(4).let { n -> if (n == "history" || n == "swatches" || n == "info") tabs2.visibleChildName = n else tabs.visibleChildName = n }
+            name.startsWith("tab:") -> name.substring(4).let { n -> if (n == "history" || n == "swatches" || n == "info" || n == "actions") tabs2.visibleChildName = n else tabs.visibleChildName = n }
             name.startsWith("cropangle:") -> c.setOptions { it.copy(cropAngle = name.substring(10).toFloat()) }
             name == "cropstraighten" -> c.setOptions { it.copy(cropStraighten = true) }
             name == "cropperspective" -> c.setOptions { it.copy(cropPerspective = true) }
-            name.startsWith("printpdf:") -> session?.let { s -> Engine.call({ Printing.render(s.doc) to s.doc.dpi }) { r -> r.getOrNull()?.let { (img, dpi) -> Printing.print(window, s.name, img, dpi, File(name.substring(9))) } } }
+            name.startsWith("printpdf:") -> showPrint(File(name.substring(9)))
             name.startsWith("guide:") -> name.substring(6).split(';').let { (v, p) -> c.addGuide(v == "v", p.toDouble()) }
             name.startsWith("layout:") -> state?.let { st -> name.substring(7).split(';').map { it.toDouble() }.let { v -> c.edit(null) { e -> e.setGuides("Layout", guideLayout(st.width.toDouble(), st.height.toDouble(), v[0].toInt(), v[1].toInt(), v[2], v[3])); IntRect.EMPTY } } }
             name.startsWith("cdrag:") -> {

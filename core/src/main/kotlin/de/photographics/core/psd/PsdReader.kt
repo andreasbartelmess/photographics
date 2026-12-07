@@ -685,9 +685,10 @@ object PsdReader {
         val l = SmartLayer(name, source, de.photographics.core.image.Affine(), h.width, h.height, contents)
         val affine = PsdLinked.affineFor(placed.corners, placed.width, placed.height)
         if (affine != null) l.transform = toSz.then(affine) else l.warp = placed.corners
-        // Vor dem gespeicherten Raster setzen: es zeigt die Filter schon angewendet
+        // Vor dem gespeicherten Raster setzen: es zeigt die Filter schon angewendet –
+        // bei Photoshop aber ohne Filtermaske (die wirkt erst beim Zusammensetzen)
         (psFilters ?: ownFilters)?.let { l.smartFilters = it }
-        l.setCachedRaster(shown)
+        if (psFilters != null) l.setCachedUnmasked(shown) else l.setCachedRaster(shown)
         l
     }.getOrNull()
 

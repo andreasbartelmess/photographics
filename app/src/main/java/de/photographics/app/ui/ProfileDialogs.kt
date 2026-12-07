@@ -62,7 +62,7 @@ fun ProfileDialog(
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
                 )
-                Text(tr("Zielprofil"), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                Text(tr("Zielprofil"), style = MaterialTheme.typography.titleSmall, color = headingColor)
                 for (b in IccProfiles.Builtin.entries) {
                     ChoiceRow(b.label, b.note, choice.builtin == b) { choice = ProfileChoice(b, null) }
                 }
@@ -71,7 +71,7 @@ fun ProfileDialog(
                 }
                 if (convert) {
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                    Text(tr("Priorität"), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    Text(tr("Priorität"), style = MaterialTheme.typography.titleSmall, color = headingColor)
                     for (i in RenderingIntent.entries) ChoiceRow(i.label, null, intent == i) { intent = i }
                     Row(
                         Modifier.fillMaxWidth().selectable(bpc, role = Role.Checkbox) { bpc = !bpc },

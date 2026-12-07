@@ -52,6 +52,16 @@ class ViewportState {
         if (changed) fit()
     }
 
+    /** Ansicht eines Dokuments (für den Wechsel zwischen Reitern). */
+    data class Snapshot(val scale: Float, val offset: Offset, val fitted: Boolean, val w: Int, val h: Int)
+    fun snapshot() = Snapshot(scale, offset, fitted, docWidth, docHeight)
+    fun restore(s: Snapshot) {
+        docWidth = s.w; docHeight = s.h
+        if (s.fitted) fit() else { scale = s.scale; offset = s.offset; fitted = false }
+    }
+    /** Dokument vergessen: das nächste [setDocument] passt neu ein (neuer Reiter gleicher Größe). */
+    fun forget() { docWidth = 0; docHeight = 0 }
+
     fun fit() {
         if (viewSize.width == 0 || docWidth == 0) return
         if (viewSize.height <= 0) return

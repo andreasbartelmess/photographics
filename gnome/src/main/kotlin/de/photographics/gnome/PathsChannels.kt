@@ -19,9 +19,9 @@ private fun panel(list: ListBox, buttons: List<Button>): Box {
     list.addCssClass("navigation-sidebar")
     box.append(ScrolledWindow().apply { setPolicy(PolicyType.NEVER, PolicyType.AUTOMATIC); vexpand = true; marginStart = 6; marginEnd = 6; marginTop = 4; child = list })
     box.append(org.gnome.gtk.Separator(Orientation.HORIZONTAL))
-    box.append(org.gnome.gtk.FlowBox().apply {
-        selectionMode = SelectionMode.NONE; marginStart = 12; marginEnd = 12; marginTop = 6; marginBottom = 6
-        columnSpacing = 4; rowSpacing = 4; maxChildrenPerLine = 3; homogeneous = true
+    // Wie im Ebenen-Bedienfeld (und in Photoshop): schmale Symbolleiste unten rechts, Namen im Tooltip
+    box.append(Box(Orientation.HORIZONTAL, 2).apply {
+        marginStart = 12; marginEnd = 12; marginTop = 6; marginBottom = 6; halign = org.gnome.gtk.Align.END
         for (b in buttons) append(b.apply { addCssClass("flat") })
     })
     return box
@@ -46,13 +46,14 @@ class PathsPanel(private val c: Controller, private val window: () -> org.gnome.
     private var lastState: DocState? = null
 
     val widget = panel(list, listOf(
-        Button.withLabel(tr("Als Auswahl")).apply { tooltipText = tr("Pfad als Auswahl laden (Strg+Eingabe)"); onClicked { withPath { p -> c.edit(tr("Pfad als Auswahl laden")) { it.selectionFromPath(p); de.photographics.core.image.IntRect.EMPTY } } } },
-        Button.withLabel(tr("Füllen")).apply { tooltipText = tr("Pfad mit der Vordergrundfarbe füllen"); onClicked { val col = c.opts.color; withPath { p -> c.edit(tr("Pfad füllen")) { it.fillPath(p, col) } } } },
-        Button.withLabel(tr("Kontur")).apply { tooltipText = tr("Pfadkontur mit Vordergrundfarbe und Pinselgröße füllen"); onClicked { val col = c.opts.color; val w = c.opts.brush.size; withPath { p -> c.edit(tr("Pfadkontur füllen")) { it.strokePath(p, col, w) } } } },
-        Button.withLabel(tr("Aus Auswahl")).apply { tooltipText = tr("Arbeitspfad aus der Auswahl erstellen"); onClicked { c.selectedPath = -1; c.edit(tr("Arbeitspfad erstellen")) { it.pathFromSelection(); de.photographics.core.image.IntRect.EMPTY } } },
-        Button.withLabel(tr("Speichern")).apply { tooltipText = tr("Arbeitspfad als Pfad speichern"); onClicked { saveWork() } },
-        Button.withLabel(tr("Beschneidungspfad")).apply { tooltipText = tr("Pfad als Beschneidungspfad festlegen (Freisteller für Layout-Programme, in der PSD gespeichert)"); onClicked { clippingDialog() } },
-        Button.withLabel(tr("Löschen")).apply {
+        Button.fromIconName("pg-path-to-selection-symbolic").apply { tooltipText = tr("Pfad als Auswahl laden (Strg+Eingabe)"); onClicked { withPath { p -> c.edit(tr("Pfad als Auswahl laden")) { it.selectionFromPath(p); de.photographics.core.image.IntRect.EMPTY } } } },
+        Button.fromIconName("pg-path-fill-symbolic").apply { tooltipText = tr("Pfad mit der Vordergrundfarbe füllen"); onClicked { val col = c.opts.color; withPath { p -> c.edit(tr("Pfad füllen")) { it.fillPath(p, col) } } } },
+        Button.fromIconName("pg-path-stroke-symbolic").apply { tooltipText = tr("Pfadkontur mit Vordergrundfarbe und Pinselgröße füllen"); onClicked { val col = c.opts.color; val w = c.opts.brush.size; withPath { p -> c.edit(tr("Pfadkontur füllen")) { it.strokePath(p, col, w) } } } },
+        Button.fromIconName("pg-selection-to-path-symbolic").apply { tooltipText = tr("Arbeitspfad aus der Auswahl erstellen"); onClicked { c.selectedPath = -1; c.edit(tr("Arbeitspfad erstellen")) { it.pathFromSelection(); de.photographics.core.image.IntRect.EMPTY } } },
+        Button.fromIconName("document-save-symbolic").apply { tooltipText = tr("Arbeitspfad als Pfad speichern"); onClicked { saveWork() } },
+        Button.fromIconName("pg-clipping-path-symbolic").apply { tooltipText = tr("Pfad als Beschneidungspfad festlegen (Freisteller für Layout-Programme, in der PSD gespeichert)"); onClicked { clippingDialog() } },
+        Button.fromIconName("user-trash-symbolic").apply {
+            tooltipText = tr("Pfad löschen")
             onClicked {
                 val sel = c.selectedPath
                 c.edit(tr("Pfad löschen")) { e -> if (sel >= 0) e.setPaths(e.doc.paths.filterIndexed { i, _ -> i != sel }, tr("Pfad löschen")) else e.setWorkPath(null, tr("Arbeitspfad löschen")); de.photographics.core.image.IntRect.EMPTY }
@@ -145,9 +146,10 @@ class ChannelsPanel(private val c: Controller, private val canvas: CanvasView, p
     private var updating = false
 
     val widget = panel(list, listOf(
-        Button.withLabel(tr("Auswahl speichern")).apply { tooltipText = tr("Auswahl als neuen Alphakanal speichern"); onClicked { c.edit(tr("Auswahl speichern")) { it.saveSelectionAsChannel(); de.photographics.core.image.IntRect.EMPTY } } },
-        Button.withLabel(tr("Als Auswahl")).apply { tooltipText = tr("Alphakanal als Auswahl laden"); onClicked { val i = alphaIndex() ?: return@onClicked; c.edit(tr("Auswahl laden")) { it.selectionFromChannel(i); de.photographics.core.image.IntRect.EMPTY } } },
-        Button.withLabel(tr("Löschen")).apply {
+        Button.fromIconName("pg-selection-to-channel-symbolic").apply { tooltipText = tr("Auswahl als neuen Alphakanal speichern"); onClicked { c.edit(tr("Auswahl speichern")) { it.saveSelectionAsChannel(); de.photographics.core.image.IntRect.EMPTY } } },
+        Button.fromIconName("pg-path-to-selection-symbolic").apply { tooltipText = tr("Alphakanal als Auswahl laden"); onClicked { val i = alphaIndex() ?: return@onClicked; c.edit(tr("Auswahl laden")) { it.selectionFromChannel(i); de.photographics.core.image.IntRect.EMPTY } } },
+        Button.fromIconName("user-trash-symbolic").apply {
+            tooltipText = tr("Kanal löschen")
             onClicked {
                 val i = alphaIndex() ?: return@onClicked
                 canvas.channelView = 0

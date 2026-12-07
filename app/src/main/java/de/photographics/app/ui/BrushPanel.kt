@@ -78,7 +78,7 @@ fun BrushSettingsDialog(vm: EditorViewModel, onDismiss: () -> Unit) {
     val close = { vm.rememberBrush(); onDismiss() }
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
-            shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier.padding(16.dp).widthIn(max = 900.dp).fillMaxWidth().heightIn(max = 780.dp),
         ) {
             BoxWithConstraints {
@@ -128,7 +128,7 @@ private fun PresetList(vm: EditorViewModel, modifier: Modifier) {
     var naming by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     Column(modifier) {
-        Text(tr("Vorgaben"), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(4.dp, 4.dp, 4.dp, 8.dp))
+        Text(tr("Vorgaben"), style = MaterialTheme.typography.titleSmall, color = headingColor, modifier = Modifier.padding(4.dp, 4.dp, 4.dp, 8.dp))
         LazyColumn(Modifier.weight(1f, fill = false)) {
             items(state.brushPresets, key = { (if (it.builtin) "b:" else "u:") + it.name }) { p ->
                 Row(
@@ -208,27 +208,44 @@ private fun pct(v: Float) = "${(v * 100).roundToInt()} %"
 @Composable
 private fun Head(t: String) {
     HorizontalDivider(Modifier.padding(top = 12.dp))
-    Text(t, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+    Text(t, style = MaterialTheme.typography.titleSmall, color = headingColor, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
 }
 
 @Composable
 private fun Param(label: String, value: String, v: Float, range: ClosedFloatingPointRange<Float>, steps: Int = 0, onChange: (Float) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(170.dp))
-        Slider(v.coerceIn(range.start, range.endInclusive), onChange, Modifier.weight(1f), valueRange = range, steps = steps)
-        Text(value, style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(96.dp).padding(start = 8.dp))
+    BoxWithConstraints {
+        // Schmal (Handy): Beschriftung und Wert über dem Regler, damit er die volle Breite bekommt
+        if (maxWidth < 480.dp) Column(Modifier.padding(top = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Text(value, style = MaterialTheme.typography.labelLarge, color = valueColor)
+            }
+            Slider(v.coerceIn(range.start, range.endInclusive), onChange, Modifier.fillMaxWidth(), valueRange = range, steps = steps)
+        } else Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(170.dp))
+            Slider(v.coerceIn(range.start, range.endInclusive), onChange, Modifier.weight(1f), valueRange = range, steps = steps)
+            Text(value, style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(96.dp).padding(start = 8.dp))
+        }
     }
 }
 
 @Composable
 private fun <T> Choice(label: String, items: List<T>, selected: T, name: (T) -> String, onSelect: (T) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(170.dp))
-        SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
+    val row: @Composable (Modifier) -> Unit = { m ->
+        SingleChoiceSegmentedButtonRow(m) {
             items.forEachIndexed { i, item ->
                 SegmentedButton(selected = item == selected, onClick = { onSelect(item) }, shape = SegmentedButtonDefaults.itemShape(i, items.size)) {
                     Text(name(item), maxLines = 1, softWrap = false) }
             }
+        }
+    }
+    BoxWithConstraints {
+        if (maxWidth < 480.dp) Column(Modifier.padding(vertical = 4.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 4.dp))
+            row(Modifier.fillMaxWidth())
+        } else Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(170.dp))
+            row(Modifier.weight(1f))
         }
     }
 }

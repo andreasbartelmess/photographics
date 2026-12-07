@@ -1,5 +1,8 @@
 package de.photographics.app
 
+import de.photographics.core.export.ExportFormat
+import de.photographics.core.export.ExportPreset
+import de.photographics.core.print.PrintOptions
 import de.photographics.core.tr
 import android.content.Context
 import de.photographics.core.color.IccProfiles
@@ -11,8 +14,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** Sprache der Oberfläche; Sprachnamen bleiben in ihrer eigenen Sprache. */
-enum class Language(val label: String) {
-    SYSTEM(tr("Systemsprache")), DE("Deutsch"), EN("English");
+enum class Language(private val name0: String) {
+    SYSTEM("Systemsprache"), DE("Deutsch"), EN("English");
+
+    /** Erst beim Anzeigen übersetzen: die Aufzählung wird schon geladen, bevor die Sprache feststeht. */
+    val label: String get() = if (this == SYSTEM) tr(name0) else name0
 
     /** Sprache, die beim Start gilt: Deutsch auf deutschen Geräten, sonst Englisch. */
     fun resolve(): de.photographics.core.I18n.Lang = when (this) {
@@ -96,6 +102,15 @@ data class AppSettings(
     /** Exportieren als: zuletzt gewähltes Format und JPEG-Qualität (1..100). */
     val exportJpeg: Boolean = true,
     val jpegQuality: Int = 90,
+    /** Exportieren als: Format (JPEG, PNG, WebP), Größe (lange Kante in px, 0 = Prozent) und Dateinamen-Zusatz. */
+    val exportFormat: ExportFormat = ExportFormat.JPEG,
+    val exportPercent: Int = 100,
+    val exportLongEdge: Int = 0,
+    val exportSuffix: String = "",
+    /** Eigene Exportvorgaben (zusätzlich zu [ExportPreset.builtIns]). */
+    val exportPresets: List<ExportPreset> = emptyList(),
+    /** Zuletzt verwendete Druckeinstellungen. */
+    val print: PrintOptions = PrintOptions(),
     // Ansicht: Lineale, Hilfslinien, Ausrichten
     val showRulers: Boolean = true,
     val showGuides: Boolean = true,
@@ -171,6 +186,12 @@ class SettingsStore(context: Context) {
             exportToSrgb = prefs.getBoolean("exportToSrgb", d.exportToSrgb),
             exportJpeg = prefs.getBoolean("exportJpeg", d.exportJpeg),
             jpegQuality = prefs.getInt("jpegQuality", d.jpegQuality).coerceIn(1, 100),
+            exportFormat = enumOf("exportFormat", if (prefs.getBoolean("exportJpeg", true)) ExportFormat.JPEG else ExportFormat.PNG),
+            exportPercent = prefs.getInt("exportPercent", d.exportPercent).coerceIn(1, 100),
+            exportLongEdge = prefs.getInt("exportLongEdge", d.exportLongEdge).coerceAtLeast(0),
+            exportSuffix = prefs.getString("exportSuffix", null) ?: d.exportSuffix,
+            exportPresets = prefs.getString("exportPresets", null)?.lines()?.mapNotNull { ExportPreset.decode(it) } ?: d.exportPresets,
+            print = PrintOptions.decode(prefs.getString("printOptions", null)),
             showRulers = prefs.getBoolean("showRulers", d.showRulers),
             showGuides = prefs.getBoolean("showGuides", d.showGuides),
             snap = prefs.getBoolean("snap", d.snap),
@@ -210,6 +231,12 @@ class SettingsStore(context: Context) {
             .putBoolean("exportToSrgb", s.exportToSrgb)
             .putBoolean("exportJpeg", s.exportJpeg)
             .putInt("jpegQuality", s.jpegQuality)
+            .putString("exportFormat", s.exportFormat.name)
+            .putInt("exportPercent", s.exportPercent)
+            .putInt("exportLongEdge", s.exportLongEdge)
+            .putString("exportSuffix", s.exportSuffix)
+            .putString("exportPresets", s.exportPresets.joinToString("\n") { it.encode() })
+            .putString("printOptions", s.print.encode())
             .putBoolean("showRulers", s.showRulers)
             .putBoolean("showGuides", s.showGuides)
             .putBoolean("snap", s.snap)
@@ -222,3 +249,13 @@ class SettingsStore(context: Context) {
             .apply()
     }
 }
+
+
+/** Aktuelle Exporteinstellungen als (namenlose) Vorgabe. */
+val AppSettings.exportSpec: ExportPreset
+    get() = ExportPreset("", exportFormat, jpegQuality, exportLongEdge, exportPercent, exportToSrgb, exportSuffix)
+
+fun AppSettings.withExport(p: ExportPreset) = copy(
+    exportFormat = p.format, jpegQuality = p.quality, exportLongEdge = p.longEdge, exportPercent = p.percent,
+    exportToSrgb = p.srgb, exportSuffix = p.suffix, exportJpeg = p.format == ExportFormat.JPEG,
+)

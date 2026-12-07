@@ -130,7 +130,7 @@ fun IntroOverlay(onDone: () -> Unit) {
                             val on = k == pager.currentPage
                             Box(
                                 Modifier.padding(horizontal = 4.dp).size(if (on) 10.dp else 8.dp)
-                                    .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                                    .background(if (on) accentFill else MaterialTheme.colorScheme.outlineVariant, CircleShape),
                             )
                         }
                     }

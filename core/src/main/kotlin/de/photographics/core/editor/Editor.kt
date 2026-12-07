@@ -53,6 +53,10 @@ import de.photographics.core.tools.StrokeContext
 /** Photoshop-Blöcke mit Ebeneneffekten (neu, mehrfach, alt). */
 private val EFFECT_KEYS = setOf("lfx2", "lmfx", "lrFX")
 
+
+/** Name der Hilfsebenen-Gruppe (Retusche). */
+val RETOUCH_HELPERS: String get() = tr("Hilfsebenen")
+
 class Editor(doc: Document) {
     var doc: Document = doc
         private set
@@ -61,6 +65,7 @@ class Editor(doc: Document) {
 
     fun replaceDocument(d: Document) {
         doc = d
+        snapshots.clear()
         history.clear()
         history.markSaved()   // frisch geöffnet/angelegt = unverändert
         layerCounter = d.allLayers().size
@@ -73,6 +78,69 @@ class Editor(doc: Document) {
     fun redo(): IntRect? = history.redo(doc)?.let { (it as? TilePatch)?.bounds }
 
     fun push(e: HistoryEntry) { collecting?.add(e) ?: history.push(e) }
+
+    // ------------------------------------------------------------ Aktionen aufzeichnen
+
+    /** Laufende Aufnahme (null = keine). Befehle landen dort, solange [recordingPaused] aus ist. */
+    var recorder: de.photographics.core.actions.ActionRecorder? = null
+    /** Beim Abspielen einer Aktion: nichts aufzeichnen. */
+    var recordingPaused = false
+    /** Befehl je Verlaufsschritt – für „Aktion aus Protokoll“. */
+    private val stepOf = java.util.WeakHashMap<HistoryEntry, de.photographics.core.actions.ActionStep>()
+    /** Zuletzt für einen Schlüssel (z. B. eine Einstellungsebene) aufgezeichneter Verlaufsschritt. */
+    private val keyEntry = java.util.WeakHashMap<Any, HistoryEntry>()
+    private val recordedKeys: Set<Any> get() = keyEntry.keys
+    private var recordDepth = 0
+
+    /**
+     * [block] ausführen und – nur beim äußersten Aufruf und wenn ein neuer Verlaufsschritt entstand –
+     * [step] dem Schritt zuordnen und aufzeichnen. Innere Aufrufe (Zuschneiden in „Gedreht
+     * zuschneiden“) zeichnen nichts auf; [step] = null unterdrückt die Aufnahme ganz.
+     */
+    private inline fun <T> recorded(step: de.photographics.core.actions.ActionStep?, key: Any? = null, block: () -> T): T {
+        val outer = recordDepth == 0
+        val before = history.lastEntry
+        recordDepth++
+        val r = try { block() } finally { recordDepth-- }
+        if (outer && step != null && history.lastEntry !== before) recordStep(step, key)
+        return r
+    }
+
+    /**
+     * Befehl zum obersten Verlaufsschritt merken und aufzeichnen. Für Plattformcode, der selbst
+     * Filter und Korrekturen anwendet (der Kern kennt dort nur das fertige Pixelergebnis).
+     */
+    fun recordStep(step: de.photographics.core.actions.ActionStep, key: Any? = null) {
+        if (recordingPaused || recordDepth > 0 || collecting != null) return
+        val top = history.lastEntry ?: return
+        if (key != null) keyEntry[key]?.takeIf { it !== top }?.let { stepOf.remove(it) }
+        stepOf[top] = step
+        if (key != null) keyEntry[key] = top
+        recorder?.add(step, key)
+    }
+
+    /** Befehle der Schritte im Protokoll (älteste zuerst) – Schritte ohne Befehl fehlen. */
+    fun historySteps(): List<de.photographics.core.actions.ActionStep> = history.undoEntries.mapNotNull { stepOf[it] }
+
+    /**
+     * Inhalt durch [src] ersetzen (Ebenen und Größe), rückgängig machbar – für den Mischer einer
+     * Aktion. [src] wird dabei geleert.
+     */
+    fun replaceContent(label: String, src: Document) {
+        val old = doc.root.children.toList(); val ow = doc.width; val oh = doc.height
+        val neu = src.root.children.toList(); val sw = src.width; val sh = src.height
+        for (c in neu) src.root.remove(c)
+        layerOperation(label, old + neu, {
+            for (c in old) doc.root.remove(c)
+            if (doc.width != sw || doc.height != sh) doc.setSize(sw, sh)
+            for (c in neu) doc.root.add(c)
+            doc.activeLayer = neu.lastOrNull()
+        }, {
+            for (c in neu) doc.root.remove(c)
+            if (doc.width != ow || doc.height != oh) doc.setSize(ow, oh)
+            for (c in old) doc.root.add(c)
+        })
+    }
 
     /** Während [grouped] gesammelte Schritte. */
     private var collecting: ArrayList<HistoryEntry>? = null
@@ -156,7 +224,12 @@ class Editor(doc: Document) {
         })
     }
 
-    fun duplicateLayer() {
+    fun duplicateLayer(): Unit {
+        val step = de.photographics.core.actions.ActionStep(de.photographics.core.actions.ActionCommands.DUPLICATE_LAYER)
+        return recorded(step, null) { duplicateLayerImpl() }
+    }
+
+    private fun duplicateLayerImpl() {
         val a = doc.activeLayer ?: return
         val copy = a.deepCopy()
         val p = doc.parentOf(a)
@@ -272,7 +345,10 @@ class Editor(doc: Document) {
     }
 
     /** Dupliziert [layers]; jede Kopie liegt über ihrem Original, die oberste Kopie wird aktiv. */
-    fun duplicateLayers(layers: Collection<Layer>): List<Layer> {
+    fun duplicateLayers(layers: Collection<Layer>): List<Layer> =
+        recorded(de.photographics.core.actions.ActionStep(de.photographics.core.actions.ActionCommands.DUPLICATE_LAYER), null) { duplicateLayersImpl(layers) }
+
+    private fun duplicateLayersImpl(layers: Collection<Layer>): List<Layer> {
         val src = topLevel(layers)
         val copies = src.map { it.deepCopy() }
         structural(tr("Ebene duplizieren"), {
@@ -384,7 +460,12 @@ class Editor(doc: Document) {
         return true
     }
 
-    fun flatten() {
+    fun flatten(): Unit {
+        val step = de.photographics.core.actions.ActionStep(de.photographics.core.actions.ActionCommands.FLATTEN)
+        return recorded(step, null) { flattenImpl() }
+    }
+
+    private fun flattenImpl() {
         history.makeRoom(doc.width.toLong() * doc.height * 12)
         // Auf Weiß reduzieren wie Photoshops "Auf Hintergrundebene reduzieren"
         val flat = if (doc.bitDepth == 16) Compositor.renderGridDeep(doc, onWhite = true).let { (hi, lo) -> PixelLayer(tr("Hintergrund"), hi).also { it.low = lo } }
@@ -544,8 +625,10 @@ class Editor(doc: Document) {
         return FilterRunner.apply(doc, layer, filter)
     }
 
-    fun commitFilter(tx: TileTransaction, label: String) {
-        tx.commit(label)?.let { push(it) }
+    /** [step]: Befehl für Aktionen (Filter-Kennung und Werte), falls bekannt. */
+    fun commitFilter(tx: TileTransaction, label: String, step: de.photographics.core.actions.ActionStep? = null) {
+        val pushed = tx.commit(label)?.also { push(it) }
+        if (pushed != null && step != null) recordStep(step)
     }
 
     // ------------------------------------------------------------ Verschieben
@@ -693,6 +776,11 @@ class Editor(doc: Document) {
 
     /** Wandelt eine Pixelebene in ein Smartobjekt (Originalpixel bleiben erhalten). */
     fun convertToSmartObject(layer: PixelLayer): SmartLayer? {
+        val step = de.photographics.core.actions.ActionStep(de.photographics.core.actions.ActionCommands.SMART_OBJECT)
+        return recorded(step, null) { convertToSmartObjectImpl(layer) }
+    }
+
+    private fun convertToSmartObjectImpl(layer: PixelLayer): SmartLayer? {
         val b = layer.pixels.contentBounds()
         if (b.isEmpty) return null
         val smart = SmartLayer(layer.name, layer.pixels.resized(b.width, b.height, -b.left, -b.top),
@@ -883,7 +971,9 @@ class Editor(doc: Document) {
 
     /** Filter als obersten Smartfilter hinzufügen (Filter → … auf einem Smartobjekt). */
     fun addSmartFilter(layer: SmartLayer, f: SmartFilter) =
-        setSmartFilters(layer, layer.smartFilters.with(-1, f, doc.selection), tr("Smartfilter: {0}", f.label))
+        recorded(de.photographics.core.actions.ActionCommands.smartFilterStep(f)) {
+            setSmartFilters(layer, layer.smartFilters.with(-1, f, doc.selection), tr("Smartfilter: {0}", f.label))
+        }
 
     /** Smartfilter [index] ersetzen (Nachregeln, Ein/Aus, Fülloptionen). */
     fun updateSmartFilter(layer: SmartLayer, index: Int, f: SmartFilter, label: String = tr("Smartfilter ändern")) {
@@ -1092,9 +1182,102 @@ class Editor(doc: Document) {
         return true
     }
 
+    // ------------------------------------------------------------ Schnappschüsse
+
+    /**
+     * Schnappschüsse wie in Photoshops Protokoll – hier als zusammengefügtes Bild (eine Ebene),
+     * damit sie auf Geräten mit wenig Speicher bezahlbar bleiben. Gehören nicht zum Verlauf.
+     */
+    val snapshots = java.util.concurrent.CopyOnWriteArrayList<de.photographics.core.history.DocSnapshot>()
+
+    fun takeSnapshot(name: String, auto: Boolean = false): de.photographics.core.history.DocSnapshot =
+        de.photographics.core.history.DocSnapshot(name, Compositor.renderGrid(doc), doc.width, doc.height, auto).also { snapshots += it }
+
+    fun deleteSnapshot(s: de.photographics.core.history.DocSnapshot) { snapshots.remove(s) }
+
+    /** Neues Dokument aus einem Schnappschuss (eine Ebene, Profil und Auflösung wie jetzt). */
+    fun snapshotDocument(s: de.photographics.core.history.DocSnapshot): Document {
+        val d = Document(s.width, s.height)
+        d.dpi = doc.dpi; d.colorProfile = doc.colorProfile; d.grayMode = doc.grayMode
+        val l = PixelLayer(s.name, s.image.copy())
+        d.root.add(l); d.activeLayer = l
+        return d
+    }
+
+    /** Zu einem Protokollschritt springen: [undoCount] Schritte zurück bzw. [redoCount] vor; Rückgabe = geänderter Bereich. */
+    fun stepHistory(undoCount: Int, redoCount: Int): IntRect? {
+        // Strukturänderungen melden keinen Bereich → ganzes Bild neu zeichnen
+        var dirty: IntRect? = null
+        fun add(r: IntRect) { dirty = dirty?.union(r) ?: r }
+        repeat(undoCount) { if (history.canUndo) add(undo() ?: doc.bounds) }
+        repeat(redoCount) { if (history.canRedo) add(redo() ?: doc.bounds) }
+        return dirty
+    }
+
+    // ------------------------------------------------------------ Retusche-Ebenen
+
+    /**
+     * Frequenztrennung als Gruppe über der aktiven Ebene: „Tiefen“ (weichgezeichnet, Farbe und Ton)
+     * und darüber „Höhen“ (Struktur, Modus Lineares Licht). Quelle: [fromVisible] = sichtbares Bild
+     * (wie „Sichtbares stempeln“), sonst die aktive Pixelebene. null = keine Pixelebene aktiv.
+     */
+    fun addFrequencySeparation(radius: Float, fromVisible: Boolean): GroupLayer? {
+        val src = if (fromVisible) Compositor.renderGrid(doc) else (doc.activeLayer as? PixelLayer)?.pixels ?: return null
+        val area = if (fromVisible) doc.bounds else src.contentBounds().intersect(doc.bounds)
+        val (low, high) = de.photographics.core.filters.FrequencySeparation.split(src, area, radius)
+        // Kurze, eindeutige Namen (schmale Ebenen-Panels): Höhen = Struktur, Tiefen = Farbe und Ton
+        val g = GroupLayer(tr("Frequenztrennung"))
+        val lowL = PixelLayer(tr("Farbe & Ton"), low)
+        val highL = PixelLayer(tr("Struktur"), high).apply { blendMode = BlendMode.LINEAR_LIGHT }
+        g.add(lowL); g.add(highL)
+        val (parent, index) = insertionPoint()
+        structural(tr("Frequenztrennung"), { parent.add(g, index); doc.activeLayer = highL }, { parent.remove(g) })
+        return g
+    }
+
+    /**
+     * Ebene zum Abwedeln und Nachbelichten im Modus Weiches Licht: mit Weiß aufhellen, mit Schwarz
+     * abdunkeln (geringe Deckkraft), Radiergummi nimmt zurück. Leer statt 50 % Grau – wirkt gleich,
+     * belegt aber nur Speicher, wo gemalt wird.
+     */
+    fun addDodgeBurnLayer(): PixelLayer {
+        val l = PixelLayer(tr("Abwedeln und Nachbelichten"), doc.newGrid()).apply { blendMode = BlendMode.SOFT_LIGHT }
+        // Aus einer Frequenztrennung heraus: über die ganze Gruppe, nicht zwischen Struktur und Farbe & Ton
+        val a = doc.activeLayer
+        val fs = (if (a is GroupLayer) a else a?.let { doc.parentOf(it) })?.takeIf { it !== doc.root && it.name == tr("Frequenztrennung") }
+        val (parent, index) = if (fs != null) doc.parentOf(fs).let { p -> p to p.children.indexOf(fs) + 1 } else insertionPoint()
+        structural(tr("Abwedeln und Nachbelichten"), { parent.add(l, index); doc.activeLayer = l }, { parent.remove(l) })
+        return l
+    }
+
+    /**
+     * Hilfsebenen ganz oben: Schwarzweiß und eine kräftige Kontrastkurve machen Flecken und unruhige
+     * Übergänge sichtbar. Ändern das Bild nur, solange sie eingeblendet sind; die aktive Ebene bleibt.
+     */
+    fun addRetouchHelpers(): GroupLayer {
+        val g = GroupLayer(RETOUCH_HELPERS)
+        g.add(AdjustmentLayer(tr("Schwarzweiß-Hilfe"), de.photographics.core.adjust.BlackWhiteAdj()))
+        g.add(AdjustmentLayer(tr("Kontrast-Hilfe"), de.photographics.core.adjust.CurvesAdj(master = listOf(0 to 0, 80 to 28, 176 to 228, 255 to 255))))
+        val root = doc.root
+        structural(tr("Hilfsebenen"), { root.add(g, root.children.size) }, { root.remove(g) })
+        return g
+    }
+
+    /** Hilfsebenen-Gruppe ([addRetouchHelpers]) des Dokuments, falls vorhanden. */
+    fun retouchHelpers(): GroupLayer? = doc.root.children.lastOrNull { it is GroupLayer && it.name == RETOUCH_HELPERS } as? GroupLayer
+
     // ------------------------------------------------------------ Einstellungs- und Textebenen
 
     fun addAdjustmentLayer(adjustment: Adjustment): AdjustmentLayer {
+        var made: AdjustmentLayer? = null
+        recorded(null) { made = addAdjustmentLayerImpl(adjustment) }
+        val l = made!!
+        // Aufzeichnen mit Schlüssel: spätere Änderungen an dieser Ebene ersetzen den Schritt
+        recordStep(de.photographics.core.actions.ActionCommands.adjustmentLayerStep(l), key = l)
+        return l
+    }
+
+    private fun addAdjustmentLayerImpl(adjustment: Adjustment): AdjustmentLayer {
         val l = AdjustmentLayer(adjustment.label, adjustment)
         // Wie in Photoshop: mit Maske, bei aktiver Auswahl aus der Auswahl
         l.mask = LayerMask(doc.selection?.mask?.copy() ?: TileGrid(doc.width, doc.height, 255))
@@ -1111,6 +1294,7 @@ class Editor(doc: Document) {
         val after = layer.adjustment
         if (before == after) return
         push(LambdaEntry(tr("{0} ändern", after.label), { layer.adjustment = before }, { layer.adjustment = after }))
+        if (layer in recordedKeys) recordStep(de.photographics.core.actions.ActionCommands.adjustmentLayerStep(layer), key = layer)
     }
 
     /**
@@ -1219,7 +1403,12 @@ class Editor(doc: Document) {
     }
 
     /** Freistellen; mit [deleteCropped] = false bleiben Pixel außerhalb erhalten (Photoshop: „Beschnittene Pixel löschen“ aus). */
-    fun crop(rect: IntRect, deleteCropped: Boolean = true) {
+    fun crop(rect: IntRect, deleteCropped: Boolean = true): Unit {
+        val step = de.photographics.core.actions.ActionCommands.recordCrop(doc.width, doc.height, rect)
+        return recorded(step, null) { cropImpl(rect, deleteCropped) }
+    }
+
+    private fun cropImpl(rect: IntRect, deleteCropped: Boolean = true) {
         val r = if (deleteCropped) rect.intersect(doc.bounds) else rect
         if (r.isEmpty || r == doc.bounds) return
         documentChange(tr("Freistellen")) { doc.resizeCanvas(r.width, r.height, -r.left, -r.top, keepOutside = !deleteCropped) }
@@ -1229,7 +1418,12 @@ class Editor(doc: Document) {
      * Gedreht freistellen: Rechteck der Größe [w]×[h] mit Mittelpunkt ([cx], [cy]) im
      * Dokument, um [angleDeg] gedreht (im Uhrzeigersinn), wird zum neuen, geraden Bild.
      */
-    fun cropRotated(cx: Double, cy: Double, w: Int, h: Int, angleDeg: Double) {
+    fun cropRotated(cx: Double, cy: Double, w: Int, h: Int, angleDeg: Double): Unit {
+        val step = null
+        return recorded(step, null) { cropRotatedImpl(cx, cy, w, h, angleDeg) }
+    }
+
+    private fun cropRotatedImpl(cx: Double, cy: Double, w: Int, h: Int, angleDeg: Double) {
         if (w <= 0 || h <= 0) return
         if (kotlin.math.abs(angleDeg) < 1e-6) {
             crop(IntRect((cx - w / 2.0).roundToInt(), (cy - h / 2.0).roundToInt(), (cx - w / 2.0).roundToInt() + w, (cy - h / 2.0).roundToInt() + h))
@@ -1244,7 +1438,12 @@ class Editor(doc: Document) {
      * abgeschnitten wird. Mit [fill] werden die neuen Ecken der untersten Ebene gefüllt, wenn diese
      * deckend ist (wie Photoshops Hintergrundebene).
      */
-    fun rotateArbitrary(angleDeg: Double, fill: Int? = null) {
+    fun rotateArbitrary(angleDeg: Double, fill: Int? = null): Unit {
+        val step = de.photographics.core.actions.ActionStep(de.photographics.core.actions.ActionCommands.ROTATE, mapOf("angle" to de.photographics.core.actions.ActionStep.fmt(angleDeg)))
+        return recorded(step, null) { rotateArbitraryImpl(angleDeg, fill) }
+    }
+
+    private fun rotateArbitraryImpl(angleDeg: Double, fill: Int? = null) {
         if (kotlin.math.abs(angleDeg % 360.0) < 1e-6) return
         val r = Math.toRadians(angleDeg)
         val c = kotlin.math.abs(kotlin.math.cos(r)); val sn = kotlin.math.abs(kotlin.math.sin(r))
@@ -1306,7 +1505,12 @@ class Editor(doc: Document) {
         }
     }
 
-    fun rotate(clockwise: Boolean) {
+    fun rotate(clockwise: Boolean): Unit {
+        val step = de.photographics.core.actions.ActionStep(de.photographics.core.actions.ActionCommands.ROTATE, mapOf("angle" to if (clockwise) "90" else "-90"))
+        return recorded(step, null) { rotateImpl(clockwise) }
+    }
+
+    private fun rotateImpl(clockwise: Boolean) {
         val w = doc.width.toDouble(); val h = doc.height.toDouble()
         // Abbildung alter Koordinaten auf die gedrehte Fläche (für Text/Smartobjekte)
         val m = if (clockwise) Affine(0.0, 1.0, -1.0, 0.0, h, 0.0) else Affine(0.0, -1.0, 1.0, 0.0, 0.0, w)
@@ -1315,7 +1519,12 @@ class Editor(doc: Document) {
         }
     }
 
-    fun flip(horizontal: Boolean) {
+    fun flip(horizontal: Boolean): Unit {
+        val step = de.photographics.core.actions.ActionStep(de.photographics.core.actions.ActionCommands.FLIP, mapOf("dir" to if (horizontal) "h" else "v"))
+        return recorded(step, null) { flipImpl(horizontal) }
+    }
+
+    private fun flipImpl(horizontal: Boolean) {
         val m = if (horizontal) Affine(-1.0, 0.0, 0.0, 1.0, doc.width.toDouble(), 0.0) else Affine(1.0, 0.0, 0.0, -1.0, 0.0, doc.height.toDouble())
         transformAll(if (horizontal) tr("Horizontal spiegeln") else tr("Vertikal spiegeln"), swap = false, m) {
             if (horizontal) Transforms.flipHorizontal(it) else Transforms.flipVertical(it)
@@ -1326,7 +1535,12 @@ class Editor(doc: Document) {
      * Ändert die Bildgröße. [upscaler] (optional, z. B. KI) vergrößert Pixelebenen vorab um einen
      * ganzzahligen Faktor; danach wird mit [method] auf die Zielgröße gebracht.
      */
-    fun resizeImage(newW: Int, newH: Int, method: ResampleMethod = ResampleMethod.BICUBIC, upscaler: Upscaler? = null) {
+    fun resizeImage(newW: Int, newH: Int, method: ResampleMethod = ResampleMethod.BICUBIC, upscaler: Upscaler? = null): Unit {
+        val step = de.photographics.core.actions.ActionCommands.recordImageSize(doc.width, doc.height, newW, newH, method)
+        return recorded(step, null) { resizeImageImpl(newW, newH, method, upscaler) }
+    }
+
+    private fun resizeImageImpl(newW: Int, newH: Int, method: ResampleMethod = ResampleMethod.BICUBIC, upscaler: Upscaler? = null) {
         if (newW <= 0 || newH <= 0 || (newW == doc.width && newH == doc.height)) return
         val w = doc.width; val h = doc.height
         val scale = Affine.scale(newW.toDouble() / w, newH.toDouble() / h)
@@ -1358,7 +1572,12 @@ class Editor(doc: Document) {
      * Arbeitsfläche ändern. Mit [extensionColor] wird der neu hinzugekommene Bereich der untersten
      * Ebene damit gefüllt (Photoshop: „Farbe für erweiterte Arbeitsfläche“, meist die Hintergrundfarbe).
      */
-    fun resizeCanvas(newW: Int, newH: Int, anchorX: Float, anchorY: Float, extensionColor: Int? = null) {
+    fun resizeCanvas(newW: Int, newH: Int, anchorX: Float, anchorY: Float, extensionColor: Int? = null): Unit {
+        val step = de.photographics.core.actions.ActionCommands.recordCanvasSize(doc.width, doc.height, newW, newH, anchorX, anchorY, extensionColor)
+        return recorded(step, null) { resizeCanvasImpl(newW, newH, anchorX, anchorY, extensionColor) }
+    }
+
+    private fun resizeCanvasImpl(newW: Int, newH: Int, anchorX: Float, anchorY: Float, extensionColor: Int? = null) {
         if (newW <= 0 || newH <= 0 || (newW == doc.width && newH == doc.height)) return
         val oldW = doc.width; val oldH = doc.height
         val dx = ((newW - doc.width) * anchorX).toInt(); val dy = ((newH - doc.height) * anchorY).toInt()
@@ -1469,6 +1688,11 @@ class Editor(doc: Document) {
      * Smartobjekte, deren Inhalt unverändert bleibt.
      */
     fun convertToProfile(p: de.photographics.core.color.IccProfile, intent: de.photographics.core.color.RenderingIntent, bpc: Boolean): Int {
+        val step = de.photographics.core.actions.ActionCommands.recordConvert(p, intent, bpc)
+        return recorded(step, null) { convertToProfileImpl(p, intent, bpc) }
+    }
+
+    private fun convertToProfileImpl(p: de.photographics.core.color.IccProfile, intent: de.photographics.core.color.RenderingIntent, bpc: Boolean): Int {
         val before = doc.colorProfile
         val conv = de.photographics.core.color.ColorTransform.rgb(before, p, intent, bpc) ?: run { assignProfile(p); return 0 }
         history.makeRoom(documentBytes())
@@ -1535,6 +1759,11 @@ class Editor(doc: Document) {
      * [convertToProfile] die Anzahl unveränderter Smartobjekte.
      */
     fun convertToGrayscale(profile: de.photographics.core.color.IccProfile?, intent: de.photographics.core.color.RenderingIntent, bpc: Boolean): Int {
+        val step = de.photographics.core.actions.ActionStep(de.photographics.core.actions.ActionCommands.GRAYSCALE)
+        return recorded(step, null) { convertToGrayscaleImpl(profile, intent, bpc) }
+    }
+
+    private fun convertToGrayscaleImpl(profile: de.photographics.core.color.IccProfile?, intent: de.photographics.core.color.RenderingIntent, bpc: Boolean): Int {
         if (doc.grayMode != null) return 0
         val gm = de.photographics.core.doc.GrayMode(profile)
         return grouped(tr("Graustufen")) {
@@ -1601,6 +1830,11 @@ class Editor(doc: Document) {
      * umgewandelt (Photoshop: in den RGB-Arbeitsfarbraum).
      */
     fun convertToRgb(target: de.photographics.core.color.IccProfile, intent: de.photographics.core.color.RenderingIntent, bpc: Boolean): Int {
+        val step = null
+        return recorded(step, null) { convertToRgbImpl(target, intent, bpc) }
+    }
+
+    private fun convertToRgbImpl(target: de.photographics.core.color.IccProfile, intent: de.photographics.core.color.RenderingIntent, bpc: Boolean): Int {
         val gm = doc.grayMode ?: return 0
         return grouped(tr("RGB-Farbe")) {
             doc.grayMode = null
@@ -1619,9 +1853,9 @@ class Editor(doc: Document) {
         push(LambdaEntry(label, { it.selection = before }, { it.selection = after }))
     }
 
-    fun selectAll() = setSelection(Selection.all(doc.width, doc.height), tr("Alles auswählen"))
-    fun deselect() = setSelection(null, tr("Auswahl aufheben"))
-    fun invertSelection() { doc.selection?.let { setSelection(it.inverted(), tr("Auswahl umkehren")) } }
+    fun selectAll() = recorded(de.photographics.core.actions.ActionStep(de.photographics.core.actions.ActionCommands.SELECT_ALL)) { setSelection(Selection.all(doc.width, doc.height), tr("Alles auswählen")) }
+    fun deselect() = recorded(de.photographics.core.actions.ActionStep(de.photographics.core.actions.ActionCommands.DESELECT)) { setSelection(null, tr("Auswahl aufheben")) }
+    fun invertSelection() = recorded(de.photographics.core.actions.ActionStep(de.photographics.core.actions.ActionCommands.INVERT_SELECTION)) { doc.selection?.let { setSelection(it.inverted(), tr("Auswahl umkehren")) } }
     fun featherSelection(radius: Float) { doc.selection?.let { setSelection(it.feathered(radius), tr("Weiche Auswahlkante")) } }
 
     /** Auswahl → Auswahl verändern: Erweitern/Verkleinern/Abrunden/Rand um [amount] Pixel. */
@@ -1929,7 +2163,12 @@ class Editor(doc: Document) {
      * Modus → 8/16 Bit je Kanal (Photoshop: Bild → Modus). Nach 16 Bit: untere Bits = obere (exakte
      * Werte v·257); nach 8 Bit: auf die nächste 8-Bit-Stufe gerundet.
      */
-    fun setBitDepth(depth: Int) {
+    fun setBitDepth(depth: Int): Unit {
+        val step = de.photographics.core.actions.ActionStep(de.photographics.core.actions.ActionCommands.BIT_DEPTH, mapOf("depth" to (if (depth >= 16) "16" else "8")))
+        return recorded(step, null) { setBitDepthImpl(depth) }
+    }
+
+    private fun setBitDepthImpl(depth: Int) {
         val d = if (depth >= 16) 16 else 8
         if (d == doc.bitDepth) return
         val layers = doc.allLayers().filterIsInstance<PixelLayer>()

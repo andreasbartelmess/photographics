@@ -41,7 +41,11 @@ class History(
     val canRedo get() = redoStack.isNotEmpty()
     val undoLabel get() = undoStack.lastOrNull()?.label
     val redoLabel get() = redoStack.lastOrNull()?.label
+    /** Schritte, die wiederhergestellt werden können, in zeitlicher Reihenfolge (nächster zuerst). */
+    val redoLabels: List<String> get() = redoStack.asReversed().map { it.label }
     val entries: List<String> get() = undoStack.map { it.label }
+    /** Alle Rückgängig-Schritte, älteste zuerst. */
+    val undoEntries: List<HistoryEntry> get() = undoStack.toList()
     /** Oberster Rückgängig-Schritt (für Tests und Speicheranzeigen). */
     val lastEntry: HistoryEntry? get() = undoStack.lastOrNull()
 

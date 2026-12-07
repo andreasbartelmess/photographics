@@ -1,5 +1,8 @@
 package de.photographics.app.ui
 
+import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.foundation.layout.BoxWithConstraints
 import de.photographics.core.tr
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -36,11 +39,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.AutoFixHigh
@@ -85,6 +92,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -100,6 +108,7 @@ import de.photographics.core.tools.PaintTarget
 import de.photographics.core.tools.ToneRange
 import kotlin.math.roundToInt
 
+/** Material-Symbol des Werkzeugs. */
 val Tool.icon: ImageVector
     get() = when (this) {
         Tool.MOVE -> Icons.Filled.OpenWith
@@ -133,6 +142,7 @@ val Tool.icon: ImageVector
         Tool.BUCKET -> Icons.Filled.FormatColorFill
     }
 
+
 /** Kurzname für Segmented Buttons. */
 private val Tool.shortLabel: String
     get() = when (this) {
@@ -148,6 +158,7 @@ private val Tool.shortLabel: String
         Tool.BG_ERASER -> tr("Hintergrund")
         Tool.MAGIC_ERASER -> tr("Magisch")
         Tool.BUCKET -> tr("Füllen")
+        Tool.COLOR_SAMPLER -> tr("Farbaufnahme")
         else -> label
     }
 
@@ -162,7 +173,7 @@ enum class ToolGroup(val label: String, val tools: List<Tool>) {
     FOCUS(tr("Schärfe"), listOf(Tool.BLUR, Tool.SHARPEN, Tool.SMUDGE, Tool.LIQUIFY)),
     LIGHT(tr("Licht"), listOf(Tool.DODGE, Tool.BURN, Tool.SPONGE)),
     TEXT(tr("Text"), listOf(Tool.TEXT)),
-    SHAPE(tr("Formen & Pfade"), listOf(Tool.SHAPE, Tool.PEN));
+    SHAPE(tr("Formen"), listOf(Tool.SHAPE, Tool.PEN));
 
     val icon: ImageVector get() = tools.first().icon
 }
@@ -184,29 +195,162 @@ fun ToolRail(
     onResetColors: () -> Unit,
     onSwatches: () -> Unit = {},
     showLabels: Boolean = true,
+    /** Wenig Höhe (Handy quer): schmale Leiste mit 40-dp-Schaltflächen und kleinem Farbfeld. */
+    dense: Boolean = false,
 ) {
-    NavigationRail(
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        header = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                ColorSwatchPair(state.color, state.bgColor, onColorClick, onBgColorClick, onSwapColors, onResetColors,
-                    Modifier.padding(top = 8.dp))
-                IconButton(onClick = onSwatches) { Icon(Icons.Filled.Palette, tr("Farbfelder")) }
+    if (dense) {
+        // Niedrige Fenster (Handy quer): zwei Spalten, damit alle Gruppen ohne Scrollen erreichbar sind
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxHeight()) {
+            Column(
+                Modifier.width(92.dp).verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                CompactColorSwatch(state, onColorClick, onBgColorClick, onSwapColors)
+                Spacer(Modifier.height(4.dp))
+                val current = state.tool.group
+                val cells: List<@Composable () -> Unit> = ToolGroup.entries.map { g ->
+                    @Composable {
+                        val tool = if (g == current) state.tool else lastTool(g)
+                        val selected = g == current
+                        Box(
+                            Modifier.size(40.dp, 38.dp).clip(RoundedCornerShape(12.dp))
+                                .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                                .clickable(onClickLabel = g.label) { onTool(tool) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(tool.icon, g.label, Modifier.size(22.dp),
+                                tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                } + listOf(@Composable {
+                    Box(Modifier.size(40.dp, 38.dp).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = tr("Farbfelder"), onClick = onSwatches), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Palette, tr("Farbfelder"), Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                })
+                for (pair in cells.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { for (c in pair) c() }
             }
-        },
-    ) {
-        Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+        }
+        return
+    }
+    // Eigene Leiste statt NavigationRail: dessen Einträge (56 dp + Abstand) passen auf 800-dp-Tablets nicht alle untereinander
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxHeight()) {
+        Column(
+            Modifier.width(if (showLabels) 80.dp else 64.dp).verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            ColorSwatchPair(state.color, state.bgColor, onColorClick, onBgColorClick, onSwapColors, onResetColors)
+            IconButton(onClick = onSwatches) { Icon(Icons.Filled.Palette, tr("Farbfelder")) }
             val current = state.tool.group
             for (g in ToolGroup.entries) {
                 val tool = if (g == current) state.tool else lastTool(g)
-                NavigationRailItem(
-                    selected = g == current,
-                    onClick = { onTool(tool) },
-                    icon = { Icon(tool.icon, contentDescription = null) },
-                    label = if (showLabels) ({ Text(g.label, maxLines = 1) }) else null,
-                )
+                val selected = g == current
+                Column(
+                    Modifier.fillMaxWidth().clickable(onClickLabel = g.label) { onTool(tool) }.padding(vertical = if (showLabels) 3.dp else 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        Modifier.size(52.dp, 30.dp).background(
+                            if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, RoundedCornerShape(15.dp),
+                        ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(tool.icon, if (showLabels) null else g.label,
+                            tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (showLabels) Text(
+                        g.label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp, start = 2.dp, end = 2.dp),
+                    )
+                }
             }
         }
+    }
+}
+
+/**
+ * Smartphone-Werkzeugleiste unten (Hochformat): Reihe der Werkzeuggruppen mit Symbol und
+ * Beschriftung, darüber die Werkzeuge der aktiven Gruppe als Chips. Links ein kompaktes
+ * Farbfeld (Tippen = Vordergrund, kleines Feld = Hintergrund, langes Drücken = tauschen).
+ */
+@Composable
+fun PhoneToolBar(
+    state: EditorUiState,
+    lastTool: (ToolGroup) -> Tool,
+    onTool: (Tool) -> Unit,
+    onColorClick: () -> Unit,
+    onBgColorClick: () -> Unit,
+    onSwapColors: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val current = state.tool.group
+    Surface(modifier, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column {
+            if (current.tools.size > 1) {
+                val scroll = rememberScrollState()
+                Row(
+                    Modifier.overflowHint(scroll).horizontalScroll(scroll).padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    for (t in current.tools) FilterChip(
+                        selected = state.tool == t,
+                        onClick = { onTool(t) },
+                        label = { Text(t.shortLabel, maxLines = 1) },
+                        leadingIcon = { Icon(t.icon, null, Modifier.size(18.dp)) },
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CompactColorSwatch(state, onColorClick, onBgColorClick, onSwapColors, Modifier.padding(start = 12.dp, end = 4.dp))
+                val scroll = rememberScrollState()
+                Row(Modifier.weight(1f).overflowHint(scroll).horizontalScroll(scroll).padding(vertical = 4.dp)) {
+                    for (g in ToolGroup.entries) {
+                        val tool = if (g == current) state.tool else lastTool(g)
+                        val selected = g == current
+                        Column(
+                            Modifier.width(64.dp).clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = g.label) { onTool(tool) }
+                                .padding(vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Box(
+                                Modifier.size(48.dp, 30.dp).background(
+                                    if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, RoundedCornerShape(15.dp),
+                                ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(tool.icon, null, tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Text(
+                                g.label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Kleines Farbfeld (Handy): Tippen = Vordergrund, kleines Feld = Hintergrund, langes Drücken = tauschen. */
+@Composable
+fun CompactColorSwatch(state: EditorUiState, onColorClick: () -> Unit, onBgColorClick: () -> Unit, onSwapColors: () -> Unit, modifier: Modifier = Modifier) {
+    val outline = MaterialTheme.colorScheme.outline
+    val shape = RoundedCornerShape(6.dp)
+    Box(modifier.size(44.dp)) {
+        Box(
+            Modifier.offset(18.dp, 18.dp).size(24.dp).background(Color(state.bgColor), shape).border(1.5.dp, outline, shape)
+                .clickable(onClickLabel = tr("Hintergrundfarbe"), onClick = onBgColorClick),
+        )
+        Box(
+            Modifier.offset(2.dp, 2.dp).size(28.dp).background(Color(state.color), shape).border(1.5.dp, outline, shape)
+                .combinedClickable(onClickLabel = tr("Vordergrundfarbe"), onLongClickLabel = tr("Farben tauschen (X)"),
+                    onLongClick = onSwapColors, onClick = onColorClick),
+        )
     }
 }
 
@@ -329,30 +473,75 @@ fun Modifier.scrollRow(): Modifier {
 
 /** Schwebende Optionsleiste (Material „Floating Toolbar“) für das aktive Werkzeug. */
 @Composable
-fun ToolOptionsBar(state: EditorUiState, vm: EditorViewModel, onFeatherClick: () -> Unit, onManageAi: () -> Unit, onBrushSettings: () -> Unit = {}, onTargetSize: () -> Unit = {}, onFillClick: () -> Unit = {}, modifier: Modifier = Modifier) {
+fun ToolOptionsBar(
+    state: EditorUiState, vm: EditorViewModel, onFeatherClick: () -> Unit, onManageAi: () -> Unit, onBrushSettings: () -> Unit = {},
+    onTargetSize: () -> Unit = {}, onFillClick: () -> Unit = {}, modifier: Modifier = Modifier,
+    /** Retusche-Werkzeuge: Retusche-Ebenen anlegen (Frequenztrennung usw.). */
+    onRetouchLayers: () -> Unit = {},
+    /** Smartphone: fest über der Werkzeugleiste statt schwebend; die Werkzeuge der Gruppe stehen dann in einer eigenen Reihe. */
+    docked: Boolean = false,
+    /** Wenig Höhe: bündig unter der Kopfleiste statt schwebend, mit Werkzeugwahl. */
+    attached: Boolean = false,
+) = BoxWithConstraints(modifier) {
+    // Unter ~1000 dp verdrängen die Werkzeug-Chips die Optionen – dann ein Auswahlknopf
+    val compactPicker = maxWidth < 1000.dp
+    ToolOptionsBarContent(state, vm, onFeatherClick, onManageAi, onBrushSettings, onTargetSize, onFillClick,
+        if (docked || attached) Modifier.fillMaxWidth() else Modifier, docked, attached, compactPicker, onRetouchLayers)
+}
+
+@Composable
+private fun ToolOptionsBarContent(
+    state: EditorUiState, vm: EditorViewModel, onFeatherClick: () -> Unit, onManageAi: () -> Unit, onBrushSettings: () -> Unit,
+    onTargetSize: () -> Unit, onFillClick: () -> Unit, modifier: Modifier, docked: Boolean, attached: Boolean, compactPicker: Boolean,
+    onRetouchLayers: () -> Unit,
+) {
     Surface(
         modifier,
-        shape = RoundedCornerShape(28.dp),
+        shape = if (docked || attached) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shadowElevation = 3.dp,
+        shadowElevation = if (docked || attached) 0.dp else 3.dp,
     ) {
         val scroll = rememberScrollState()
         Row(
-            Modifier.overflowHint(scroll).horizontalScroll(scroll).padding(horizontal = 12.dp, vertical = 8.dp),
+            Modifier.overflowHint(scroll).horizontalScroll(scroll).padding(horizontal = 12.dp, vertical = if (attached) 2.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             val group = state.tool.group
-            if (group.tools.size > 1) {
-                SingleChoiceSegmentedButtonRow {
-                    group.tools.forEachIndexed { i, t ->
-                        SegmentedButton(
-                            selected = state.tool == t,
-                            onClick = { vm.selectTool(t) },
-                            shape = SegmentedButtonDefaults.itemShape(i, group.tools.size),
-                            icon = { SegmentedButtonDefaults.Icon(state.tool == t) { Icon(t.icon, null, Modifier.size(18.dp)) } },
-                        ) { Text(t.shortLabel, maxLines = 1) }
+            if (docked) {
+                // Werkzeugwahl steht in der Smartphone-Werkzeugleiste; das Symbol öffnet die Pinseleinstellungen,
+                // die sonst erst am Ende der seitlich scrollenden Leiste erreichbar wären
+                if (state.tool in setOf(Tool.BRUSH, Tool.ERASER, Tool.CLONE)) IconButton(onClick = onBrushSettings, modifier = Modifier.size(40.dp)) {
+                    Icon(state.tool.icon, tr("Pinseleinstellungen (F5)"), tint = MaterialTheme.colorScheme.primary)
+                } else Icon(state.tool.icon, state.tool.label, tint = MaterialTheme.colorScheme.primary)
+            } else if (group.tools.size > 1 && compactPicker) {
+                // Wenig Breite: Werkzeugwahl als ein Knopf mit Menü, damit die Optionen nicht abgeschnitten werden
+                var open by remember { mutableStateOf(false) }
+                Box {
+                    FilterChip(
+                        selected = true, onClick = { open = true },
+                        label = { Text(state.tool.shortLabel, maxLines = 1, softWrap = false) },
+                        leadingIcon = { Icon(state.tool.icon, null, Modifier.size(18.dp)) },
+                        trailingIcon = { Icon(Icons.Filled.ArrowDropDown, tr("Werkzeug wählen"), Modifier.size(18.dp)) },
+                    )
+                    DropdownMenu(open, onDismissRequest = { open = false }) {
+                        for (t in group.tools) DropdownMenuItem(
+                            text = { Text(t.label) },
+                            leadingIcon = { Icon(t.icon, null) },
+                            trailingIcon = if (state.tool == t) ({ Icon(Icons.Filled.Check, null) }) else null,
+                            onClick = { open = false; vm.selectTool(t) },
+                        )
                     }
+                }
+            } else if (group.tools.size > 1) {
+                // Chips wie in der Smartphone-Leiste: jede so breit wie ihr Text (Segmente wären alle gleich breit und lange Namen gequetscht)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (t in group.tools) FilterChip(
+                        selected = state.tool == t,
+                        onClick = { vm.selectTool(t) },
+                        label = { Text(t.shortLabel, maxLines = 1, softWrap = false) },
+                        leadingIcon = { Icon(t.icon, null, Modifier.size(18.dp)) },
+                    )
                 }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -380,6 +569,12 @@ fun ToolOptionsBar(state: EditorUiState, vm: EditorViewModel, onFeatherClick: ()
             }
 
             val ft = state.fillTool
+            // Retusche: Ebenenaufbau (Frequenztrennung, Abwedeln/Nachbelichten, Hilfsebenen) mit einem Griff
+            if (state.tool.group == ToolGroup.RETOUCH && state.tool != Tool.RED_EYE) {
+                Divider()
+                AssistChip(onClick = onRetouchLayers, label = { Text(tr("Retusche-Ebenen …")) },
+                    leadingIcon = { Icon(Icons.Filled.Face, null, Modifier.size(18.dp)) })
+            }
             when (state.tool) {
                 Tool.BG_ERASER -> {
                     OptionSlider(tr("Toleranz"), "${ft.bgEraserTolerance}", ft.bgEraserTolerance.toFloat(), 0f..255f) { v -> vm.setFillTool { it.copy(bgEraserTolerance = v.roundToInt()) } }
@@ -630,7 +825,10 @@ private fun BlendChoice(mode: BlendMode, onChange: (BlendMode) -> Unit) {
     Box {
         OutlinedButton(onClick = { open = true }) { Text(mode.label) }
         DropdownMenu(open, { open = false }) {
-            for (m in de.photographics.core.doc.LayerStyles.blendModes) DropdownMenuItem(text = { Text(m.label) }, onClick = { open = false; onChange(m) })
+            for (m in de.photographics.core.doc.LayerStyles.blendModes) {
+                if (m in BLEND_GROUP_STARTS) androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                DropdownMenuItem(text = { Text(m.label, color = if (m == mode) MaterialTheme.colorScheme.primary else Color.Unspecified) }, onClick = { open = false; onChange(m) })
+            }
         }
     }
 }

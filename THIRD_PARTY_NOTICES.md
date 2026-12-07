@@ -7,7 +7,7 @@ It uses or downloads the following third-party components. All of them are compa
 
 | Component | License |
 |---|---|
-| AndroidX (core-ktx, activity-compose, lifecycle, exifinterface, print) | Apache License 2.0 |
+| AndroidX (core-ktx, activity-compose, lifecycle, exifinterface) | Apache License 2.0 |
 | Jetpack Compose (ui, material3, material-icons-extended) | Apache License 2.0 |
 | Kotlin standard library, kotlinx.coroutines | Apache License 2.0 |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) (onnxruntime-android) | MIT License |

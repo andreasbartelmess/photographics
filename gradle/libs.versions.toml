@@ -9,7 +9,6 @@ exifinterface = "1.4.1"
 coroutines = "1.10.2"
 junit = "4.13.2"
 onnxruntime = "1.27.0"
-print = "1.0.0"
 okhttp = "5.4.0"
 javagi = "1.0.0-RC3"
 lwjgl = "3.3.6"
@@ -34,7 +33,6 @@ kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutine
 junit = { module = "junit:junit", version.ref = "junit" }
 onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntime" }
 onnxruntime-jvm = { module = "com.microsoft.onnxruntime:onnxruntime", version.ref = "onnxruntime" }
-androidx-print = { module = "androidx.print:print", version.ref = "print" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 
 [plugins]

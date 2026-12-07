@@ -106,41 +106,6 @@ object Dialogs {
     }
 
     /** Exportieren als: Format, JPEG-Qualität, Größe (Seitenverhältnis bleibt), sRGB. */
-    fun export(parent: Widget, w0: Int, h0: Int, onOk: (FileIO.Format, FileIO.ExportOptions) -> Unit) {
-        val f = Form()
-        val formats = listOf(FileIO.Format.JPEG, FileIO.Format.PNG)
-        val format = DropDown.fromStrings(arrayOf("JPEG", "PNG")).apply { selected = if (Settings.exportFormat == "PNG") 1 else 0 }
-        val quality = org.gnome.gtk.Scale.withRange(Orientation.HORIZONTAL, 1.0, 100.0, 1.0).apply {
-            value = Settings.jpegQuality.toDouble(); drawValue = true; digits = 0; hexpand = true
-        }
-        val qualityRow = Box(Orientation.HORIZONTAL, 6).apply { append(quality) }
-        val w = spin(1.0, 60000.0, w0.toDouble()); val h = spin(1.0, 60000.0, h0.toDouble()); val pct = spin(1.0, 1000.0, 100.0, 1)
-        var lock = false
-        fun sync(from: SpinButton) {
-            if (lock) return
-            lock = true
-            when (from) {
-                w -> { h.value = (w.value * h0 / w0).roundToInt().coerceAtLeast(1).toDouble(); pct.value = w.value * 100 / w0 }
-                h -> { w.value = (h.value * w0 / h0).roundToInt().coerceAtLeast(1).toDouble(); pct.value = h.value * 100 / h0 }
-                pct -> { w.value = (w0 * pct.value / 100).roundToInt().coerceAtLeast(1).toDouble(); h.value = (h0 * pct.value / 100).roundToInt().coerceAtLeast(1).toDouble() }
-            }
-            lock = false
-        }
-        w.onValueChanged { sync(w) }; h.onValueChanged { sync(h) }; pct.onValueChanged { sync(pct) }
-        val srgb = CheckButton.withLabel(tr("In sRGB umwandeln (Web, Geräte ohne Farbmanagement)")).apply { active = Settings.exportToSrgb }
-        val note = Label(tr("JPEG kennt keine Transparenz – sie wird auf Weiß reduziert.")).apply { addCssClass("dim-label"); addCssClass("caption"); xalign = 0f; wrap = true }
-        fun upd() { val jpeg = format.selected == 0; qualityRow.sensitive = jpeg; note.visible = jpeg }
-        format.onNotify("selected") { _ -> upd() }
-        upd()
-        f.add(tr("Format"), format); f.add(tr("Qualität"), qualityRow); f.add(null, note)
-        f.add(tr("Breite (px)"), w); f.add(tr("Höhe (px)"), h); f.add(tr("Prozent"), pct); f.add(null, srgb)
-        show(parent, tr("Exportieren als"), null, f, tr("Exportieren …")) {
-            val fmt = formats[format.selected]
-            Settings.exportFormat = fmt.name; Settings.jpegQuality = quality.value.roundToInt(); Settings.exportToSrgb = srgb.active
-            onOk(fmt, FileIO.ExportOptions(w.value.toInt(), h.value.toInt(), quality.value.roundToInt(), srgb.active))
-        }
-    }
-
     fun rotate(parent: Widget, onOk: (Double) -> Unit) {
         val f = Form()
         val a = spin(-359.9, 359.9, 0.0, 1)
