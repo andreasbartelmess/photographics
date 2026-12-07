@@ -9,7 +9,7 @@ Kotlin + Jetpack Compose, minSdk 27 (Android 8.1). Seit 0.4 auch für Linux (GNO
 als Flatpak) mit demselben Kern. Filter, Korrekturen, Mischmodi und das Skalieren von Smartobjekten sind
 an Photoshop 2026 nachgemessen, damit Dateien in beiden Programmen gleich aussehen.
 
-> **Vorschau (Version 0.6).** Vieles funktioniert, manches fehlt noch oder ändert sich. Bitte arbeite
+> **Vorschau (Version 0.7).** Vieles funktioniert, manches fehlt noch oder ändert sich. Bitte arbeite
 > nicht ohne Sicherungskopie an wichtigen Dateien. Ich freue mich über Rückmeldungen, Fehlerberichte,
 > Mitentwicklerinnen und Mitentwickler und alle, die das Projekt unterstützen möchten: über ein
 > [Issue](../../issues/new/choose) oder an info@andreasbartelmess.de. Wobei Hilfe gebraucht wird, steht

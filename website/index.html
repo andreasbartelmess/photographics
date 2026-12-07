@@ -1,413 +1,280 @@
-<!doctype html>
-<html lang="de">
+<!DOCTYPE html>
+<html lang="de" class="no-js">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>photographics</title>
-<meta name="claude:viewport-fit-sides" content="cover">
-<meta name="description" content="Freier Fotoeditor mit Ebenen für Android-Tablets und Linux. Öffnet und speichert PSD, TIFF und GIMP-Dateien mit allen Ebenen.">
+<title>photographics – Bildbearbeitung mit Ebenen für GNOME und Linux</title>
+<meta name="description" content="Freier Fotoeditor für GNOME: Ebenen, Masken, Einstellungsebenen, Aktionen mit Knoteneditor, Retusche und Farbmanagement. Öffnet und speichert PSD, TIFF und GIMP-Dateien mit allen Ebenen. Auch für Android-Tablets.">
+<link rel="canonical" href="https://photographics.andreasbartelmess.de/">
+<link rel="alternate" hreflang="de" href="https://photographics.andreasbartelmess.de/">
+<link rel="alternate" hreflang="en" href="https://photographics.andreasbartelmess.de/en/">
+<link rel="alternate" hreflang="x-default" href="https://photographics.andreasbartelmess.de/en/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="photographics">
+<meta property="og:title" content="photographics – Bildbearbeitung mit Ebenen für GNOME und Linux">
+<meta property="og:description" content="Freier Fotoeditor für GNOME: Ebenen, Masken, Einstellungsebenen, Aktionen mit Knoteneditor, Retusche und Farbmanagement. Öffnet und speichert PSD, TIFF und GIMP-Dateien mit allen Ebenen. Auch für Android-Tablets.">
+<meta property="og:url" content="https://photographics.andreasbartelmess.de/">
+<meta property="og:image" content="https://photographics.andreasbartelmess.de/img/gnome-main.jpg">
+<meta property="og:image:width" content="2000">
+<meta property="og:image:height" content="1257">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#ffffff">
 <link rel="icon" href="img/logo.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/roboto-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="fonts/roboto.css">
-<link rel="alternate" hreflang="de" href="./">
-<link rel="alternate" hreflang="en" href="en/">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "photographics", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "Photo editor", "operatingSystem": "Linux, Android", "softwareVersion": "0.7.0", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "url": "https://photographics.andreasbartelmess.de/", "downloadUrl": "https://github.com/andreasbartelmess/photographics/releases/latest", "image": "https://photographics.andreasbartelmess.de/img/gnome-main.jpg", "description": "Freier Fotoeditor für GNOME: Ebenen, Masken, Einstellungsebenen, Aktionen mit Knoteneditor, Retusche und Farbmanagement. Öffnet und speichert PSD, TIFF und GIMP-Dateien mit allen Ebenen. Auch für Android-Tablets.", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}, "author": {"@type": "Person", "name": "Andreas Bartelmess"}, "inLanguage": ["de", "en"]}</script>
 <style>
-/* Layout: großes Foto als Auftakt, danach helle Seite mit echten Screenshots der App; Text und Bild
-   wechseln die Seite. Schrift wie in der App (Roboto). Bewusst nur hell. */
-:root {
-  --paper: #ffffff;
-  --band: #f3f3f4;
-  --ink: #18181b;
-  --text: #3a3b40;
-  --mute: #6a6b71;
-  --line: #e1e1e5;
-  --device: #1b1b1d;
-  --font: "Roboto", system-ui, -apple-system, "Segoe UI", sans-serif;
-  color-scheme: light;
-}
+:root { --bg: #ffffff; --soft: #f4f4f5; --ink: #0d0d0f; --text: #3b3c41; --mute: #74757c; --line: #e4e4e8;
+  --dark: #0f0f11; --dark2: #1a1a1d; --accent: #3584e4;
+  --font: "Roboto", system-ui, -apple-system, "Segoe UI", sans-serif; --mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --pad: clamp(20px, 5vw, 72px); --max: 1360px; }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font); font-size: 17px; line-height: 1.65; -webkit-font-smoothing: antialiased; }
-img { max-width: 100%; display: block; }
+html { scroll-behavior: smooth; scroll-padding-top: 80px; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 18px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+img { max-width: 100%; height: auto; display: block; }
 a { color: inherit; }
-h1, h2, h3 { font-weight: 400; margin: 0; text-wrap: balance; }
-p { margin: 0; }
-.wrap { max-width: 1200px; margin: 0 auto; padding-left: max(20px, env(safe-area-inset-left, 0px)); padding-right: max(20px, env(safe-area-inset-right, 0px)); }
-.btn { display: inline-flex; align-items: center; padding: 11px 22px; border-radius: 999px; font-weight: 500; font-size: 15px;
-  text-decoration: none; border: 1px solid currentColor; transition: background .2s, color .2s, border-color .2s; }
-.btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
-.btn.primary:hover { background: #000; }
-.btn.light { background: #fff; color: var(--ink); border-color: #fff; }
-.btn.light:hover { background: #ffffffd9; }
-.btn.outline { color: var(--ink); border-color: var(--line); }
-.btn.outline:hover { border-color: var(--ink); }
-.btn.on-photo { color: #fff; border-color: #ffffff80; }
-.btn.on-photo:hover { border-color: #fff; }
-.btn[aria-disabled="true"] { opacity: .45; pointer-events: none; }
-a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
-figure { margin: 0; display: grid; gap: 10px; min-width: 0; }
-figcaption { font-size: 13px; color: var(--mute); }
-.shot { border-radius: 10px; box-shadow: 0 0 0 1px #0000000f, 0 18px 40px #00000024; width: 100%; }
+h1, h2, h3 { margin: 0; font-weight: 500; letter-spacing: -0.025em; text-wrap: balance; }
+p { margin: 0 0 1.1em; color: var(--text); text-wrap: pretty; }
+p b { color: var(--ink); font-weight: 500; }
+code { font-family: var(--mono); font-size: 0.86em; }
+.wrap { max-width: var(--max); margin: 0 auto; padding: 0 var(--pad); }
+.kicker { display: flex; gap: 14px; align-items: baseline; font-size: 13px; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute); margin-bottom: 28px; }
+.kicker .n { color: var(--ink); }
+.kicker .n::after { content: ""; display: inline-block; width: 44px; height: 1px; background: currentColor; margin-left: 14px; vertical-align: middle; }
+.btn { display: inline-flex; align-items: center; gap: 10px; padding: 15px 28px; border-radius: 0; font-weight: 500; font-size: 15px; letter-spacing: 0.02em;
+  text-decoration: none; border: 1px solid var(--ink); transition: background .2s, color .2s, border-color .2s; }
+.btn.primary { background: var(--ink); color: #fff; }
+.btn.primary:hover { background: #2a2a2e; }
+.btn.ghost { color: var(--ink); background: transparent; }
+.btn.ghost:hover { background: var(--ink); color: #fff; }
+.dark .btn.primary { background: #fff; color: var(--ink); border-color: #fff; }
+.dark .btn.primary:hover { background: #e8e8ea; }
+.dark .btn.ghost { color: #fff; border-color: #ffffff55; }
+.dark .btn.ghost:hover { background: #fff; color: var(--ink); border-color: #fff; }
+.btn .arrow { transition: transform .2s; }
+.btn:hover .arrow { transform: translateX(4px); }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; }
 
-/* Navigation: über dem Foto durchsichtig, beim Scrollen weiß */
-body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 30; background: var(--ink); }
-nav { position: fixed; top: env(safe-area-inset-top, 0px); left: 0; right: 0; z-index: 20; color: #fff; transition: background .25s, color .25s, border-color .25s; border-bottom: 1px solid transparent; }
-nav.solid { background: #fffffff0; color: var(--ink); border-bottom-color: var(--line); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
-nav .wrap { display: flex; align-items: center; gap: 28px; height: 64px; }
-.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-size: 20px; font-weight: 400; }
-.brand img { width: 28px; height: 28px; border-radius: 7px; }
-nav ul { display: flex; gap: 24px; list-style: none; margin: 0 0 0 auto; padding: 0; font-size: 15px; }
-nav ul a { text-decoration: none; opacity: .85; }
-nav ul a:hover { opacity: 1; }
-nav .btn { padding: 7px 16px; font-size: 14px; }
-@media (max-width: 860px) { nav ul { display: none; } nav .btn { margin-left: auto; } }
+/* Kopfzeile */
+nav { position: fixed; inset: 0 0 auto; z-index: 20; height: 72px; display: flex; align-items: center; background: #ffffffe8;
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid transparent; transition: border-color .3s; }
+nav.line { border-bottom-color: var(--line); }
+nav .wrap { width: 100%; display: flex; align-items: center; gap: 36px; }
+nav .brand { display: flex; align-items: center; gap: 10px; font-weight: 500; font-size: 19px; text-decoration: none; letter-spacing: -0.01em; }
+nav .brand img { width: 30px; height: 30px; }
+nav ul { display: flex; gap: 28px; list-style: none; margin: 0; padding: 0; font-size: 15px; }
+nav ul a { text-decoration: none; color: var(--text); position: relative; }
+nav ul a::after { content: ""; position: absolute; left: 0; right: 100%; bottom: -4px; height: 1px; background: var(--ink); transition: right .25s; }
+nav ul a:hover { color: var(--ink); }
+nav ul a:hover::after { right: 0; }
+nav .right { margin-left: auto; display: flex; gap: 22px; align-items: center; font-size: 15px; }
+nav .lang { text-decoration: none; color: var(--mute); }
+nav .btn { padding: 10px 20px; font-size: 14px; }
+@media (max-width: 980px) { nav ul { display: none; } }
+@media (max-width: 520px) { nav .lang { display: none; } }
 
-/* Auftakt */
-.hero { position: relative; min-height: min(92svh, 860px); display: grid; align-items: end; overflow: hidden; color: #fff; background: #111; }
-.hero > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; }
-.hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, #00000080 0%, #00000000 28%, #00000000 45%, #000000c4 100%); }
-.hero .wrap { position: relative; z-index: 1; padding-block: 130px 64px; display: grid; gap: 20px; width: 100%; }
-.hero .status { font-size: 14px; opacity: .85; }
-.hero h1 { font-size: clamp(38px, 6vw, 76px); line-height: 1.06; font-weight: 300; max-width: 19ch; }
-.hero .lead { font-size: clamp(17px, 1.8vw, 20px); max-width: 52ch; opacity: .92; }
-.hero .ctas { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 4px; }
-.credit { position: absolute; right: max(20px, env(safe-area-inset-right, 0px)); bottom: 16px; z-index: 1; font-size: 12px; color: #ffffffa6; }
-@media (max-width: 560px) { .credit { position: static; } .hero .wrap { padding-bottom: 28px; } }
+/* Kopf */
+.hero { padding: clamp(130px, 17vw, 200px) 0 0; }
+.hero .eyebrow { font-size: 13px; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute); margin-bottom: 28px; display: flex; align-items: center; gap: 12px; }
+.hero .eyebrow::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.hero h1 { font-size: clamp(44px, 7.6vw, 116px); line-height: 0.98; letter-spacing: -0.045em; max-width: 15ch; }
+.hero .intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr); gap: clamp(28px, 6vw, 96px); align-items: end; margin-top: clamp(36px, 5vw, 64px); }
+.hero .lead { font-size: clamp(18px, 1.6vw, 21px); margin: 0; }
+.hero .actions { justify-content: flex-end; }
+@media (max-width: 860px) { .hero .intro { grid-template-columns: 1fr; } .hero .actions { justify-content: flex-start; } }
+.shot { margin: clamp(56px, 7vw, 96px) auto 0; max-width: calc(var(--max) + 160px); padding: 0 clamp(0px, 2vw, 24px); }
+.shot img, .frame img { border-radius: 10px; box-shadow: 0 40px 90px -30px #0006, 0 0 0 1px #0000000f; }
 
-/* Kapitel: fertiges Bild, darüber das Tablet mit dem Bearbeitungsstand */
-.chapter { padding-block: clamp(72px, 9vw, 128px) 0; }
-.chapter h2, .files h2, .about h2, .download h2, .join h2 { font-size: clamp(28px, 3.4vw, 42px); line-height: 1.18; }
-.chapter .wrap { display: grid; grid-template-columns: 1.45fr 1fr; gap: clamp(40px, 6vw, 88px); align-items: center; }
-.chapter.flip .wrap { grid-template-columns: 1fr 1.45fr; }
-.chapter.flip .stage { order: 2; }
-.stage { position: relative; padding-bottom: 17%; min-width: 0; margin: 0; }
-.stage .photo { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 6px; }
-.tablet { position: absolute; bottom: 0; left: -5%; width: 64%; background: var(--device); border-radius: clamp(12px, 1.6vw, 22px);
-  padding: clamp(6px, .8vw, 11px); box-shadow: 0 28px 60px #00000040, 0 4px 12px #00000026; }
-.tablet img { border-radius: clamp(5px, .7vw, 10px); width: 100%; }
-.chapter.flip .tablet { left: auto; right: -5%; }
-.stage figcaption { position: absolute; right: 0; bottom: 0; width: 32%; text-align: right; }
-.chapter.flip .stage figcaption { right: auto; left: 0; text-align: left; }
-.copy { display: grid; gap: 16px; min-width: 0; }
-/* Desktop-Kapitel: Fenster statt Tablet */
-.stage.desk { padding-bottom: 22%; }
-.stage.desk .window { width: 100%; border-radius: 10px; box-shadow: 0 0 0 1px #0000001f, 0 22px 50px #00000033; }
-.stage.desk .pane { position: absolute; bottom: 0; right: -5%; width: 58%; border-radius: 9px; box-shadow: 0 0 0 1px #0000002a, 0 28px 60px #00000045, 0 4px 12px #00000026; }
-.stage.desk figcaption { right: auto; left: 0; text-align: left; width: 38%; }
-@media (max-width: 860px) { .stage.desk { padding-bottom: 0; } .stage.desk .pane { position: relative; right: auto; margin: -18% 0 0 auto; width: 70%; } }
-.copy > p { color: var(--text); max-width: 50ch; }
-.copy ul { margin: 0; padding-left: 1.1em; color: var(--text); display: grid; gap: 6px; font-size: 16px; }
-@media (max-width: 860px) {
-  .chapter .wrap, .chapter.flip .wrap { grid-template-columns: 1fr; }
-  .chapter.flip .stage { order: 0; }
-  .tablet, .chapter.flip .tablet { left: 4%; right: auto; width: 70%; }
-  .stage figcaption, .chapter.flip .stage figcaption { position: static; width: auto; text-align: left; margin-top: 12px; }
-  .stage { padding-bottom: 0; } .stage .tablet { position: relative; margin-top: -22%; }
-}
+/* Kennzahlen */
+.stats { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin-top: clamp(72px, 9vw, 128px); }
+.stats .wrap { display: grid; grid-template-columns: repeat(4, 1fr); }
+.stats div.s { padding: 40px 28px 40px 0; }
+.stats div.s + div.s { padding-left: 28px; border-left: 1px solid var(--line); }
+.stats b { display: block; font-size: clamp(30px, 3.4vw, 50px); font-weight: 500; letter-spacing: -0.03em; line-height: 1.1; white-space: nowrap; }
+.stats span { font-size: 15px; color: var(--mute); }
+@media (max-width: 860px) { .stats .wrap { grid-template-columns: 1fr 1fr; padding: 0; } .stats div.s, .stats div.s + div.s { padding: 28px var(--pad); border-left: 0; } .stats div.s:nth-child(even) { border-left: 1px solid var(--line); padding-left: 20px; } .stats div.s:nth-child(n+3) { border-top: 1px solid var(--line); } .stats b { font-size: 30px; white-space: normal; } }
 
-/* Dateien */
-.files { margin-top: clamp(72px, 9vw, 128px); background: var(--band); padding-block: clamp(64px, 8vw, 112px); }
-.files .wrap { display: grid; gap: 36px; }
-.files figure img { width: 100%; aspect-ratio: 21 / 9; object-fit: cover; object-position: 60% 50%; border-radius: 8px; }
-.files .cols { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(28px, 5vw, 72px); }
-.files .copy p { color: var(--text); }
-.files dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 20px; color: var(--text); font-size: 16px; }
-.files dt { font-weight: 500; color: var(--ink); }
-.files dd { margin: 0; }
-@media (max-width: 860px) { .files .cols { grid-template-columns: 1fr; } .files figure img { aspect-ratio: 4 / 3; } }
+/* Kapitel */
+section.ch { padding: clamp(96px, 12vw, 176px) 0 0; }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(32px, 6vw, 104px); align-items: start; }
+.split h2 { font-size: clamp(36px, 4.8vw, 72px); line-height: 1.02; }
+@media (max-width: 860px) { .split { grid-template-columns: 1fr; } }
+.frame { margin-top: clamp(48px, 6vw, 80px); }
 
-/* Außerdem */
-.more { padding-block: clamp(64px, 8vw, 112px) clamp(56px, 7vw, 88px); }
-.more .wrap { display: grid; gap: 28px; }
-.more h2 { font-size: clamp(24px, 2.6vw, 32px); }
-.more-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px 40px; }
-.more-grid h3 { font-size: 18px; font-weight: 500; margin-bottom: 4px; }
-.more-grid p { color: var(--text); font-size: 15px; }
-@media (max-width: 900px) { .more-grid { grid-template-columns: 1fr 1fr; } }
-@media (max-width: 560px) { .more-grid { grid-template-columns: 1fr; } }
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(20px, 2.6vw, 40px); margin-top: clamp(64px, 8vw, 112px); }
+.card img { border-radius: 8px; box-shadow: 0 24px 60px -28px #0005, 0 0 0 1px #0000000f; transition: transform .5s cubic-bezier(.2,.7,.2,1); }
+.card:hover img { transform: translateY(-6px); }
+.card h3 { font-size: 22px; margin: 26px 0 8px; }
+.card p { font-size: 16px; }
+@media (max-width: 860px) { .cards { grid-template-columns: 1fr; } }
 
-/* Roadmap */
-.roadmap { padding-block: 0 clamp(64px, 8vw, 104px); }
-.roadmap .wrap { display: grid; gap: 28px; border-top: 1px solid var(--line); padding-top: clamp(48px, 6vw, 72px); }
-.roadmap header { display: grid; gap: 8px; max-width: 64ch; }
-.roadmap header h2 { font-size: clamp(24px, 2.6vw, 32px); }
-.roadmap header p { color: var(--text); }
-.stages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px 40px; }
-.stages h3 { font-size: 18px; font-weight: 500; margin-bottom: 8px; }
-.stages ul { margin: 0; padding-left: 1.1em; display: grid; gap: 6px; color: var(--text); font-size: 15px; }
-@media (max-width: 860px) { .stages { grid-template-columns: 1fr; } }
+.feats { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); margin-top: clamp(48px, 6vw, 80px); }
+.feats div { padding: 36px 28px 30px 0; border-bottom: 1px solid var(--line); }
+.feats div:not(:nth-child(4n+1)) { padding-left: 28px; border-left: 1px solid var(--line); }
+.feats h3 { font-size: 20px; margin-bottom: 12px; }
+.feats p { font-size: 15.5px; margin: 0; }
+@media (max-width: 1100px) { .feats { grid-template-columns: 1fr 1fr; } .feats div:not(:nth-child(4n+1)) { padding-left: 0; border-left: 0; } .feats div:nth-child(even) { padding-left: 28px; border-left: 1px solid var(--line); } }
+@media (max-width: 600px) { .feats { grid-template-columns: 1fr; } .feats div:nth-child(even) { padding-left: 0; border-left: 0; } }
 
-/* Download */
-.download { padding-block: clamp(64px, 8vw, 104px); }
-.download .wrap { display: grid; gap: 16px; justify-items: start; border-top: 1px solid var(--line); padding-top: clamp(48px, 6vw, 72px); }
-.download p { color: var(--text); max-width: 60ch; }
-.download .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; }
-.download .req { font-size: 14px; color: var(--mute); }
+/* Dunkle Bänder */
+.dark { background: var(--dark); color: #fff; }
+.dark p { color: #b9b9c0; }
+.dark .kicker { color: #8d8d95; }
+.dark .kicker .n { color: #fff; }
+section.android { margin-top: clamp(96px, 12vw, 176px); padding: clamp(88px, 11vw, 160px) 0; overflow: hidden; }
+.android .grid { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: clamp(32px, 6vw, 96px); align-items: center; }
+.android h2 { font-size: clamp(34px, 4.2vw, 62px); line-height: 1.04; margin-bottom: 28px; }
+.android img { border-radius: 18px; box-shadow: 0 40px 100px -30px #000; border: 10px solid #000; }
+@media (max-width: 860px) { .android .grid { grid-template-columns: 1fr; } }
 
-/* Mitmachen */
-.join { background: var(--band); padding-block: clamp(56px, 7vw, 88px); }
-.join .wrap { display: grid; grid-template-columns: 1fr 1.6fr; gap: clamp(28px, 5vw, 72px); align-items: start; }
-.join .text { display: grid; gap: 14px; color: var(--text); max-width: 62ch; }
-.join .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 4px; }
-.join .mail { color: var(--mute); font-size: 15px; user-select: all; }
-@media (max-width: 760px) { .join .wrap { grid-template-columns: 1fr; } }
+section.dl { padding: clamp(96px, 12vw, 176px) 0; }
+.dl .boxes { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: clamp(20px, 3vw, 40px); margin-top: clamp(48px, 6vw, 72px); }
+.dl .box { background: var(--soft); padding: clamp(22px, 3.4vw, 48px); min-width: 0; }
+.dl .box h3 { font-size: 24px; margin-bottom: 14px; }
+.cmd { display: flex; align-items: stretch; background: var(--dark); color: #f2f2f3; margin: 10px 0 22px; }
+.cmd code { flex: 1; min-width: 0; padding: 16px 18px; overflow-x: auto; white-space: nowrap; font-size: 14px; }
+.cmd button { border: 0; border-left: 1px solid #ffffff22; background: transparent; color: #fff; font: 500 13px var(--font); padding: 0 18px; cursor: pointer; letter-spacing: .04em; }
+.cmd button:hover { background: #ffffff14; }
+.fp { font-family: var(--mono); font-size: 12.5px; word-break: break-all; color: var(--mute); }
+.req { font-size: 14px; color: var(--mute); margin-top: 28px; }
+@media (max-width: 900px) { .dl .boxes { grid-template-columns: minmax(0, 1fr); } }
 
-/* Fuß */
-footer { padding-block: 28px calc(28px + env(safe-area-inset-bottom, 0px)); font-size: 13px; color: var(--mute); }
-footer .wrap { display: grid; gap: 6px; }
-footer .row { display: flex; flex-wrap: wrap; gap: 6px 24px; justify-content: space-between; }
-footer a { color: inherit; text-decoration: none; border-bottom: 1px solid var(--line); }
-footer a:hover { color: var(--ink); }
+section.join { padding: clamp(88px, 11vw, 160px) 0 0; }
+.join h2 { font-size: clamp(38px, 5.6vw, 84px); line-height: 1.0; max-width: 14ch; }
+.join .split { align-items: end; }
+
+footer { border-top: 1px solid #ffffff1a; margin-top: clamp(88px, 11vw, 160px); padding: 44px 0 52px; font-size: 14px; color: #8d8d95; }
+footer .row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 32px; margin-bottom: 18px; color: #cfcfd4; }
+footer p { color: #8d8d95; font-size: 13px; margin: 0 0 6px; }
+
+/* Einblenden beim Scrollen */
+.rv { opacity: 0; transform: translateY(36px); transition: opacity .9s cubic-bezier(.2,.7,.2,1), transform .9s cubic-bezier(.2,.7,.2,1); }
+.rv.in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .rv { opacity: 1; transform: none; transition: none; } }
+.no-js .rv { opacity: 1; transform: none; }
 </style>
 </head>
 <body>
-
-<nav id="nav">
-  <div class="wrap">
-    <a class="brand" href="#top"><img src="img/logo.svg" alt="">photographics</a>
-    <ul>
-      <li><a href="#app">Ebenen</a></li>
-      <li><a href="#retusche">Retusche</a></li>
-      <li><a href="#farbe">Farbe</a></li>
-      <li><a href="#linux">Linux</a></li>
-      <li><a href="#dateien">Dateien</a></li>
-      <li><a href="#roadmap">Roadmap</a></li>
-      <li><a href="en/" lang="en" hreflang="en">English</a></li>
-    </ul>
-    <a class="btn on-photo" id="nav-cta" href="#download">Download</a>
-  </div>
-</nav>
+<nav id="nav"><div class="wrap">
+<a class="brand" href="#top"><img src="img/logo.svg" alt="" width="30" height="30">photographics</a>
+<ul><li><a href="#aktionen">Aktionen</a></li><li><a href="#dateien">Dateien</a></li><li><a href="#funktionen">Funktionen</a></li><li><a href="#android">Android</a></li><li><a href="#mitmachen">Mitmachen</a></li></ul>
+<div class="right"><a class="lang" href="en/" hreflang="en">English</a><a class="btn primary" href="#install">Installieren</a></div>
+</div></nav>
 
 <header class="hero" id="top">
-  <img src="img/alpen-abend.jpg" alt="Schneebedeckte Gipfel im letzten Abendlicht unter dunklen Wolken" fetchpriority="high">
-  <div class="wrap">
-    <span class="status">Vorschau · Version 0.6 · für Android 8.1 und neuer und für Linux</span>
-    <h1>Ein Fotoeditor mit Ebenen für Android-Tablets und Linux</h1>
-    <p class="lead">photographics öffnet PSD-, TIFF- und GIMP-Dateien mit allen Ebenen und speichert sie auch wieder so. Retuschiert wird mit dem Stift auf dem Tablet oder mit Maus und Grafiktablett am Linux-Rechner, Farbprofile bleiben erhalten. Kostenlos, quelloffen und ohne Konto.</p>
-    <div class="ctas">
-      <a class="btn light" href="#download">Zum Download</a>
-      <a class="btn on-photo" href="#app">Mehr ansehen</a>
-    </div>
-  </div>
-  <span class="credit">Foto: Benjamin Voros / Unsplash</span>
+<div class="wrap">
+<div class="eyebrow">Freie Software für GNOME · Version 0.7</div>
+<h1>Bildbearbeitung mit Ebenen.<br>Gemacht für GNOME.</h1>
+<div class="intro">
+<p class="lead">photographics ist ein Fotoeditor mit Ebenen, Masken und Einstellungsebenen. Er öffnet und speichert Photoshop-, TIFF- und GIMP-Dateien mit allen Ebenen und fügt sich mit libadwaita in den GNOME-Desktop ein.</p>
+<div class="actions">
+<a class="btn primary" href="#install">Flatpak installieren <span class="arrow">→</span></a>
+<a class="btn ghost" href="https://github.com/andreasbartelmess/photographics" rel="noopener">Quellcode auf GitHub</a>
+</div>
+</div>
+</div>
+<div class="shot rv"><img src="img/gnome-main.jpg" alt="photographics unter GNOME: ein Landschaftsfoto mit zwei Einstellungsebenen im Ebenenbedienfeld" width="2000" height="1257" fetchpriority="high"></div>
 </header>
 
-<section class="chapter" id="app">
-  <div class="wrap">
-    <figure class="stage">
-      <img class="photo" src="img/dolomiten-fertig.jpg" alt="Fertig bearbeitetes Landschaftsfoto der Dolomiten mit abgedunkeltem Himmel und wärmeren Farben" loading="lazy">
-      <div class="tablet"><img src="img/editor-ebenen.jpg" alt="Dasselbe Bild in photographics mit dem Ebenen-Panel: Film-Look, Farbton, Gradationskurven mit Maske und eine Retusche-Gruppe" loading="lazy"></div>
-      <figcaption>Das fertige Bild und der Ebenenstapel dazu. Foto: Janine Joles / Unsplash</figcaption>
-    </figure>
-    <div class="copy">
-      <h2>Ebenen und Masken</h2>
-      <p>Werkzeuge links, Ebenen rechts, das Bild in der Mitte. Korrekturen liegen als eigene Ebenen über dem Foto und bleiben bis zum Schluss änderbar; Masken begrenzen sie auf einzelne Bereiche.</p>
-      <ul>
-        <li>Pixel-, Text- und Smartobjekt-Ebenen, Gruppen</li>
-        <li>12 Einstellungsebenen, darunter Kurven je Farbkanal mit Histogramm, Tonwert, Farbbalance und Schwarzweiß</li>
-        <li>Alle 27 Mischmodi aus Photoshop</li>
-        <li>Ebenenmasken und Schnittmasken</li>
-        <li>Ebenenstile wie in Photoshop: Schatten, Schein, Kontur, Abgeflachte Kante, Glanz und Überlagerungen, anzeigen und bearbeiten</li>
-        <li>Formebenen, Zeichenstift, Pfade und Alphakanäle</li>
-        <li>Transformieren mit Neigen, Verzerren und Perspektive, verlustfrei als Smartobjekt</li>
-      </ul>
-    </div>
-  </div>
-</section>
+<section class="stats"><div class="wrap"><div class="s rv"><b>27</b><span>Mischmodi wie in Photoshop</span></div><div class="s rv"><b>16</b><span>Arten von Einstellungsebenen</span></div><div class="s rv"><b>47</b><span>Effekte in der Filtergalerie</span></div><div class="s rv"><b>PSD · TIFF · XCF</b><span>mit allen Ebenen lesen und schreiben</span></div></div></section>
 
-<section class="chapter flip" id="retusche">
-  <div class="wrap">
-    <figure class="stage">
-      <img class="photo" src="img/studio-fertig.jpg" alt="Fertig bearbeitete Studioaufnahme einer Frau im weißen Kleid vor grauem Hintergrund" loading="lazy">
-      <div class="tablet"><img src="img/editor-retusche.jpg" alt="Dieselbe Aufnahme in photographics mit den Retusche-Werkzeugen und einer Dodge-&amp;-Burn-Ebene" loading="lazy"></div>
-      <figcaption>Retusche-Werkzeuge und Dodge &amp; Burn im Modus Weiches Licht. Foto: Vitaly Gariev / Unsplash</figcaption>
-    </figure>
-    <div class="copy">
-      <h2>Retusche mit dem Stift</h2>
-      <p>Der Druck des Stifts steuert Größe, Deckkraft und Fluss. Die Hand kann auf dem Display liegen, ohne mitzumalen. Mit zwei Fingern wird gezoomt, ein kurzes Tippen mit zwei Fingern macht den letzten Schritt rückgängig.</p>
-      <ul>
-        <li>Bereichsreparatur, Reparatur-Pinsel, Ausbessern, Kopierstempel und inhaltsbasiertes Füllen</li>
-        <li>Abwedeln, Nachbelichten, Schwamm, Wischfinger und Verflüssigen</li>
-        <li>Pinsel mit eigenen Spitzen, Streuung und Glättung, Buntstift</li>
-        <li>Füllwerkzeug, Fläche füllen, Hintergrund- und Magischer Radiergummi</li>
-        <li>Retusche auf einer leeren Ebene, das Original bleibt unberührt</li>
-      </ul>
-    </div>
-  </div>
-</section>
+<section class="ch" id="aktionen"><div class="wrap">
+<div class="split">
+<div class="rv"><div class="kicker"><span class="n">01</span>Neu in 0.7</div><h2>Aktionen, die mitdenken</h2></div>
+<div class="rv"><p>Aktionen nehmen Arbeitsschritte auf und spielen sie als einen Schritt wieder ab, auf dem offenen Bild oder auf einem ganzen Ordner. Jede Aktion ist ein Graph im <b>Knoteneditor</b>: einfache Abläufe sind eine Kette wie in Photoshop, mit <b>Verzweigungen</b> entstehen mehrere Exportgrößen aus einem Durchlauf, <b>Bedingungen</b> trennen Hoch- und Querformat.</p><p>Jeder Knoten zeigt eine kleine Vorschau des Bildes an dieser Stelle. Korrekturen im Knoten haben dieselben Bedienfelder wie Einstellungsebenen, auf Wunsch werden sie nicht-destruktiv als Einstellungsebenen und Smartfilter angelegt. Photoshop-Aktionen (.atn) lassen sich laden und speichern.</p></div>
+</div>
+<div class="frame rv"><img src="img/gnome-nodes.jpg" alt="Knoteneditor: eine Aktion verzweigt nach einer Bedingung in zwei Exporte" width="1600" height="1006" loading="lazy"></div>
+</div></section>
 
-<section class="chapter" id="farbe">
-  <div class="wrap">
-    <figure class="stage">
-      <img class="photo" src="img/osaka-fertig.jpg" alt="Fertig bearbeitete Nachtaufnahme einer nassen Straße in Osaka mit Leuchtreklamen" loading="lazy">
-      <div class="tablet"><img src="img/editor-looks.jpg" alt="Dieselbe Aufnahme in photographics mit geöffneter Auswahl der Farbtabellen" loading="lazy"></div>
-      <figcaption>Look „Kinokopie“ als Farbtabellen-Ebene. Foto: Masahiro Miyagi / Unsplash</figcaption>
-    </figure>
-    <div class="copy">
-      <h2>Farbmanagement und Looks</h2>
-      <p>Jedes Dokument behält sein Farbprofil. Vor dem Druck zeigt der Softproof, wie das Bild mit dem Profil der Druckerei aussehen wird, und markiert Farben außerhalb des Farbumfangs.</p>
-      <ul>
-        <li>sRGB, Display P3, Adobe RGB, ProPhoto und eigene ICC-Profile</li>
-        <li>Profil zuweisen oder umwandeln, mit allen vier Rendering-Prioritäten</li>
-        <li>Farbtabellen im Format .cube und .3dl, Export der eigenen Korrekturen als .cube</li>
-        <li>15 Film-Looks, von Diafilm bis Schwarzweiß-Infrarot</li>
-      </ul>
-    </div>
-  </div>
-</section>
+<section class="ch" id="dateien"><div class="wrap">
+<div class="split">
+<div class="rv"><div class="kicker"><span class="n">02</span>Dateien</div><h2>Dieselbe Datei in photographics, Photoshop und GIMP</h2></div>
+<div class="rv"><p>PSD und PSB mit Gruppen, Masken, Schnittmasken, Einstellungs- und Füllebenen, Textebenen, Smartobjekten mit Smartfiltern und Ebenenstilen. Filter, Korrekturen und Mischmodi sind an über 780 Testdateien aus Photoshop 2026 abgeglichen, damit Dateien in beiden Programmen gleich aussehen.</p><p>TIFF mit Photoshop-Ebenen und GIMP-Dateien (XCF) mit Gruppen, Masken und 32-Bit-Kanälen gehen ebenso. Was photographics nicht kennt, wird unverändert zurückgeschrieben.</p></div>
+</div>
+<div class="cards">
+<figure class="card rv"><img src="img/gnome-gallery.jpg" alt="Filtergalerie mit Kunstfiltern und Vorschau" width="1600" height="1006" loading="lazy">
+<h3>Filtergalerie</h3><p>47 Effekte, übereinander gestapelt und live auf dem Bild, mit Zoom bis 800 %.</p></figure>
+<figure class="card rv"><img src="img/gnome-print.jpg" alt="Druckdialog mit Seitenvorschau" width="1600" height="1006" loading="lazy">
+<h3>Drucken</h3><p>Seitenvorschau, Papier und Ränder, Druckerprofil, Schnittmarken und Kontaktbogen.</p></figure>
+<figure class="card rv"><img src="img/gnome-history.jpg" alt="Protokoll mit Schnappschüssen" width="1600" height="1006" loading="lazy">
+<h3>Protokoll</h3><p>Jeder Schritt im Protokoll, Schnappschüsse und ein Vorher/Nachher-Knopf.</p></figure></div>
+</div></section>
 
-<section class="chapter flip" id="linux">
-  <div class="wrap">
-    <figure class="stage desk">
-      <img class="window" src="img/gnome-ebenen.jpg" alt="photographics für Linux: das Dolomiten-Bild mit Werkzeugleiste, Menüs und dem Ebenenbedienfeld" loading="lazy">
-      <img class="pane" src="img/gnome-filter.jpg" alt="Die Filtergalerie mit dem Zeichenfilter Stempel auf der Studioaufnahme" loading="lazy">
-      <figcaption>Ebenen und Filtergalerie in der GNOME-Fassung. Fotos: Janine Joles und Vitaly Gariev / Unsplash</figcaption>
-    </figure>
-    <div class="copy">
-      <h2>Neu: am Linux-Rechner weiterarbeiten</h2>
-      <p>Seit Version 0.4 gibt es photographics auch für Linux, als GNOME-App mit Menüs, Werkzeugoptionen und Ebenenbedienfeld wie in Photoshop. Es ist derselbe Kern wie auf dem Tablet: Dateien, Werkzeuge und Ergebnisse sind identisch.</p>
-      <ul>
-        <li>Als Flatpak für jede Distribution, Java ist schon enthalten</li>
-        <li>Tastenkürzel aus Photoshop, Pinselgröße und Härte mit Alt + rechter Maustaste</li>
-        <li>Ebenen mehrfach auswählen, per Ziehen ordnen, gruppieren und zusammenfügen</li>
-        <li>Filtergalerie mit 47 Effekten, Ebenenstil-Dialog, Drucken und Softproof</li>
-      </ul>
-    </div>
-  </div>
-</section>
+<section class="ch" id="funktionen"><div class="wrap">
+<div class="rv"><div class="kicker"><span class="n">03</span>Funktionen</div><h2 style="font-size: clamp(36px, 4.8vw, 72px); line-height: 1.02">Was sonst noch drin ist</h2></div>
+<div class="feats"><div class="rv"><h3>Retusche</h3><p>Bereichsreparatur, Reparaturpinsel, Ausbessern, Kopierstempel, Verflüssigen und inhaltsbasiertes Füllen. Dazu Frequenztrennung und Abwedeln/Nachbelichten als Ebenen.</p></div><div class="rv"><h3>KI auf dem Gerät</h3><p>Objekte entfernen, Motiv und Himmel auswählen, hochskalieren auf der Grafikkarte. Die Modelle laufen lokal, kein Bild verlässt den Rechner.</p></div><div class="rv"><h3>Farbmanagement</h3><p>Eigene ICC-Engine mit allen Render-Intents, Dokumentprofilen, Softproof mit dem Profil der Druckerei und Farbumfang-Warnung.</p></div><div class="rv"><h3>Looks und LUTs</h3><p>.cube- und .3dl-Farbtabellen als Einstellungsebene, eingebaute Looks und Export der eigenen Korrekturen als LUT.</p></div><div class="rv"><h3>Text</h3><p>Eigene Textengine mit Zeichen- und Absatzformaten, Verkrümmen und Silbentrennung. Textebenen bleiben in Photoshop bearbeitbar.</p></div><div class="rv"><h3>Große Dateien</h3><p>Pixel liegen außerhalb des Java-Speichers, das Protokoll wird auf die Platte ausgelagert, Ebenen werden auf der Grafikkarte zusammengesetzt.</p></div><div class="rv"><h3>Auswählen</h3><p>Zauberstab, Schnellauswahl, Objektauswahl, Farbbereich und „Auswählen und maskieren“ mit Kantenverfeinerung.</p></div><div class="rv"><h3>Pinsel</h3><p>Pinselengine mit Formeigenschaften, Streuung, Übertragung und Farbeinstellungen. Grafiktabletts mit Druck, Tastenkürzel wie in Photoshop.</p></div></div>
+</div></section>
 
-<section class="files" id="dateien" style="margin-top: clamp(72px, 9vw, 128px)">
-  <div class="wrap">
-    <figure>
-      <img src="img/grossformat.jpg" alt="Ein Fotograf trägt eine Großformatkamera auf dem Stativ über ein felsiges Plateau" loading="lazy">
-      <figcaption>Foto: Nick Bolton / Unsplash</figcaption>
-    </figure>
-    <div class="cols">
-      <div class="copy">
-        <h2>Dieselbe Datei, unterwegs und am Rechner</h2>
-        <p>Eine PSD aus dem Studio lässt sich auf dem Tablet mit Ebenen, Masken, Gruppen und Einstellungsebenen öffnen. Was photographics noch nicht anzeigen kann, zum Beispiel Musterüberlagerungen, bleibt in der Datei und wird beim Speichern unverändert zurückgeschrieben.</p>
-      </div>
-      <dl>
-        <dt>Öffnen</dt><dd>PSD und PSB, TIFF, GIMP (XCF), PNG, JPEG, WebP und HEIF</dd>
-        <dt>Speichern</dt><dd>PSD, TIFF und XCF mit allen Ebenen</dd>
-        <dt>Exportieren</dt><dd>PNG und JPEG, mit Farbprofil oder in sRGB</dd>
-        <dt>Farbtiefe</dt><dd>Liest 8, 16 und 32 Bit, bearbeitet mit 8 oder 16 Bit pro Kanal</dd>
-      </dl>
-    </div>
-  </div>
-</section>
+<section class="android dark" id="android"><div class="wrap grid">
+<div class="rv">
+<div class="kicker"><span class="n">04</span>Auch für Android</div>
+<h2>Unterwegs auf dem Tablet weiterarbeiten</h2>
+<p>Dieselbe Bearbeitung gibt es als Android-App für Tablets mit Stift: Druckstufen, Radierer am Stiftende, Handflächenerkennung. Beide Fassungen teilen sich denselben Kern, eine Datei sieht auf dem Tablet und am Rechner gleich aus.</p>
+<div class="actions" style="margin-top: 32px">
+<a class="btn primary" href="https://github.com/andreasbartelmess/photographics/releases/latest" rel="noopener">APK von GitHub</a>
+<a class="btn ghost" href="fdroidrepos://photographics.andreasbartelmess.de/fdroid/repo?fingerprint=7f150453f72957529498a86e881bb48cf0703c9a6c2ad7200e71b5c90d4a9e5d">F-Droid-Repository</a>
+</div>
+</div>
+<div class="rv"><img src="img/editor-ebenen.jpg" alt="photographics auf einem Android-Tablet mit Ebenen und Looks" width="1600" height="935" loading="lazy"></div>
+</div></section>
 
-<section class="more" id="funktionen">
-  <div class="wrap">
-    <h2>Außerdem dabei</h2>
-    <div class="more-grid">
-      <div><h3>KI auf dem Gerät</h3><p>Objekte entfernen und Bilder bis 4× hochskalieren. Die Modelle werden erst auf Wunsch geladen und rechnen offline.</p></div>
-      <div><h3>Freistellen</h3><p>Seitenverhältnisse, Zielgröße in cm, Gerade ausrichten und perspektivisch freistellen.</p></div>
-      <div><h3>Hilfslinien</h3><p>Lineale, Hilfslinienlayouts und intelligente Hilfslinien, die in PSD und XCF erhalten bleiben.</p></div>
-      <div><h3>Farbfelder</h3><p>Farbfelder aus Photoshop, Illustrator und GIMP laden und speichern (.aco, .ase, .gpl).</p></div>
-      <div><h3>Tastatur und Maus</h3><p>Mit Tastatur-Cover, Chromebook oder Samsung DeX gelten die gewohnten Kürzel aus Photoshop.</p></div>
-      <div><h3>Große Dateien</h3><p>Bilddaten liegen außerhalb des Speicherlimits für Apps, Filter rechnen auf allen Kernen, die Ebenen werden auf der Grafikkarte zusammengesetzt.</p></div>
-      <div><h3>Auswählen</h3><p>Zauberstab, Schnellauswahl, Objektauswahl, Lasso und Polygon-Lasso. Auswahlen lassen sich anheben, verschieben und frei transformieren.</p></div>
-      <div><h3>Verläufe</h3><p>Linear, radial und gespiegelt, auf Ebenen oder direkt in Masken, zum Beispiel für einen Verlaufsfilter am Himmel.</p></div>
-      <div><h3>Filtergalerie</h3><p>47 künstlerische Effekte in sechs Gruppen, als Stapel kombinierbar, mit Vorschau auf das ganze Bild.</p></div>
-      <div><h3>Deutsch und Englisch</h3><p>Die Oberfläche folgt der Systemsprache und lässt sich in den Einstellungen umstellen.</p></div>
-    </div>
-  </div>
-</section>
+<section class="dl" id="install"><div class="wrap">
+<div class="split">
+<div class="rv"><div class="kicker"><span class="n">05</span>Installieren</div><h2>In einer Minute auf dem Rechner</h2></div>
+<div class="rv"><p>photographics kommt als Flatpak aus einem eigenen, signierten Repository. Ein Klick öffnet die Installation in GNOME Software, Updates kommen danach automatisch.</p></div>
+</div>
+<div class="boxes">
+<div class="box rv">
+<h3>Linux · Flatpak</h3>
+<div class="actions" style="margin: 18px 0 26px"><a class="btn primary" href="flatpak/photographics.flatpakref">In GNOME Software öffnen <span class="arrow">→</span></a>
+<a class="btn ghost" href="https://github.com/andreasbartelmess/photographics/releases/latest" rel="noopener">Alle Downloads</a></div>
+<p style="margin-bottom: 0">Oder im Terminal:</p>
+<div class="cmd"><code>flatpak install --user https://photographics.andreasbartelmess.de/flatpak/photographics.flatpakref</code><button type="button" data-copy="flatpak install --user https://photographics.andreasbartelmess.de/flatpak/photographics.flatpakref">Kopieren</button></div>
+</div>
+<div class="box rv">
+<h3>Android über F-Droid</h3>
+<p style="margin-bottom: 0">Repository in F-Droid, Neo Store oder Droid-ify hinzufügen:</p>
+<div class="cmd"><code>https://photographics.andreasbartelmess.de/fdroid/repo</code><button type="button" data-copy="https://photographics.andreasbartelmess.de/fdroid/repo?fingerprint=7f150453f72957529498a86e881bb48cf0703c9a6c2ad7200e71b5c90d4a9e5d">Kopieren</button></div>
+<div class="fp">Fingerabdruck: 7f150453f72957529498a86e881bb48cf0703c9a6c2ad7200e71b5c90d4a9e5d</div>
+</div>
+</div>
+<p class="req">Linux mit Flatpak, x86_64. Android 8.1 oder neuer.</p>
+</div></section>
 
-<section class="roadmap" id="roadmap">
-  <div class="wrap">
-    <header>
-      <h2>Roadmap</h2>
-      <p>Was als Nächstes kommen soll. Die Reihenfolge kann sich ändern, feste Termine gibt es nicht. Vorschläge sind willkommen. Neu in 0.4: die Linux-Version, Ebenenstile bearbeiten, Formen, Zeichenstift und Pfade, Filtergalerie, Bearbeitung mit 16 Bit, Füllwerkzeug und weitere Radiergummis, Schnellauswahl sowie Kopieren und Einfügen. Neu in 0.4.1 für Android und Linux: automatisches Sichern und Wiederherstellen nach Abstürzen. Neu in 0.4.2: Vorschau entspricht dem Ergebnis, Fotokopie-Optik mit Stempel und Körnung, Ebenenstil rastern. Neu in 0.5: Ebenen werden auf der Grafikkarte zusammengesetzt, bearbeitbare Smartfilter mit Filtermaske, Smartobjekte platzieren und Inhalt ersetzen, Photoshop-Smartobjekte lesen und als echte Smartobjekte speichern (geprüft mit Photoshop 2026), Farbbereich auswählen und Auswahl verändern. Neu in 0.5.1: Kanalmixer und Selektive Farbkorrektur, Galerie-Smartfilter als echte Photoshop-Smartfilter, viele Filter und Korrekturen rechnen wie Photoshop 2026. Neu in 0.5.2: LaMa HD entfernt Objekte per KI in voller Auflösung, das KI-Modell ist wählbar. Neu in 0.6: Motiv und Himmel per KI auswählen, KI-Hochskalierung auf der Grafikkarte, unter Linux eigene Schriften, Absatztext und Auswählen und maskieren, viele weitere Details wie in Photoshop.</p>
-    </header>
-    <div class="stages">
-      <div>
-        <h3>Als Nächstes</h3>
-        <ul>
-          <li>Oberfläche für Smartphones</li>
-          <li>Neue Text-Engine und Auswählen und maskieren auch auf Android</li>
-          <li>Protokoll mit Schnappschüssen</li>
-        </ul>
-      </div>
-      <div>
-        <h3>Danach</h3>
-        <ul>
-          <li>Frequenztrennung als Retusche-Hilfe</li>
-          <li>Stapelexport in mehreren Größen und Formaten</li>
-          <li>Muster und Musterüberlagerung</li>
-        </ul>
-      </div>
-      <div>
-        <h3>Später</h3>
-        <ul>
-          <li>CMYK-Dokumente und CMYK-Export</li>
-          <li>Anzeige über das Farbprofil des Bildschirms</li>
-          <li>Version für iPad</li>
-        </ul>
-      </div>
-    </div>
-  </div>
+<section class="join dark" id="mitmachen"><div class="wrap">
+<div class="split">
+<div class="rv"><div class="kicker"><span class="n">06</span>Mitmachen</div><h2>Noch früh, aber schon brauchbar</h2></div>
+<div class="rv"><p>photographics ist eine Vorschau. Das meiste funktioniert, manches fehlt oder ändert sich noch, an wichtigen Dateien also bitte mit Sicherungskopie arbeiten.</p><p>Fehlerberichte, Übersetzungen und Mitentwickeln helfen sehr. Wer das Projekt mag: weitersagen, einen Stern auf GitHub geben oder in GNOME- und Linux-Foren davon erzählen.</p>
+<div class="actions" style="margin-top: 30px">
+<a class="btn primary" href="https://github.com/andreasbartelmess/photographics/issues/new/choose" rel="noopener">Issue auf GitHub</a>
+<a class="btn ghost" href="mailto:info@andreasbartelmess.de">Feedback per E-Mail</a>
+</div></div>
+</div>
+</div>
+<footer><div class="wrap">
+<div class="row"><span>photographics · freie Software unter der GPL-3.0 · © 2026 Andreas Bartelmess</span><a href="impressum.html">Impressum und Datenschutz</a></div>
+<p>Adobe und Photoshop sind Marken von Adobe Inc.; photographics steht in keiner Verbindung zu Adobe. GNOME ist eine Marke der GNOME Foundation; photographics ist kein offizielles GNOME-Projekt.</p>
+<p>Fotos in den Screenshots von <a href="https://unsplash.com/photos/landscape-photography-of-mountains-and-sky-9vZAW6Dp50s" rel="noopener">Benjamin Voros</a>, <a href="https://unsplash.com/photos/landscape-photo-of-mountains-CJIzia8PdV4" rel="noopener">Janine Joles</a>, <a href="https://unsplash.com/photos/model-posing-for-photographer-in-studio-setting-MfNVQxUAZB0" rel="noopener">Vitaly Gariev</a>, <a href="https://unsplash.com/photos/a-wet-city-street-at-night-with-neon-signs-uZA3P4sA3tM" rel="noopener">Masahiro Miyagi</a> und <a href="https://unsplash.com/photos/person-holding-camera-on-mountain-during-daytime-RqQWevl2aqs" rel="noopener">Nick Bolton</a> auf Unsplash (<a href="https://unsplash.com/license" rel="noopener">Unsplash-Lizenz</a>).</p>
+</div></footer>
 </section>
-
-<section class="download" id="download">
-  <div class="wrap">
-    <h2>photographics herunterladen</h2>
-    <p>Beide Fassungen gibt es auf GitHub. Für Android ist die arm64-APK für fast alle aktuellen Tablets und Smartphones die richtige. Für Linux gibt es ein eigenes Flatpak-Repository: Ein Klick auf „Flatpak für Linux“ öffnet die Installation in GNOME Software oder Discover, Updates kommen danach automatisch. Im Terminal: <code>flatpak install --user https://photographics.andreasbartelmess.de/flatpak/photographics.flatpakref</code></p>
-    <p>Für Android gibt es außerdem ein F-Droid-Repository mit denselben signierten APKs: „F-Droid-Repo“ auf dem Tablet antippen, dann bekommt F-Droid (oder Neo Store, Droid-ify) jede neue Version automatisch. Von Hand hinzufügen: <code>https://photographics.andreasbartelmess.de/fdroid/repo</code>, Fingerabdruck <code style="word-break: break-all">7f150453f72957529498a86e881bb48cf0703c9a6c2ad7200e71b5c90d4a9e5d</code></p>
-    <div class="actions">
-      <a class="btn primary" data-repo="/releases/latest" href="#download">APK für Android</a>
-      <a class="btn primary" href="flatpak/photographics.flatpakref">Flatpak für Linux</a>
-      <a class="btn outline" href="fdroidrepos://photographics.andreasbartelmess.de/fdroid/repo?fingerprint=7f150453f72957529498a86e881bb48cf0703c9a6c2ad7200e71b5c90d4a9e5d">F-Droid-Repo</a>
-      <a class="btn outline" data-repo="" href="#download">Quellcode</a>
-    </div>
-    <p class="req">Android 8.1 oder neuer, ein Tablet mit Stift wird empfohlen. Linux mit Flatpak, x86_64.</p>
-  </div>
-</section>
-
-<section class="join" id="mitmachen">
-  <div class="wrap">
-    <h2>Eine frühe Vorschau</h2>
-    <div class="text">
-      <p>photographics steht noch am Anfang. Vieles funktioniert schon, manches fehlt oder ändert sich noch. An wichtigen Dateien bitte nur mit einer Sicherungskopie arbeiten.</p>
-      <p>Rückmeldungen und Fehlerberichte helfen sehr. Wer mitentwickeln, übersetzen oder das Projekt anders unterstützen möchte, ist herzlich willkommen.</p>
-      <div class="actions">
-        <a class="btn primary" data-repo="/issues" href="#mitmachen">Issue auf GitHub</a>
-        <a class="btn outline" href="mailto:info@andreasbartelmess.de">Feedback per E-Mail</a>
-      </div>
-      <span class="mail">info@andreasbartelmess.de</span>
-    </div>
-  </div>
-</section>
-
-<footer>
-  <div class="wrap">
-    <div class="row">
-      <span>photographics · freie Software unter der GPL-3.0 · © 2026 Andreas Bartelmess</span>
-      <span><a href="impressum.html">Impressum und Datenschutz</a></span>
-    </div>
-    <div>Adobe und Photoshop sind Marken von Adobe Inc.; photographics steht in keiner Verbindung zu Adobe.</div>
-    <div>Fotos von <a href="https://unsplash.com/photos/landscape-photography-of-mountains-and-sky-9vZAW6Dp50s" rel="noopener" target="_blank">Benjamin Voros</a>, <a href="https://unsplash.com/photos/landscape-photo-of-mountains-CJIzia8PdV4" rel="noopener" target="_blank">Janine Joles</a>, <a href="https://unsplash.com/photos/model-posing-for-photographer-in-studio-setting-MfNVQxUAZB0" rel="noopener" target="_blank">Vitaly Gariev</a>, <a href="https://unsplash.com/photos/a-wet-city-street-at-night-with-neon-signs-uZA3P4sA3tM" rel="noopener" target="_blank">Masahiro Miyagi</a> und <a href="https://unsplash.com/photos/person-holding-camera-on-mountain-during-daytime-RqQWevl2aqs" rel="noopener" target="_blank">Nick Bolton</a> auf Unsplash (<a href="https://unsplash.com/license" rel="noopener" target="_blank">Unsplash-Lizenz</a>).</div>
-  </div>
-</footer>
 
 <script>
 (() => {
-  // Adresse des GitHub-Repositorys: hier eintragen, sobald es öffentlich ist
-  const REPO = "https://github.com/andreasbartelmess/photographics";
-  document.querySelectorAll("[data-repo]").forEach((a) => {
-    if (REPO) { a.href = REPO + a.dataset.repo; a.rel = "noopener"; }
-    else { a.setAttribute("aria-disabled", "true"); a.title = "Das Repository wird bald veröffentlicht"; }
-  });
-  // Navigation über dem Foto hell, danach weiß hinterlegt
-  const nav = document.getElementById("nav"), cta = document.getElementById("nav-cta");
-  const hero = document.getElementById("top");
-  const onScroll = () => {
-    const solid = window.scrollY > hero.offsetHeight - 80;
-    nav.classList.toggle("solid", solid);
-    cta.className = "btn " + (solid ? "primary" : "on-photo");
-  };
+  document.documentElement.classList.remove("no-js");
+  const nav = document.getElementById("nav");
+  const onScroll = () => nav.classList.toggle("line", window.scrollY > 8);
   window.addEventListener("scroll", onScroll, { passive: true }); onScroll();
+  // Einblenden beim Scrollen (Staffelung innerhalb einer Gruppe)
+  const io = new IntersectionObserver((es) => es.forEach((e) => {
+    if (!e.isIntersecting) return;
+    const sib = [...e.target.parentElement.children].filter((c) => c.classList.contains("rv"));
+    e.target.style.transitionDelay = Math.min(sib.indexOf(e.target), 4) * 90 + "ms";
+    e.target.classList.add("in"); io.unobserve(e.target);
+  }), { rootMargin: "0px 0px -8% 0px" });
+  document.querySelectorAll(".rv").forEach((el) => io.observe(el));
+  document.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", () => {
+    navigator.clipboard.writeText(b.dataset.copy).then(() => { const t = b.textContent; b.textContent = "Kopiert"; setTimeout(() => b.textContent = t, 1600); });
+  }));
 })();
 </script>
 </body>

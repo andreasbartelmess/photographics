@@ -7,7 +7,7 @@ Layers, masks and retouching with the pen. Opens and saves PSD, TIFF and GIMP fi
 
 <p align="center"><a href="https://photographics.andreasbartelmess.de/en/">Website</a> · <a href="README.de.md">Deutsch</a> · <a href="../../releases">Download</a> · <a href="CONTRIBUTING.md">Contributing</a></p>
 
-> **This is a preview (version 0.6).** Most of it works, some things are missing or still change.
+> **This is a preview (version 0.7).** Most of it works, some things are missing or still change.
 > Please keep a backup of important files. Feedback, bug reports and people who want to help build it
 > are very welcome: open an [issue](../../issues/new/choose) or write to info@andreasbartelmess.de.
 
