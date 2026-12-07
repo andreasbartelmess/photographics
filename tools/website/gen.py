@@ -19,8 +19,8 @@ T = {
     lead="photographics ist ein Fotoeditor mit Ebenen, Masken und Einstellungsebenen. Er öffnet und speichert Photoshop-, TIFF- und GIMP-Dateien mit allen Ebenen und fügt sich mit libadwaita in den GNOME-Desktop ein.",
     cta1="Flatpak installieren", cta2="Quellcode auf GitHub",
     hero_alt="photographics unter GNOME: ein Landschaftsfoto mit zwei Einstellungsebenen im Ebenenbedienfeld",
-    stats=[("27", "Mischmodi wie in Photoshop"), ("16", "Arten von Einstellungsebenen"), ("47", "Effekte in der Filtergalerie"), ("PSD · TIFF · XCF", "mit allen Ebenen lesen und schreiben")],
-    s1_n="01", s1_k="Neu in 0.7", s1_h="Aktionen, die mitdenken",
+    stats=[("27", "Mischmodi wie in Photoshop"), ("16", "Arten von Einstellungsebenen"), ("47", "Effekte in der Filtergalerie"), ("780+", "Photoshop-Testdateien als Maßstab")],
+    s1_n="01", s1_k="Neu in 0.7", s1_h="Aktionen mit Knoteneditor",
     s1_p=["Aktionen nehmen Arbeitsschritte auf und spielen sie als einen Schritt wieder ab, auf dem offenen Bild oder auf einem ganzen Ordner. Jede Aktion ist ein Graph im <b>Knoteneditor</b>: einfache Abläufe sind eine Kette wie in Photoshop, mit <b>Verzweigungen</b> entstehen mehrere Exportgrößen aus einem Durchlauf, <b>Bedingungen</b> trennen Hoch- und Querformat.",
           "Jeder Knoten zeigt eine kleine Vorschau des Bildes an dieser Stelle. Korrekturen im Knoten haben dieselben Bedienfelder wie Einstellungsebenen, auf Wunsch werden sie nicht-destruktiv als Einstellungsebenen und Smartfilter angelegt. Photoshop-Aktionen (.atn) lassen sich laden und speichern."],
     nodes_alt="Knoteneditor: eine Aktion verzweigt nach einer Bedingung in zwei Exporte",
@@ -30,7 +30,7 @@ T = {
     cards=[("gallery", "Filtergalerie", "47 Effekte, übereinander gestapelt und live auf dem Bild, mit Zoom bis 800 %.", "Filtergalerie mit Kunstfiltern und Vorschau"),
            ("print", "Drucken", "Seitenvorschau, Papier und Ränder, Druckerprofil, Schnittmarken und Kontaktbogen.", "Druckdialog mit Seitenvorschau"),
            ("history", "Protokoll", "Jeder Schritt im Protokoll, Schnappschüsse und ein Vorher/Nachher-Knopf.", "Protokoll mit Schnappschüssen")],
-    s3_n="03", s3_k="Funktionen", s3_h="Was sonst noch drin ist",
+    s3_n="03", s3_k="Funktionen", s3_h="Weitere Funktionen",
     feats=[("Retusche", "Bereichsreparatur, Reparaturpinsel, Ausbessern, Kopierstempel, Verflüssigen und inhaltsbasiertes Füllen. Dazu Frequenztrennung und Abwedeln/Nachbelichten als Ebenen."),
            ("KI auf dem Gerät", "Objekte entfernen, Motiv und Himmel auswählen, hochskalieren auf der Grafikkarte. Die Modelle laufen lokal, kein Bild verlässt den Rechner."),
            ("Farbmanagement", "Eigene ICC-Engine mit allen Render-Intents, Dokumentprofilen, Softproof mit dem Profil der Druckerei und Farbumfang-Warnung."),
@@ -39,18 +39,18 @@ T = {
            ("Große Dateien", "Pixel liegen außerhalb des Java-Speichers, das Protokoll wird auf die Platte ausgelagert, Ebenen werden auf der Grafikkarte zusammengesetzt."),
            ("Auswählen", "Zauberstab, Schnellauswahl, Objektauswahl, Farbbereich und „Auswählen und maskieren“ mit Kantenverfeinerung."),
            ("Pinsel", "Pinselengine mit Formeigenschaften, Streuung, Übertragung und Farbeinstellungen. Grafiktabletts mit Druck, Tastenkürzel wie in Photoshop.")],
-    and_k="Auch für Android", and_h="Unterwegs auf dem Tablet weiterarbeiten",
+    and_k="Auch für Android", and_h="Auch auf dem Android-Tablet",
     and_p="Dieselbe Bearbeitung gibt es als Android-App für Tablets mit Stift: Druckstufen, Radierer am Stiftende, Handflächenerkennung. Beide Fassungen teilen sich denselben Kern, eine Datei sieht auf dem Tablet und am Rechner gleich aus.",
     and_btn1="APK von GitHub", and_btn2="F-Droid-Repository",
     and_alt="photographics auf einem Android-Tablet mit Ebenen und Looks",
-    dl_k="Installieren", dl_h="In einer Minute auf dem Rechner",
+    dl_k="Installieren", dl_h="photographics installieren",
     dl_p="photographics kommt als Flatpak aus einem eigenen, signierten Repository. Ein Klick öffnet die Installation in GNOME Software, Updates kommen danach automatisch.",
     dl_cmd="Oder im Terminal:", copy="Kopieren", copied="Kopiert",
     dl_btn="In GNOME Software öffnen", dl_all="Alle Downloads",
     dl_req="Linux mit Flatpak, x86_64. Android 8.1 oder neuer.",
     fd_h="Android über F-Droid", fd_p="Repository in F-Droid, Neo Store oder Droid-ify hinzufügen:",
     fd_fp="Fingerabdruck",
-    join_k="Mitmachen", join_h="Noch früh, aber schon brauchbar",
+    join_k="Mitmachen", join_h="Eine frühe Vorschau",
     join_p=["photographics ist eine Vorschau. Das meiste funktioniert, manches fehlt oder ändert sich noch, an wichtigen Dateien also bitte mit Sicherungskopie arbeiten.",
             "Fehlerberichte, Übersetzungen und Mitentwickeln helfen sehr. Wer das Projekt mag: weitersagen, einen Stern auf GitHub geben oder in GNOME- und Linux-Foren davon erzählen."],
     join_b1="Issue auf GitHub", join_b2="Feedback per E-Mail",
@@ -71,8 +71,8 @@ T = {
     lead="photographics is a photo editor with layers, masks and adjustment layers. It opens and saves Photoshop, TIFF and GIMP files with all their layers, and fits into the GNOME desktop with libadwaita.",
     cta1="Install the Flatpak", cta2="Source code on GitHub",
     hero_alt="photographics on GNOME: a landscape photo with two adjustment layers in the layers panel",
-    stats=[("27", "blend modes as in Photoshop"), ("16", "adjustment layer types"), ("47", "effects in the filter gallery"), ("PSD · TIFF · XCF", "read and written with all layers")],
-    s1_n="01", s1_k="New in 0.7", s1_h="Actions that think ahead",
+    stats=[("27", "blend modes as in Photoshop"), ("16", "adjustment layer types"), ("47", "effects in the filter gallery"), ("780+", "Photoshop test files as reference")],
+    s1_n="01", s1_k="New in 0.7", s1_h="Actions with a node editor",
     s1_p=["Actions record your steps and play them back as one step, on the open image or on a whole folder. Every action is a graph in the <b>node editor</b>: simple ones are a chain, like in Photoshop; <b>branches</b> make several export sizes in one run, <b>conditions</b> split portrait from landscape.",
           "Every node shows a small preview of the image at that point. Adjustments in a node use the same controls as adjustment layers, and can be played back non-destructively as adjustment layers and smart filters. Photoshop actions (.atn) can be loaded and saved."],
     nodes_alt="Node editor: an action branches on a condition into two exports",
@@ -82,7 +82,7 @@ T = {
     cards=[("gallery", "Filter gallery", "47 effects, stacked and live on the image, with zoom up to 800 %.", "Filter gallery with artistic filters and preview"),
            ("print", "Printing", "Page preview, paper and margins, printer profile, crop marks and contact sheet.", "Print dialog with page preview"),
            ("history", "History", "Every step in the history, snapshots and a before/after button.", "History panel with snapshots")],
-    s3_n="03", s3_k="Features", s3_h="What else is inside",
+    s3_n="03", s3_k="Features", s3_h="More features",
     feats=[("Retouching", "Spot healing, healing brush, patch, clone stamp, liquify and content-aware fill. Plus frequency separation and dodge & burn as layers."),
            ("On-device AI", "Remove objects, select subject and sky, upscale on the GPU. The models run locally; no image leaves your computer."),
            ("Colour management", "Own ICC engine with all rendering intents, document profiles, soft proofing with your print shop's profile and gamut warning."),
@@ -91,18 +91,18 @@ T = {
            ("Large files", "Pixels live outside the Java heap, the history is swapped to disk, and layers are composited on the GPU."),
            ("Selections", "Magic wand, quick selection, object selection, colour range, and Select and Mask with edge refinement."),
            ("Brushes", "Brush engine with shape dynamics, scattering, transfer and colour dynamics. Pen tablets with pressure, Photoshop-style shortcuts.")],
-    and_k="Also for Android", and_h="Keep working on a tablet",
+    and_k="Also for Android", and_h="Also on Android tablets",
     and_p="The same editing is available as an Android app for tablets with a pen: pressure, eraser end, palm rejection. Both versions share the same core, so a file looks the same on the tablet and on the desktop.",
     and_btn1="APK from GitHub", and_btn2="F-Droid repository",
     and_alt="photographics on an Android tablet with layers and looks",
-    dl_k="Install", dl_h="On your desktop in a minute",
+    dl_k="Install", dl_h="Install photographics",
     dl_p="photographics comes as a Flatpak from its own signed repository. One click opens the installation in GNOME Software; updates arrive automatically after that.",
     dl_cmd="Or in a terminal:", copy="Copy", copied="Copied",
     dl_btn="Open in GNOME Software", dl_all="All downloads",
     dl_req="Linux with Flatpak, x86_64. Android 8.1 or newer.",
     fd_h="Android via F-Droid", fd_p="Add the repository in F-Droid, Neo Store or Droid-ify:",
     fd_fp="Fingerprint",
-    join_k="Contribute", join_h="Early, but already useful",
+    join_k="Contribute", join_h="An early preview",
     join_p=["photographics is a preview. Most of it works, some things are missing or still change, so please keep a backup of important files.",
             "Bug reports, translations and code help a lot. If you like the project: tell others, star it on GitHub, or mention it in GNOME and Linux forums."],
     join_b1="Open an issue", join_b2="Feedback by e-mail",
@@ -121,145 +121,154 @@ PHOTOGS = [("Benjamin Voros", "https://unsplash.com/photos/landscape-photography
            ("Nick Bolton", "https://unsplash.com/photos/person-holding-camera-on-mountain-during-daytime-RqQWevl2aqs")]
 
 CSS = """
-:root { --bg: #ffffff; --soft: #f4f4f5; --ink: #0d0d0f; --text: #3b3c41; --mute: #74757c; --line: #e4e4e8;
-  --dark: #0f0f11; --dark2: #1a1a1d; --accent: #3584e4;
-  --font: "Roboto", system-ui, -apple-system, "Segoe UI", sans-serif; --mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
-  --pad: clamp(20px, 5vw, 72px); --max: 1360px; }
+:root { --bg: #ffffff; --soft: #f5f5f5; --ink: #111111; --text: #4a4a4f; --mute: #8a8a90; --line: #eaeaea;
+  --dark: #0c0c0c; --font: "Roboto", system-ui, -apple-system, "Segoe UI", sans-serif; --mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --pad: clamp(22px, 4.5vw, 64px); --max: 1280px; }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; scroll-padding-top: 80px; }
-body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 18px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+html { scroll-behavior: smooth; scroll-padding-top: 76px; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 17px; line-height: 1.75; -webkit-font-smoothing: antialiased; }
 img { max-width: 100%; height: auto; display: block; }
 a { color: inherit; }
-h1, h2, h3 { margin: 0; font-weight: 500; letter-spacing: -0.025em; text-wrap: balance; }
+h1, h2, h3 { margin: 0; font-weight: 500; letter-spacing: -0.03em; text-wrap: balance; color: var(--ink); }
+h2 { font-size: clamp(32px, 4vw, 56px); line-height: 1.08; margin-bottom: 26px; }
 p { margin: 0 0 1.1em; color: var(--text); text-wrap: pretty; }
 p b { color: var(--ink); font-weight: 500; }
 code { font-family: var(--mono); font-size: 0.86em; }
 .wrap { max-width: var(--max); margin: 0 auto; padding: 0 var(--pad); }
-.kicker { display: flex; gap: 14px; align-items: baseline; font-size: 13px; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute); margin-bottom: 28px; }
-.kicker .n { color: var(--ink); }
-.kicker .n::after { content: ""; display: inline-block; width: 44px; height: 1px; background: currentColor; margin-left: 14px; vertical-align: middle; }
-.btn { display: inline-flex; align-items: center; gap: 10px; padding: 15px 28px; border-radius: 0; font-weight: 500; font-size: 15px; letter-spacing: 0.02em;
-  text-decoration: none; border: 1px solid var(--ink); transition: background .2s, color .2s, border-color .2s; }
+.center { text-align: center; }
+.center p { margin-left: auto; margin-right: auto; }
+.btn { display: inline-flex; align-items: center; justify-content: center; padding: 16px 30px; border-radius: 2px; font-weight: 500; font-size: 12.5px;
+  letter-spacing: 0.12em; text-transform: uppercase; text-decoration: none; border: 1px solid var(--ink); transition: background .25s, color .25s, border-color .25s; }
 .btn.primary { background: var(--ink); color: #fff; }
-.btn.primary:hover { background: #2a2a2e; }
-.btn.ghost { color: var(--ink); background: transparent; }
-.btn.ghost:hover { background: var(--ink); color: #fff; }
-.dark .btn.primary { background: #fff; color: var(--ink); border-color: #fff; }
-.dark .btn.primary:hover { background: #e8e8ea; }
-.dark .btn.ghost { color: #fff; border-color: #ffffff55; }
-.dark .btn.ghost:hover { background: #fff; color: var(--ink); border-color: #fff; }
-.btn .arrow { transition: transform .2s; }
-.btn:hover .arrow { transform: translateX(4px); }
+.btn.primary:hover { background: #333; border-color: #333; }
+.btn.ghost { color: var(--ink); background: transparent; border-color: #d0d0d0; }
+.btn.ghost:hover { border-color: var(--ink); }
+.on-dark .btn.primary { background: #fff; color: var(--ink); border-color: #fff; }
+.on-dark .btn.primary:hover { background: #e6e6e6; border-color: #e6e6e6; }
+.on-dark .btn.ghost { color: #fff; border-color: #ffffff59; }
+.on-dark .btn.ghost:hover { border-color: #fff; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.center .actions { justify-content: center; }
+.link { font-size: 12.5px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; text-decoration: none; border-bottom: 1px solid currentColor; padding-bottom: 3px; }
 
 /* Kopfzeile */
-nav { position: fixed; inset: 0 0 auto; z-index: 20; height: 72px; display: flex; align-items: center; background: #ffffffe8;
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid transparent; transition: border-color .3s; }
-nav.line { border-bottom-color: var(--line); }
-nav .wrap { width: 100%; display: flex; align-items: center; gap: 36px; }
-nav .brand { display: flex; align-items: center; gap: 10px; font-weight: 500; font-size: 19px; text-decoration: none; letter-spacing: -0.01em; }
-nav .brand img { width: 30px; height: 30px; }
-nav ul { display: flex; gap: 28px; list-style: none; margin: 0; padding: 0; font-size: 15px; }
-nav ul a { text-decoration: none; color: var(--text); position: relative; }
-nav ul a::after { content: ""; position: absolute; left: 0; right: 100%; bottom: -4px; height: 1px; background: var(--ink); transition: right .25s; }
+nav { position: fixed; inset: 0 0 auto; z-index: 20; height: 76px; display: flex; align-items: center; background: #ffffffeb;
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); transition: box-shadow .3s; }
+nav.line { box-shadow: 0 1px 0 var(--line); }
+nav .wrap { width: 100%; max-width: none; display: flex; align-items: center; gap: 40px; }
+nav .brand { display: flex; align-items: center; gap: 10px; font-weight: 500; font-size: 18px; text-decoration: none; letter-spacing: -0.01em; }
+nav .brand img { width: 28px; height: 28px; }
+nav ul { display: flex; gap: 30px; list-style: none; margin: 0 auto; padding: 0; font-size: 12.5px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; }
+nav ul a { text-decoration: none; color: var(--mute); transition: color .2s; }
 nav ul a:hover { color: var(--ink); }
-nav ul a:hover::after { right: 0; }
-nav .right { margin-left: auto; display: flex; gap: 22px; align-items: center; font-size: 15px; }
-nav .lang { text-decoration: none; color: var(--mute); }
-nav .btn { padding: 10px 20px; font-size: 14px; }
-@media (max-width: 980px) { nav ul { display: none; } }
+nav .right { display: flex; gap: 24px; align-items: center; }
+nav .lang { text-decoration: none; color: var(--mute); font-size: 12.5px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; }
+nav .btn { padding: 11px 20px; }
+@media (max-width: 1020px) { nav ul { display: none; } nav .right { margin-left: auto; } }
 @media (max-width: 520px) { nav .lang { display: none; } }
 
 /* Kopf */
-.hero { padding: clamp(130px, 17vw, 200px) 0 0; }
-.hero .eyebrow { font-size: 13px; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute); margin-bottom: 28px; display: flex; align-items: center; gap: 12px; }
-.hero .eyebrow::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
-.hero h1 { font-size: clamp(44px, 7.6vw, 116px); line-height: 0.98; letter-spacing: -0.045em; max-width: 15ch; }
-.hero .intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr); gap: clamp(28px, 6vw, 96px); align-items: end; margin-top: clamp(36px, 5vw, 64px); }
-.hero .lead { font-size: clamp(18px, 1.6vw, 21px); margin: 0; }
-.hero .actions { justify-content: flex-end; }
-@media (max-width: 860px) { .hero .intro { grid-template-columns: 1fr; } .hero .actions { justify-content: flex-start; } }
-.shot { margin: clamp(56px, 7vw, 96px) auto 0; max-width: calc(var(--max) + 160px); padding: 0 clamp(0px, 2vw, 24px); }
-.shot img, .frame img { border-radius: 10px; box-shadow: 0 40px 90px -30px #0006, 0 0 0 1px #0000000f; }
+.hero { padding: clamp(150px, 16vw, 210px) 0 0; }
+.hero h1 { font-size: clamp(42px, 6.4vw, 88px); line-height: 1.02; letter-spacing: -0.045em; max-width: 22ch; margin: 0 auto; }
+.hero .lead { text-wrap: balance; font-size: clamp(18px, 1.5vw, 20px); max-width: 40em; margin: 34px auto 42px; }
+.shot { margin: clamp(64px, 8vw, 110px) auto 0; max-width: 1520px; padding: 0 clamp(12px, 3vw, 40px); }
+.shot img { border-radius: 6px; box-shadow: 0 50px 100px -40px #00000059, 0 0 0 1px #0000000d; }
 
-/* Kennzahlen */
-.stats { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin-top: clamp(72px, 9vw, 128px); }
-.stats .wrap { display: grid; grid-template-columns: repeat(4, 1fr); }
-.stats div.s { padding: 40px 28px 40px 0; }
-.stats div.s + div.s { padding-left: 28px; border-left: 1px solid var(--line); }
-.stats b { display: block; font-size: clamp(30px, 3.4vw, 50px); font-weight: 500; letter-spacing: -0.03em; line-height: 1.1; white-space: nowrap; }
-.stats span { font-size: 15px; color: var(--mute); }
-@media (max-width: 860px) { .stats .wrap { grid-template-columns: 1fr 1fr; padding: 0; } .stats div.s, .stats div.s + div.s { padding: 28px var(--pad); border-left: 0; } .stats div.s:nth-child(even) { border-left: 1px solid var(--line); padding-left: 20px; } .stats div.s:nth-child(n+3) { border-top: 1px solid var(--line); } .stats b { font-size: 30px; white-space: normal; } }
+/* Fakten */
+.facts { padding: clamp(80px, 9vw, 130px) 0 0; }
+.facts .wrap { display: grid; grid-template-columns: repeat(4, 1fr); gap: 40px; text-align: center; }
+.facts b { display: block; font-size: clamp(36px, 3.6vw, 54px); font-weight: 300; letter-spacing: -0.03em; line-height: 1.1; margin-bottom: 8px; }
+.facts span { font-size: 15px; color: var(--mute); }
+@media (max-width: 860px) { .facts .wrap { grid-template-columns: 1fr 1fr; row-gap: 48px; } }
 
-/* Kapitel */
-section.ch { padding: clamp(96px, 12vw, 176px) 0 0; }
-.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(32px, 6vw, 104px); align-items: start; }
-.split h2 { font-size: clamp(36px, 4.8vw, 72px); line-height: 1.02; }
-@media (max-width: 860px) { .split { grid-template-columns: 1fr; } }
-.frame { margin-top: clamp(48px, 6vw, 80px); }
+/* Bild und Text nebeneinander */
+section.row { padding: clamp(110px, 13vw, 190px) 0 0; }
+.media { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: clamp(36px, 6vw, 96px); align-items: center; }
+.media.flip { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+.media.flip .img { order: 2; }
+.media .img img { border-radius: 4px; box-shadow: 0 40px 80px -36px #00000059, 0 0 0 1px #0000000d; }
+@media (max-width: 900px) { .media, .media.flip { grid-template-columns: 1fr; } .media.flip .img { order: 0; } }
 
-.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(20px, 2.6vw, 40px); margin-top: clamp(64px, 8vw, 112px); }
-.card img { border-radius: 8px; box-shadow: 0 24px 60px -28px #0005, 0 0 0 1px #0000000f; transition: transform .5s cubic-bezier(.2,.7,.2,1); }
-.card:hover img { transform: translateY(-6px); }
-.card h3 { font-size: 22px; margin: 26px 0 8px; }
-.card p { font-size: 16px; }
-@media (max-width: 860px) { .cards { grid-template-columns: 1fr; } }
+/* Randloses Fotoband */
+.band { position: relative; margin-top: clamp(110px, 13vw, 190px); min-height: min(88vh, 860px); display: flex; align-items: center; color: #fff;
+  background: #111 center / cover no-repeat; }
+.band::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, #0000004d, #000000a6); }
+.band .wrap { position: relative; width: 100%; padding-top: 120px; padding-bottom: 120px; }
+.band h2 { color: #fff; font-size: clamp(36px, 5vw, 76px); max-width: 16ch; margin-left: auto; margin-right: auto; }
+.band p { text-wrap: balance; color: #ffffffd9; max-width: 44em; font-size: 18px; }
 
-.feats { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); margin-top: clamp(48px, 6vw, 80px); }
-.feats div { padding: 36px 28px 30px 0; border-bottom: 1px solid var(--line); }
-.feats div:not(:nth-child(4n+1)) { padding-left: 28px; border-left: 1px solid var(--line); }
-.feats h3 { font-size: 20px; margin-bottom: 12px; }
-.feats p { font-size: 15.5px; margin: 0; }
-@media (max-width: 1100px) { .feats { grid-template-columns: 1fr 1fr; } .feats div:not(:nth-child(4n+1)) { padding-left: 0; border-left: 0; } .feats div:nth-child(even) { padding-left: 28px; border-left: 1px solid var(--line); } }
-@media (max-width: 600px) { .feats { grid-template-columns: 1fr; } .feats div:nth-child(even) { padding-left: 0; border-left: 0; } }
+/* Raster */
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(24px, 3vw, 44px); margin-top: clamp(56px, 6vw, 84px); }
+.tile { margin: 0; }
+.tile .pic { overflow: hidden; border-radius: 4px; background: var(--soft); }
+.tile img { transition: transform 1.1s cubic-bezier(.2,.7,.2,1); }
+.tile:hover img { transform: scale(1.045); }
+.tile h3 { font-size: 21px; margin: 26px 0 8px; }
+.tile p { font-size: 16px; }
+@media (max-width: 860px) { .grid3 { grid-template-columns: 1fr; } }
 
-/* Dunkle Bänder */
-.dark { background: var(--dark); color: #fff; }
-.dark p { color: #b9b9c0; }
-.dark .kicker { color: #8d8d95; }
-.dark .kicker .n { color: #fff; }
-section.android { margin-top: clamp(96px, 12vw, 176px); padding: clamp(88px, 11vw, 160px) 0; overflow: hidden; }
-.android .grid { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: clamp(32px, 6vw, 96px); align-items: center; }
-.android h2 { font-size: clamp(34px, 4.2vw, 62px); line-height: 1.04; margin-bottom: 28px; }
-.android img { border-radius: 18px; box-shadow: 0 40px 100px -30px #000; border: 10px solid #000; }
-@media (max-width: 860px) { .android .grid { grid-template-columns: 1fr; } }
+/* Funktionen */
+.list { display: grid; grid-template-columns: 1fr 1fr; column-gap: clamp(40px, 7vw, 120px); row-gap: 44px; margin-top: clamp(56px, 6vw, 84px); max-width: 1080px; margin-left: auto; margin-right: auto; }
+.list h3 { font-size: 21px; margin-bottom: 10px; }
+.list p { margin: 0; }
+@media (max-width: 760px) { .list { grid-template-columns: 1fr; } }
 
-section.dl { padding: clamp(96px, 12vw, 176px) 0; }
-.dl .boxes { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: clamp(20px, 3vw, 40px); margin-top: clamp(48px, 6vw, 72px); }
-.dl .box { background: var(--soft); padding: clamp(22px, 3.4vw, 48px); min-width: 0; }
-.dl .box h3 { font-size: 24px; margin-bottom: 14px; }
-.cmd { display: flex; align-items: stretch; background: var(--dark); color: #f2f2f3; margin: 10px 0 22px; }
+/* Dunkel */
+.on-dark { background: var(--dark); color: #fff; }
+.on-dark h2, .on-dark h3 { color: #fff; }
+.on-dark p { color: #a9a9ae; }
+section.android { margin-top: clamp(110px, 13vw, 190px); padding: clamp(100px, 12vw, 170px) 0; }
+.android .img img { border-radius: 16px; border: 9px solid #000; box-shadow: 0 50px 110px -40px #000; }
+
+section.dl { padding: clamp(110px, 13vw, 190px) 0; }
+.dl .boxes { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 24px; margin-top: clamp(56px, 6vw, 80px); text-align: left; }
+.dl .box { background: var(--soft); padding: clamp(24px, 3.4vw, 48px); min-width: 0; }
+.dl .box h3 { font-size: 22px; margin-bottom: 16px; }
+.dl .box .actions { justify-content: flex-start; }
+.cmd { display: flex; align-items: stretch; background: var(--dark); color: #f2f2f3; margin: 10px 0 20px; }
 .cmd code { flex: 1; min-width: 0; padding: 16px 18px; overflow-x: auto; white-space: nowrap; font-size: 14px; }
-.cmd button { border: 0; border-left: 1px solid #ffffff22; background: transparent; color: #fff; font: 500 13px var(--font); padding: 0 18px; cursor: pointer; letter-spacing: .04em; }
+.cmd button { border: 0; border-left: 1px solid #ffffff22; background: transparent; color: #fff; font: 500 11.5px var(--font); letter-spacing: .12em; text-transform: uppercase; padding: 0 18px; cursor: pointer; }
 .cmd button:hover { background: #ffffff14; }
 .fp { font-family: var(--mono); font-size: 12.5px; word-break: break-all; color: var(--mute); }
-.req { font-size: 14px; color: var(--mute); margin-top: 28px; }
+.req { font-size: 14px; color: var(--mute); margin-top: 32px; }
 @media (max-width: 900px) { .dl .boxes { grid-template-columns: minmax(0, 1fr); } }
 
-section.join { padding: clamp(88px, 11vw, 160px) 0 0; }
-.join h2 { font-size: clamp(38px, 5.6vw, 84px); line-height: 1.0; max-width: 14ch; }
-.join .split { align-items: end; }
+section.join { padding: clamp(110px, 13vw, 180px) 0 0; }
+.join h2 { font-size: clamp(38px, 5.4vw, 80px); line-height: 1.02; }
+footer { margin-top: clamp(110px, 13vw, 170px); border-top: 1px solid #ffffff17; padding: 40px 0 50px; font-size: 14px; }
+footer .row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 32px; margin-bottom: 16px; color: #d0d0d4; }
+footer p { color: #7d7d84; font-size: 13px; margin: 0 0 6px; }
 
-footer { border-top: 1px solid #ffffff1a; margin-top: clamp(88px, 11vw, 160px); padding: 44px 0 52px; font-size: 14px; color: #8d8d95; }
-footer .row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 32px; margin-bottom: 18px; color: #cfcfd4; }
-footer p { color: #8d8d95; font-size: 13px; margin: 0 0 6px; }
-
-/* Einblenden beim Scrollen */
-.rv { opacity: 0; transform: translateY(36px); transition: opacity .9s cubic-bezier(.2,.7,.2,1), transform .9s cubic-bezier(.2,.7,.2,1); }
+/* Einblenden */
+.rv { opacity: 0; transform: translateY(30px); transition: opacity 1s cubic-bezier(.2,.7,.2,1), transform 1s cubic-bezier(.2,.7,.2,1); }
 .rv.in { opacity: 1; transform: none; }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .rv { opacity: 1; transform: none; transition: none; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .rv { opacity: 1; transform: none; transition: none; } .tile img { transition: none; } }
 .no-js .rv { opacity: 1; transform: none; }
 """
 
+def nw(text):
+    """Letztes Leerzeichen außerhalb von Tags durch ein geschütztes ersetzen (keine Witwenzeile)."""
+    depth = 0; last = -1
+    for i, ch in enumerate(text):
+        if ch == "<": depth += 1
+        elif ch == ">": depth -= 1
+        elif ch == " " and depth == 0: last = i
+    return text if last < 0 else text[:last] + "&nbsp;" + text[last + 1:]
+
 def page(k):
-    t = T[k]
+    t = {key: (nw(v) if isinstance(v, str) and key not in ("lang", "root", "other", "other_label", "url", "img", "title", "desc", "install", "copy", "copied", "photos", "photos_and", "lic", "tm", "foot1", "imp") and not key.endswith("_alt") and "<br>" not in v else v)
+         for key, v in T[k].items()}
+    for key in ("s1_p", "s2_p", "join_p"): t[key] = [nw(x) for x in t[key]]
+    t["stats"] = [(a, nw(b)) for a, b in t["stats"]]
+    t["feats"] = [(h, nw(p)) for h, p in t["feats"]]
+    t["cards"] = [(n, h, nw(p), alt) for n, h, p, alt in t["cards"]]
     r = t["root"]; im = t["img"]
     nav = "".join(f'<li><a href="{h}">{l}</a></li>' for h, l in t["nav"])
-    ids = [h[1:] for h, _ in t["nav"]]  # aktionen/dateien/funktionen/android/mitmachen
-    stats = "".join(f'<div class="s rv"><b>{a}</b><span>{b}</span></div>' for a, b in t["stats"])
-    cards = "".join(f'''
-<figure class="card rv"><img src="{r}img/gnome-{n}{im}.jpg" alt="{alt}" width="1600" height="1006" loading="lazy">
-<h3>{h}</h3><p>{p}</p></figure>''' for n, h, p, alt in t["cards"])
+    ids = [h[1:] for h, _ in t["nav"]]
+    facts = "".join(f'<div class="rv"><b>{a}</b><span>{b}</span></div>' for a, b in t["stats"])
+    tiles = "".join(f"""
+<figure class="tile rv"><div class="pic"><img src="{r}img/gnome-{n}{im}.jpg" alt="{alt}" width="1600" height="1006" loading="lazy"></div>
+<h3>{h}</h3><p>{p}</p></figure>""" for n, h, p, alt in t["cards"])
     feats = "".join(f'<div class="rv"><h3>{h}</h3><p>{p}</p></div>' for h, p in t["feats"])
     photos = t["photos"].format(
         a=", ".join(f'<a href="{u}" rel="noopener">{n}</a>' for n, u in PHOTOGS[:-1]) + f' {t["photos_and"]} <a href="{PHOTOGS[-1][1]}" rel="noopener">{PHOTOGS[-1][0]}</a>',
@@ -272,7 +281,7 @@ def page(k):
           "image": SITE + f"/img/gnome-main{im}.jpg", "description": t["desc"],
           "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"},
           "author": {"@type": "Person", "name": "Andreas Bartelmess"}, "inLanguage": ["de", "en"]}
-    return f'''<!DOCTYPE html>
+    return f"""<!DOCTYPE html>
 <html lang="{t["lang"]}" class="no-js">
 <head>
 <meta charset="utf-8">
@@ -301,71 +310,63 @@ def page(k):
 </head>
 <body>
 <nav id="nav"><div class="wrap">
-<a class="brand" href="#top"><img src="{r}img/logo.svg" alt="" width="30" height="30">photographics</a>
+<a class="brand" href="#top"><img src="{r}img/logo.svg" alt="" width="28" height="28">photographics</a>
 <ul>{nav}</ul>
-<div class="right"><a class="lang" href="{t["other"]}" hreflang="{"en" if k == "de" else "de"}">{t["other_label"]}</a><a class="btn primary" href="#{ids[-1] if False else 'install'}">{t["install"]}</a></div>
+<div class="right"><a class="lang" href="{t["other"]}" hreflang="{"en" if k == "de" else "de"}">{t["other_label"]}</a><a class="btn primary" href="#install">{t["install"]}</a></div>
 </div></nav>
 
-<header class="hero" id="top">
+<header class="hero center" id="top">
 <div class="wrap">
-<div class="eyebrow">{t["eyebrow"]}</div>
-<h1>{t["h1"]}</h1>
-<div class="intro">
-<p class="lead">{t["lead"]}</p>
-<div class="actions">
-<a class="btn primary" href="#install">{t["cta1"]} <span class="arrow">→</span></a>
+<h1 class="rv">{t["h1"]}</h1>
+<p class="lead rv">{t["lead"]}</p>
+<div class="actions rv">
+<a class="btn primary" href="#install">{t["cta1"]}</a>
 <a class="btn ghost" href="https://github.com/andreasbartelmess/photographics" rel="noopener">{t["cta2"]}</a>
-</div>
 </div>
 </div>
 <div class="shot rv"><img src="{r}img/gnome-main{im}.jpg" alt="{t["hero_alt"]}" width="2000" height="1257" fetchpriority="high"></div>
 </header>
 
-<section class="stats"><div class="wrap">{stats}</div></section>
+<section class="facts"><div class="wrap">{facts}</div></section>
 
-<section class="ch" id="{ids[0]}"><div class="wrap">
-<div class="split">
-<div class="rv"><div class="kicker"><span class="n">{t["s1_n"]}</span>{t["s1_k"]}</div><h2>{t["s1_h"]}</h2></div>
-<div class="rv">{s1}</div>
-</div>
-<div class="frame rv"><img src="{r}img/gnome-nodes{im}.jpg" alt="{t["nodes_alt"]}" width="1600" height="1006" loading="lazy"></div>
+<section class="row" id="{ids[0]}"><div class="wrap media">
+<div class="img rv"><img src="{r}img/gnome-nodes{im}.jpg" alt="{t["nodes_alt"]}" width="1600" height="1006" loading="lazy"></div>
+<div class="rv"><h2>{t["s1_h"]}</h2>{s1}</div>
 </div></section>
 
-<section class="ch" id="{ids[1]}"><div class="wrap">
-<div class="split">
-<div class="rv"><div class="kicker"><span class="n">{t["s2_n"]}</span>{t["s2_k"]}</div><h2>{t["s2_h"]}</h2></div>
+<section class="band" id="{ids[1]}" style="background-image: url('{r}img/osaka-fertig.jpg')"><div class="wrap center">
+<h2 class="rv">{t["s2_h"]}</h2>
 <div class="rv">{s2}</div>
-</div>
-<div class="cards">{cards}</div>
 </div></section>
 
-<section class="ch" id="{ids[2]}"><div class="wrap">
-<div class="rv"><div class="kicker"><span class="n">{t["s3_n"]}</span>{t["s3_k"]}</div><h2 style="font-size: clamp(36px, 4.8vw, 72px); line-height: 1.02">{t["s3_h"]}</h2></div>
-<div class="feats">{feats}</div>
+<section class="row" style="padding-top: clamp(80px, 9vw, 130px)"><div class="wrap">
+<div class="grid3">{tiles}</div>
 </div></section>
 
-<section class="android dark" id="{ids[3]}"><div class="wrap grid">
+<section class="row" id="{ids[2]}"><div class="wrap">
+<h2 class="center rv">{t["s3_h"]}</h2>
+<div class="list">{feats}</div>
+</div></section>
+
+<section class="android on-dark" id="{ids[3]}"><div class="wrap media flip">
+<div class="img rv"><img src="{r}img/editor-ebenen.jpg" alt="{t["and_alt"]}" width="1600" height="935" loading="lazy"></div>
 <div class="rv">
-<div class="kicker"><span class="n">04</span>{t["and_k"]}</div>
 <h2>{t["and_h"]}</h2>
 <p>{t["and_p"]}</p>
-<div class="actions" style="margin-top: 32px">
+<div class="actions" style="margin-top: 34px">
 <a class="btn primary" href="https://github.com/andreasbartelmess/photographics/releases/latest" rel="noopener">{t["and_btn1"]}</a>
 <a class="btn ghost" href="fdroidrepos://photographics.andreasbartelmess.de/fdroid/repo?fingerprint={FP}">{t["and_btn2"]}</a>
 </div>
 </div>
-<div class="rv"><img src="{r}img/editor-ebenen.jpg" alt="{t["and_alt"]}" width="1600" height="935" loading="lazy"></div>
 </div></section>
 
-<section class="dl" id="install"><div class="wrap">
-<div class="split">
-<div class="rv"><div class="kicker"><span class="n">05</span>{t["dl_k"]}</div><h2>{t["dl_h"]}</h2></div>
-<div class="rv"><p>{t["dl_p"]}</p></div>
-</div>
+<section class="dl center" id="install"><div class="wrap">
+<h2 class="rv">{t["dl_h"]}</h2>
+<p class="rv" style="max-width: 40em">{t["dl_p"]}</p>
 <div class="boxes">
 <div class="box rv">
 <h3>Linux · Flatpak</h3>
-<div class="actions" style="margin: 18px 0 26px"><a class="btn primary" href="{r}flatpak/photographics.flatpakref">{t["dl_btn"]} <span class="arrow">→</span></a>
+<div class="actions" style="margin: 18px 0 26px"><a class="btn primary" href="{r}flatpak/photographics.flatpakref">{t["dl_btn"]}</a>
 <a class="btn ghost" href="https://github.com/andreasbartelmess/photographics/releases/latest" rel="noopener">{t["dl_all"]}</a></div>
 <p style="margin-bottom: 0">{t["dl_cmd"]}</p>
 <div class="cmd"><code>flatpak install --user {REF}</code><button type="button" data-copy="flatpak install --user {REF}">{t["copy"]}</button></div>
@@ -380,15 +381,13 @@ def page(k):
 <p class="req">{t["dl_req"]}</p>
 </div></section>
 
-<section class="join dark" id="{ids[4]}"><div class="wrap">
-<div class="split">
-<div class="rv"><div class="kicker"><span class="n">06</span>{t["join_k"]}</div><h2>{t["join_h"]}</h2></div>
+<section class="join on-dark" id="{ids[4]}"><div class="wrap media flip" style="align-items: end">
+<h2 class="rv" style="margin: 0">{t["join_h"]}</h2>
 <div class="rv">{jp}
 <div class="actions" style="margin-top: 30px">
 <a class="btn primary" href="https://github.com/andreasbartelmess/photographics/issues/new/choose" rel="noopener">{t["join_b1"]}</a>
 <a class="btn ghost" href="mailto:info@andreasbartelmess.de">{t["join_b2"]}</a>
 </div></div>
-</div>
 </div>
 <footer><div class="wrap">
 <div class="row"><span>{t["foot1"]}</span><a href="{r}impressum.html">{t["imp"]}</a></div>
@@ -403,11 +402,10 @@ def page(k):
   const nav = document.getElementById("nav");
   const onScroll = () => nav.classList.toggle("line", window.scrollY > 8);
   window.addEventListener("scroll", onScroll, {{ passive: true }}); onScroll();
-  // Einblenden beim Scrollen (Staffelung innerhalb einer Gruppe)
   const io = new IntersectionObserver((es) => es.forEach((e) => {{
     if (!e.isIntersecting) return;
     const sib = [...e.target.parentElement.children].filter((c) => c.classList.contains("rv"));
-    e.target.style.transitionDelay = Math.min(sib.indexOf(e.target), 4) * 90 + "ms";
+    e.target.style.transitionDelay = Math.min(sib.indexOf(e.target), 4) * 100 + "ms";
     e.target.classList.add("in"); io.unobserve(e.target);
   }}), {{ rootMargin: "0px 0px -8% 0px" }});
   document.querySelectorAll(".rv").forEach((el) => io.observe(el));
@@ -418,7 +416,7 @@ def page(k):
 </script>
 </body>
 </html>
-'''
+"""
 
 (OUT / "index.html").write_text(page("de"))
 (OUT / "en").mkdir(exist_ok=True)
