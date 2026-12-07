@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -377,6 +379,7 @@ private fun NodeEditorPane(
     val redo = remember(action.name) { ArrayDeque<PgAction>() }
     var mergeKey by remember { mutableStateOf<String?>(null) }
     var sel by remember(action.name) { mutableStateOf<Int?>(null) }
+    var effectNode by remember(action.name) { mutableStateOf<Int?>(null) }
     var selLink by remember(action.name) { mutableStateOf<ActionLink?>(null) }
     var sheet by remember { mutableStateOf(false) }
     var catalogFrom by remember { mutableStateOf<Pair<Pair<Int, Int>?, Offset?>?>(null) }
@@ -491,7 +494,26 @@ private fun NodeEditorPane(
         if (wide) {
             VerticalDivider()
             Column(Modifier.width(340.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Inspector(a, sel, thumbs, ::updateStep, { change(it) }, { deleteSelection() })
+                Inspector(a, sel, thumbs, ::updateStep, { change(it) }, { deleteSelection() }, { effectNode = it; sheet = false })
+            }
+        }
+    }
+
+    // Korrektur eines Knotens mit denselben Bedienfeldern wie Einstellungsebenen (Kurven, LUT …)
+    effectNode?.let { id ->
+        val st = a.node(id)?.step
+        val adj = st?.let { ActionCommands.adjustment(it) }
+        if (adj == null) { effectNode = null } else {
+            val ui by vm.state.collectAsState()
+            val lutLauncher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { it?.let(vm::importLut) }
+            Dialog(onDismissRequest = { effectNode = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                AdjustmentPanel(
+                    adj, onChange = { na -> a.node(id)?.step?.let { cur -> updateStep(id, ActionCommands.withAdjustment(cur, na), "fxwin") } },
+                    onClose = { effectNode = null },
+                    modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(0.94f).heightIn(max = 640.dp),
+                    lutLibrary = ui.lutLibrary,
+                    onLoadLut = { lutLauncher.launch(arrayOf("*/*")) },
+                )
             }
         }
     }
@@ -499,7 +521,7 @@ private fun NodeEditorPane(
     if (!wide && sheet && sel != null && a.node(sel!!) != null) {
         ModalBottomSheet(onDismissRequest = { sheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Inspector(a, sel, thumbs, ::updateStep, { change(it) }, { deleteSelection() })
+                Inspector(a, sel, thumbs, ::updateStep, { change(it) }, { deleteSelection() }, { effectNode = it; sheet = false })
             }
         }
     }
@@ -839,6 +861,7 @@ private fun DrawScope.drawNode(
 private fun Inspector(
     a: PgAction, sel: Int?, thumbs: Map<Int, ImageBitmap>,
     updateStep: (Int, ActionStep, String?) -> Unit, change: (PgAction) -> Unit, delete: () -> Unit,
+    openEffect: (Int) -> Unit = {},
 ) {
     val n = sel?.let { a.node(it) }
     if (n == null) {
@@ -884,17 +907,12 @@ private fun Inspector(
         Text(tr("Bild nach diesem Knoten"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     for (p in ActionCommands.params(s).filter { it.visibleIf?.invoke(s) != false }) ParamField(n.id, s, p, updateStep)
-    if (s.command == ActionCommands.ADJUST || s.command == ActionCommands.ADJUSTMENT_LAYER) ActionCommands.adjustment(s)?.let { adj ->
-        val ps: List<AdjParam> = adj.params()
-        if (ps.isNotEmpty()) Text(tr("Werte"), style = MaterialTheme.typography.labelLarge)
-        ps.forEachIndexed { i, p ->
-            fun setV(v: Float) {
-                val vals = adj.params().map { it.value }.toFloatArray(); vals[i] = v
-                updateStep(n.id, ActionCommands.withAdjustment(s, adj.withValues(vals)), "adj$i")
-            }
-            if (p.kind == AdjParam.Kind.SWITCH) SwitchLine(p.label, null, p.value >= 0.5f) { setV(if (it) 1f else 0f) }
-            else SliderLine(p.label, p.value, p.min, p.max, p.decimals) { setV(it) }
+    if ((s.command == ActionCommands.ADJUST || s.command == ActionCommands.ADJUSTMENT_LAYER) && ActionCommands.adjustment(s) != null) {
+        Text(tr("Werte"), style = MaterialTheme.typography.labelLarge)
+        androidx.compose.material3.FilledTonalButton(onClick = { openEffect(n.id) }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Filled.Tune, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr("Einstellungen öffnen …"))
         }
+        Text(tr("Dieselben Bedienfelder wie bei Einstellungsebenen."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (s.command == ActionCommands.EXPORT) {
         val p0 = ActionCommands.preset(s)

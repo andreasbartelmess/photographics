@@ -47,6 +47,9 @@ class PropertiesPanel(private val onClosed: () -> Unit) {
     private var compareWith: Controller? = null
         set(v) { field = v; compareButton.visible = v != null }
     val open get() = finish != null
+    /** Überschrift für das umgebende Fenster (der Titel steht dann im Fensterkopf statt im Bedienfeld). */
+    var titleChanged: ((String) -> Unit)? = null
+        set(v) { field = v; title.visible = v == null; v?.invoke(title.label) }
 
     init {
         val head = Box(Orientation.VERTICAL, 8).apply { marginStart = 12; marginEnd = 12; marginTop = 12; marginBottom = 6 }
@@ -101,6 +104,7 @@ class PropertiesPanel(private val onClosed: () -> Unit) {
         var c = content.firstChild
         while (c != null) { val n = c.nextSibling; content.remove(c); c = n }
         title.label = heading
+        titleChanged?.invoke(heading)
         finish = done
     }
 
@@ -240,18 +244,39 @@ class PropertiesPanel(private val onClosed: () -> Unit) {
     fun showAdjustment(id: Int, a: Adjustment, histogram: IntArray?, c: Controller) {
         reset(a.label) { apply -> c.finishAdjustment(id, apply) }
         compareWith = c
-        if (a is CurvesAdj) { tone = CurvesPanel(id, a, histogram, c, content).droppers; return }
-        if (a is de.photographics.core.adjust.LevelsAdj) { tone = LevelsPanel(id, a, c, content).droppers; return }
-        if (a is de.photographics.core.adjust.ColorLookupAdj) { lookup(id, a, c); return }
-        if (a is de.photographics.core.adjust.HueSaturationAdj) { hueSat = HueSatPanel(id, a, c, content); return }
-        if (a is de.photographics.core.adjust.GradientMapAdj) { gradientMap = GradientMapPanel(a, content) { c.previewAdjustment(id, it) }; return }
+        adjustmentEditor(id, a, histogram, c) { c.previewAdjustment(id, it) }
+    }
+
+    /**
+     * Korrektur eines Aktionsknotens mit denselben Bedienfeldern wie Einstellungsebenen; [send]
+     * bekommt jede Änderung, [done] beim Schließen (true = übernehmen, false = zurücksetzen).
+     */
+    fun showNodeAdjustment(a: Adjustment, histogram: IntArray?, c: Controller, send: (Adjustment) -> Unit, done: (Boolean) -> Unit) {
+        reset(a.label) { apply -> c.adjustPick = null; done(apply) }
+        adjustmentEditor(-1, a, histogram, c, send)
+    }
+
+    /** Filter eines Aktionsknotens: Regler mit den Werten [start]; [send] bei jeder Änderung. */
+    fun showNodeFilter(spec: FilterSpec, start: FloatArray, send: (FloatArray) -> Unit, done: (Boolean) -> Unit) {
+        reset(spec.label, done)
+        val ps = spec.params.mapIndexed { i, p -> FilterParam(p.label, p.min, p.max, start.getOrElse(i) { p.default }, p.decimals, p.kind, p.choices, group = p.group) }
+        if (ps.isEmpty()) content.append(Label(tr("Keine Einstellungen")).apply { addCssClass("dim-label") })
+        params(ps, send)
+    }
+
+    private fun adjustmentEditor(id: Int, a: Adjustment, histogram: IntArray?, c: Controller, send: (Adjustment) -> Unit) {
+        if (a is CurvesAdj) { tone = CurvesPanel(id, a, histogram, c, content, send).droppers; return }
+        if (a is de.photographics.core.adjust.LevelsAdj) { tone = LevelsPanel(id, a, c, content, send).droppers; return }
+        if (a is de.photographics.core.adjust.ColorLookupAdj) { lookup(a, c, send); return }
+        if (a is de.photographics.core.adjust.HueSaturationAdj) { hueSat = HueSatPanel(id, a, c, content, send); return }
+        if (a is de.photographics.core.adjust.GradientMapAdj) { gradientMap = GradientMapPanel(a, content) { send(it) }; return }
         val ps = a.params().map { it.toFilterParam() }
         if (ps.isEmpty()) content.append(Label(tr("Keine Einstellungen")).apply { addCssClass("dim-label") })
-        params(ps) { v -> c.previewAdjustment(id, a.withValues(v)) }
+        params(ps) { v -> send(a.withValues(v)) }
     }
 
     /** Farbtabelle: eingebaute Looks und Filmsimulationen oder eine eigene .cube/.3dl-Datei. */
-    private fun lookup(id: Int, a: de.photographics.core.adjust.ColorLookupAdj, c: Controller) {
+    private fun lookup(a: de.photographics.core.adjust.ColorLookupAdj, c: Controller, send: (Adjustment) -> Unit) {
         val looks = de.photographics.core.color.Looks.all
         val names = looks.map { "${it.name} (${tr(it.category)})" }.toMutableList()
         val fileName = if (a.fileData != null) a.lutName else null
@@ -264,8 +289,8 @@ class PropertiesPanel(private val onClosed: () -> Unit) {
         dd.onNotify("selected") { _ ->
             val i = dd.selected - (if (fileName != null) 1 else 0)
             showDesc(dd.selected)
-            if (i >= 0) looks.getOrNull(i)?.let { c.previewAdjustment(id, de.photographics.core.adjust.ColorLookupAdj(it.name)) }
-            else c.previewAdjustment(id, a)
+            if (i >= 0) looks.getOrNull(i)?.let { send(de.photographics.core.adjust.ColorLookupAdj(it.name)) }
+            else send(a)
         }
         content.append(dd)
         content.append(desc)
@@ -278,7 +303,7 @@ class PropertiesPanel(private val onClosed: () -> Unit) {
                 d.open(widget.root as? org.gnome.gtk.Window, null) { res ->
                     val file = runCatching { d.openFinish(res) }.getOrNull()?.local() ?: return@open
                     runCatching { de.photographics.core.adjust.ColorLookupAdj.fromFile(file.readBytes(), file.name) }
-                        .onSuccess { lut -> c.previewAdjustment(id, lut); names.add(0, lut.lutName); dd.model = org.gnome.gtk.StringList(arrayOf(lut.lutName) + looks.map { it.name }.toTypedArray()) }
+                        .onSuccess { lut -> send(lut); names.add(0, lut.lutName); dd.model = org.gnome.gtk.StringList(arrayOf(lut.lutName) + looks.map { it.name }.toTypedArray()) }
                         .onFailure { e -> c.toastError(tr("Farbtabelle konnte nicht gelesen werden: {0}", e.message ?: "")) }
                 }
             }

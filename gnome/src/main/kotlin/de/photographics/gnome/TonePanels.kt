@@ -80,7 +80,8 @@ class ToneDroppers(
 }
 
 /** Tonwertkorrektur wie in Photoshop: Kanal (RGB, Rot, Grün, Blau), Eingabe/Gamma/Ausgabe, Pipetten. */
-class LevelsPanel(private val id: Int, start: LevelsAdj, private val c: Controller, content: Box) {
+class LevelsPanel(private val id: Int, start: LevelsAdj, private val c: Controller, content: Box,
+    private val send: (de.photographics.core.adjust.Adjustment) -> Unit = { c.previewAdjustment(id, it) }) {
     private var cur = start
     private var channel = 0
     private var updating = false
@@ -134,7 +135,7 @@ class LevelsPanel(private val id: Int, start: LevelsAdj, private val c: Controll
         updating = false
     }
 
-    private fun publish() = c.previewAdjustment(id, cur)
+    private fun publish() = send(cur)
 }
 
 /**
@@ -143,7 +144,8 @@ class LevelsPanel(private val id: Int, start: LevelsAdj, private val c: Controll
  * 0,30·R + 0,59·G + 0,11·B, sonst der Kanalwert –, senkrecht ziehen verschiebt ihn um einen
  * Tonwert je Bildschirmpixel).
  */
-class CurvesPanel(private val id: Int, start: CurvesAdj, histogram: IntArray?, private val c: Controller, content: Box) {
+class CurvesPanel(private val id: Int, start: CurvesAdj, histogram: IntArray?, private val c: Controller, content: Box,
+    private val send: (de.photographics.core.adjust.Adjustment) -> Unit = { c.previewAdjustment(id, it) }) {
     private var cur = start
     private var channel = 0
     private val editor = CurveEditor()
@@ -159,11 +161,11 @@ class CurvesPanel(private val id: Int, start: CurvesAdj, histogram: IntArray?, p
     init {
         editor.histogram = histogram
         editor.points = pts()
-        editor.onChange = { p -> setPts(p); c.previewAdjustment(id, cur) }
+        editor.onChange = { p -> setPts(p); send(cur) }
         droppers = ToneDroppers(c, id,
             onPoint = { kind, col ->
                 cur = when (kind) { ToneDroppers.BLACK -> Eyedroppers.curvesBlack(cur, col); ToneDroppers.WHITE -> Eyedroppers.curvesWhite(cur, col); else -> Eyedroppers.curvesGray(cur, col) }
-                editor.points = pts(); c.previewAdjustment(id, cur)
+                editor.points = pts(); send(cur)
             },
             onTargetPress = { col -> targetPress(col) },
             onTargetDrag = { dy -> targetDrag(dy) })
@@ -191,13 +193,13 @@ class CurvesPanel(private val id: Int, start: CurvesAdj, histogram: IntArray?, p
     private fun targetPress(col: Int) {
         val (p, i) = Eyedroppers.curveGrab(pts(), Eyedroppers.curveInput(col, channel))
         dragIndex = i; dragY0 = p[i].second
-        setPts(p); editor.points = p; c.previewAdjustment(id, cur)
+        setPts(p); editor.points = p; send(cur)
     }
 
     private fun targetDrag(dy: Double) {
         val p = pts().toMutableList()
         if (dragIndex !in p.indices) return
         p[dragIndex] = p[dragIndex].first to (dragY0 - dy.roundToInt()).coerceIn(0, 255)
-        setPts(p); editor.points = p; c.previewAdjustment(id, cur)
+        setPts(p); editor.points = p; send(cur)
     }
 }

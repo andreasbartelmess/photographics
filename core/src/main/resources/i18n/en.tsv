@@ -2314,6 +2314,12 @@ Tab oder + fügt den ersten Schritt an	Tab or + adds the first step
 Noch leer. Mit „Knoten“ oder Tab einen Schritt hinzufügen, oder im Aktionen-Bedienfeld aufnehmen.	Still empty. Add a step with “Node” or Tab, or record one in the Actions panel.
 Tasten	Keys
 Entf löschen · E ein/aus · Strg+D duplizieren · F alles zeigen · Strg+Mausrad zoomen	Del delete · E on/off · Ctrl+D duplicate · F show all · Ctrl+wheel zoom
-Ziehen, um die Seitenleiste breiter oder schmaler zu machen	Drag to make the sidebar wider or narrower
 Rauschen	Noise
 Kein Knoten gefunden.	No node found.
+Schmale Seitenleiste	Narrow sidebar
+Reiter der Bedienfelder nur als Symbole	Panel tabs as icons only
+Einstellungen öffnen …	Open settings …
+Dieselben Bedienfelder wie bei Einstellungsebenen.	Same controls as for adjustment layers.
+Dieselben Bedienfelder wie bei Einstellungsebenen, in einem eigenen Fenster (auch: Doppelklick auf den Knoten).	Same controls as for adjustment layers, in a separate window (or double-click the node).
+Eigenschaften	Properties
+Knoteneinstellungen	Node settings

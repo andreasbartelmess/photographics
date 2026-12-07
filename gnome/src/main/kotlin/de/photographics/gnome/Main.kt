@@ -25,7 +25,10 @@ class PhotographicsApp {
     val adw = Application(APP_ID, if (System.getenv("PG_SCREENSHOT") != null || System.getenv("PG_NON_UNIQUE") == "1") setOf(ApplicationFlags.HANDLES_OPEN, ApplicationFlags.NON_UNIQUE) else setOf(ApplicationFlags.HANDLES_OPEN))
     private val windows = ArrayList<MainWindow>()
 
+    companion object { var instance: PhotographicsApp? = null }
+
     init {
+        instance = this
         adw.onStartup { setupStyle(); GpuRender.warmUp() }
         adw.onActivate { (windows.lastOrNull() ?: newWindow()).also { it.present(); offerRecovery(it) } }
         adw.onOpen { files, _ ->
@@ -204,7 +207,14 @@ class PhotographicsApp {
         run {
             // PG_SCREENSHOT_WINDOW=0: erstes Fenster (z. B. Ursprung von „Inhalt bearbeiten“), sonst das neueste
             val win = (System.getenv("PG_SCREENSHOT_WINDOW")?.toIntOrNull()?.let { windows.getOrNull(it) } ?: windows.lastOrNull())?.window
-            if (win != null) {
+            if (win != null) shootWindow(win, out, scale)
+        }
+    }
+
+    /** Bildschirmfoto eines einzelnen Fensters (auch freie Einstellungsfenster). */
+    fun shootWindow(win: org.gnome.gtk.Window, out: File, scale: Double = 1.0) {
+        run {
+            run {
                 val paintable = org.gnome.gtk.WidgetPaintable(win)
                 val snap = org.gnome.gtk.Snapshot()
                 snap.scale(scale.toFloat(), scale.toFloat())

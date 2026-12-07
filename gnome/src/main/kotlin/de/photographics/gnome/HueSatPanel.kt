@@ -32,7 +32,8 @@ import kotlin.math.roundToInt
  * (aufnehmen, hinzufügen, abziehen; Umschalt/Alt beim Klicken) und Bildregler (im Bild ziehen:
  * Sättigung, mit Strg: Farbton).
  */
-class HueSatPanel(private val id: Int, start: HueSaturationAdj, private val c: Controller, content: Box) {
+class HueSatPanel(private val id: Int, start: HueSaturationAdj, private val c: Controller, content: Box,
+    private val send: (de.photographics.core.adjust.Adjustment) -> Unit = { c.previewAdjustment(id, it) }) {
     private var cur = start
     /** -1 = Standard (Master), sonst Index des Farbbereichs. */
     private var sel = -1
@@ -134,7 +135,7 @@ class HueSatPanel(private val id: Int, start: HueSaturationAdj, private val c: C
         publish()
     }
 
-    private fun publish() = c.previewAdjustment(id, cur)
+    private fun publish() = send(cur)
 
     /** Regler, Balken und Pipetten auf den gewählten Bereich stellen. */
     private fun showValues() {

@@ -64,7 +64,9 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
     private val swatches = SwatchesPanel({ window }, { col, bg -> c.setOptions { if (bg) it.copy(bgColor = col or 0xFF000000.toInt()) else it.copy(color = col or 0xFF000000.toInt()) } }, { c.opts.color })
     private val history by lazy { HistoryPanel(c, { window }, ::openDocument) }
     private val actionsPanel by lazy { ActionsPanel(c, { window }, ::toast) { app.openImages() } }
-    private val props = PropertiesPanel { sideStack.visibleChildName = "layers" }
+    private val props = PropertiesPanel { propsWindow?.visible = false }
+    /** Eigenschaften in einem eigenen, verschiebbaren Fenster (auf bei Bedarf). */
+    private var propsWindow: org.gnome.adw.Window? = null
     private val paths = PathsPanel(c) { window }
     private val channels = ChannelsPanel(c, canvas) { window }
     private val palette = ToolPalette({ t -> c.setOptions { it.copy(tool = t) } }, ::pickColor, ::swapColors, ::resetColors)
@@ -77,6 +79,7 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
     private val im = org.gnome.gtk.IMMulticontext()
     private val optionsBar = org.gnome.gtk.ScrolledWindow()
     private val split = OverlaySplitView()
+    private var applySidebarMode: () -> Unit = {}
     private val stack = Stack()
     private val toasts = ToastOverlay()
     private val zoomLabel = Button.withLabel("100 %")
@@ -184,28 +187,15 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
                 while (ch != null) { val pg = st.getPage(ch); pg.iconName = if (on) tabIcons[pg.name] else null; ch = ch.nextSibling }
             }
         }
-        fun applySidebarWidth(w: Int) {
-            split.minSidebarWidth = w.toDouble(); split.maxSidebarWidth = w.toDouble()
-            compactTabs(w < 300)
+        // Schmale Seitenleiste (Einstellungen): Reiter als Symbole, feste schmale Breite
+        applySidebarMode = {
+            val compact = Settings.compactSidebar
+            compactTabs(compact)
+            split.minSidebarWidth = if (compact) 250.0 else 280.0
+            split.maxSidebarWidth = if (compact) 250.0 else 360.0
         }
-        applySidebarWidth(Settings.sidebarWidth)
-        // Griff am linken Rand der Seitenleiste: ziehen ändert die Breite
-        val handle = org.gnome.gtk.Box(Orientation.VERTICAL, 0).apply {
-            setSizeRequest(6, -1); vexpand = true
-            cursor = org.gnome.gdk.Cursor.fromName("col-resize", null)
-            tooltipText = tr("Ziehen, um die Seitenleiste breiter oder schmaler zu machen")
-        }
-        var dragStartW = 0
-        handle.addController(org.gnome.gtk.GestureDrag().apply {
-            onDragBegin { _, _ -> dragStartW = split.maxSidebarWidth.toInt() }
-            onDragUpdate { dx, _ -> applySidebarWidth((dragStartW - dx).toInt().coerceIn(220, 640)) }
-            onDragEnd { _, _ -> Settings.sidebarWidth = split.maxSidebarWidth.toInt() }
-        })
-        handle.addController(org.gnome.gtk.GestureClick().apply {
-            onPressed { n, _, _ -> if (n == 2) { applySidebarWidth(320); Settings.sidebarWidth = 320 } }
-        })
+        applySidebarMode()
         sideStack.addNamed(side, "layers")
-        sideStack.addNamed(props.widget, "props")
         sideStack.addNamed(textPage, "text")
         sideStack.transitionType = org.gnome.gtk.StackTransitionType.CROSSFADE
         split.sidebarPosition = PackType.END
@@ -227,7 +217,7 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
         showRulers(Settings.showRulers)
         work.append(grid)
         split.content = work
-        split.sidebar = org.gnome.gtk.Box(Orientation.HORIZONTAL, 0).apply { append(handle); append(sideStack.apply { hexpand = true }) }
+        split.sidebar = sideStack
         stack.addNamed(empty, "empty")
         stack.addNamed(split, "doc")
         stack.visibleChildName = "empty"
@@ -482,7 +472,7 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
         action("toggle-sidebar", arrayOf("F7")) { split.showSidebar = !split.showSidebar }
         action("print", arrayOf("<Control>p")) { showPrint(null) }
         action("ai-models") { de.photographics.gnome.ai.AiDialog.show(window) }
-        action("settings", arrayOf("<Control>comma")) { SettingsDialog.show(window) { updateProof() } }
+        action("settings", arrayOf("<Control>comma")) { SettingsDialog.show(window) { updateProof(); applySidebarMode() } }
         toggleAction("proof", arrayOf("<Control>y")) { on -> proofOn = on; updateProof() }
         toggleAction("rulers", arrayOf("<Control>r"), Settings.showRulers) { on -> Settings.showRulers = on; showRulers(on) }
         toggleAction("guides", arrayOf("<Control>semicolon"), Settings.showGuides) { on -> Settings.showGuides = on; canvas.queueDraw() }
@@ -796,7 +786,11 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
         return out.distinct()
     }
 
-    private fun showProps() { sideStack.visibleChildName = "props"; split.showSidebar = true }
+    private fun showProps() {
+        // × übernimmt (wie das Schließen von Photoshops Eigenschaften); Abbrechen steht im Fenster
+        val w = propsWindow ?: FloatingPanel.create(window, tr("Eigenschaften"), props.widget) { if (props.open) props.close(true) }.also { w -> propsWindow = w; props.titleChanged = { t -> w.title = t } }
+        w.present()
+    }
 
     /** Zeichen- und Absatzbedienfeld in der Seitenleiste zeigen. */
     private fun showTextPanel() {
@@ -1870,6 +1864,49 @@ class MainWindow(private val app: PhotographicsApp) : Controller.Ui {
             }
             name.startsWith("picker") -> brushPicker(400.0, 300.0)
             name.startsWith("opacity:") -> LayerActions().opacity(name.substring(8).toFloat())
+            // Messung: Pinselstrich über die Mitte (wie mit der Maus), Zeit bis der Strich fertig ist
+            name.startsWith("paint-bench") -> {
+                val parts = name.split(':')
+                val n = parts.getOrNull(1)?.toIntOrNull() ?: 300
+                val runs = parts.getOrNull(2)?.toIntOrNull() ?: 1
+                val st = c.state ?: return
+                val w = st.width.toDouble(); val h = st.height.toDouble()
+                c.setOptions { it.copy(tool = Tool.BRUSH, brush = it.brush.copy(size = 120f)) }
+                // Echtzeit: ein Punkt alle 8 ms (Maus mit 125 Hz), Hauptthread zeichnet dazwischen
+                if (parts.getOrNull(3) == "live") {
+                    var i = 0; val t0 = System.nanoTime(); var last = t0; var maxGap = 0L
+                    c.press(w * 0.2, h * 0.5, 1f, emptySet())
+                    org.gnome.glib.GLib.timeoutAdd(0, 8) {
+                        val now = System.nanoTime(); maxGap = maxOf(maxGap, now - last); last = now
+                        i++
+                        c.drag(w * (0.2 + 0.6 * i / n), h * (0.5 + 0.05 * kotlin.math.sin(i / 20.0)), 1f, emptySet())
+                        if (i < n) true else {
+                            c.release(w * 0.8, h * 0.5, emptySet())
+                            Engine.call({ System.nanoTime() }) { r ->
+                                System.err.println("PAINT-LIVE $n Punkte: Soll %d ms, Ist %d ms, längste Pause im Hauptthread %d ms, fertig nach %d ms".format(
+                                    n * 8, (now - t0) / 1_000_000, maxGap / 1_000_000, (r.getOrDefault(System.nanoTime()) - t0) / 1_000_000))
+                            }
+                            false
+                        }
+                    }
+                    return
+                }
+                fun one(k: Int) {
+                    val t0 = System.nanoTime()
+                    val yy = 0.2 + 0.6 * k / runs.coerceAtLeast(1)
+                    c.press(w * 0.2, h * yy, 1f, emptySet())
+                    for (i in 1..n) c.drag(w * (0.2 + 0.6 * i / n), h * (yy + 0.05 * kotlin.math.sin(i / 20.0)), 1f, emptySet())
+                    c.release(w * 0.8, h * yy, emptySet())
+                    Engine.call({ System.nanoTime() }) { r ->
+                        val tEnd = r.getOrDefault(System.nanoTime())
+                        val m = de.photographics.core.image.TileMemory.current
+                        System.err.println("PAINT-BENCH ${st.width}x${st.height} Strich ${k + 1}: %d ms, Kachelspeicher %d/%d MB".format((tEnd - t0) / 1_000_000, m.usedBytes shr 20, m.limitBytes shr 20))
+                        // Oberfläche zwischendurch zeichnen lassen (wie echte Bedienung)
+                        if (k + 1 < runs) org.gnome.glib.GLib.timeoutAddOnce(150) { one(k + 1) }
+                    }
+                }
+                one(0)
+            }
             name.startsWith("tab:") -> name.substring(4).let { n -> if (n == "history" || n == "swatches" || n == "info" || n == "actions") tabs2.visibleChildName = n else tabs.visibleChildName = n }
             name.startsWith("cropangle:") -> c.setOptions { it.copy(cropAngle = name.substring(10).toFloat()) }
             name == "cropstraighten" -> c.setOptions { it.copy(cropStraighten = true) }

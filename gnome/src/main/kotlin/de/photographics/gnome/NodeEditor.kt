@@ -72,6 +72,9 @@ object NodeEditor {
             cmd == "del" -> u.deleteSelection()
             cmd == "arrange" -> u.arrange()
             cmd == "undo" -> u.undo()
+            cmd.startsWith("adjtype:") -> u.sel?.let { id -> u.a.node(id)?.step?.let { st -> u.updateStep(id, ActionCommands.reset(st.with("type", cmd.substring(8)), "type"), null, rebuild = true) } }
+            cmd == "effect" -> u.sel?.let { u.openEffect(it) }
+            cmd.startsWith("effect-shot:") -> u.effectWindow()?.let { w -> System.getenv("PG_SCREENSHOT")?.let { java.io.File(it).parentFile }?.let { dir -> PhotographicsApp.instance?.shootWindow(w, java.io.File(dir, cmd.substring(12) + ".png")) } }
             cmd == "catalog" -> u.addBtn.popup()
             cmd.startsWith("catalog-test") -> { u.inlineTest = true; u.searchTest = cmd.substringAfter(':', ""); u.catalog(null) ; u.inlineTest = false }
         }
@@ -172,7 +175,7 @@ object NodeEditor {
                 // Ungesicherte Änderungen beim Schließen behalten? (wie Photoshop: Aktionen speichern sofort)
             }
             d.canClose = true
-            d.onClosed { if (dirty) commit() }
+            d.onClosed { closeEffect(); if (dirty) commit() }
             rebuildInspector()
             updateButtons()
             d.present(parent)
@@ -727,6 +730,7 @@ object NodeEditor {
                 when {
                     click.currentButton == 3 -> node?.let { sel = it.id; selLink = null; rebuildInspector(); area.queueDraw(); contextMenu(it, x, y) } ?: catalogAt(x, y, null)
                     n == 2 && node == null -> catalogAt(x, y, null)
+                    n == 2 && node != null && hasEffectSettings(node.step) -> { sel = node.id; selLink = null; rebuildInspector(); area.queueDraw(); openEffect(node.id) }
                     n == 2 && node != null && node.step.command != ActionCommands.SOURCE && node.step.command != ActionCommands.RESULT ->
                         updateStep(node.id, node.step.copy(enabled = !node.step.enabled), null, rebuild = true)
                 }
@@ -873,7 +877,14 @@ object NodeEditor {
             val vals = PreferencesGroup().apply { title = tr("Einstellungen") }
             for (p in ps) paramRow(n.id, p, vals)
             inspector.append(vals)
-            if (s.command == ActionCommands.ADJUST || s.command == ActionCommands.ADJUSTMENT_LAYER) adjustmentRows(n.id)
+            if (hasEffectSettings(s)) inspector.append(PreferencesGroup().apply {
+                title = tr("Werte")
+                description = tr("Dieselben Bedienfelder wie bei Einstellungsebenen, in einem eigenen Fenster (auch: Doppelklick auf den Knoten).")
+                add(org.gnome.adw.ButtonRow().apply {
+                    title = tr("Einstellungen öffnen …"); startIconName = "emblem-system-symbolic"
+                    onActivated { openEffect(n.id) }
+                })
+            })
             if (s.command == ActionCommands.EXPORT) exportRows(n.id)
             if (s.command == ActionCommands.EXPORT || s.command == ActionCommands.CONDITION) inspector.append(Label(tr("Platzhalter im Namen: {name} Dateiname · {n} laufende Nummer · {w}/{h} Größe · {date} Datum")).apply {
                 addCssClass("caption"); addCssClass("dim-label"); wrap = true; xalign = 0f; visible = s.command == ActionCommands.EXPORT
@@ -938,6 +949,55 @@ object NodeEditor {
                 onNotify("selected") { _ -> choices.getOrNull(selected)?.let { set(it.first) } }
             })
         }
+
+        // ------------------------------------------------------------ Einstellungsfenster
+
+        private val effectPanel by lazy { PropertiesPanel { effectWin?.visible = false } }
+        private var effectWin: org.gnome.adw.Window? = null
+
+        fun hasEffectSettings(s: ActionStep) = when (s.command) {
+            ActionCommands.ADJUST, ActionCommands.ADJUSTMENT_LAYER -> ActionCommands.adjustment(s) != null
+            ActionCommands.FILTER, ActionCommands.SMART_FILTER -> FilterCatalog.byId(s.str("id"))?.params?.isNotEmpty() == true
+            else -> false
+        }
+
+        /**
+         * Einstellungen des Knotens [id] in einem eigenen, verschiebbaren Fenster – Korrekturen mit
+         * denselben Bedienfeldern wie Einstellungsebenen (Kurven, Tonwerte, Farbtabelle …), Filter
+         * mit ihren Reglern. Änderungen gehen sofort in den Knoten (Vorschau läuft mit);
+         * „Abbrechen“ stellt den Stand vor dem Öffnen wieder her.
+         */
+        fun openEffect(id: Int) {
+            if (effectPanel.open) effectPanel.close(true)
+            val s0 = currentStep(id) ?: return
+            fun done(ok: Boolean) {
+                if (!ok) currentStep(id)?.let { cur -> updateStep(id, cur.copy(params = s0.params), null, rebuild = true) }
+                else rebuildInspector()
+            }
+            when (s0.command) {
+                ActionCommands.ADJUST, ActionCommands.ADJUSTMENT_LAYER -> {
+                    val adj = ActionCommands.adjustment(s0) ?: return
+                    effectPanel.showNodeAdjustment(adj, null, c, send = { a2 ->
+                        currentStep(id)?.let { cur -> updateStep(id, ActionCommands.withAdjustment(cur, a2), "fxwin") }
+                    }, done = ::done)
+                }
+                ActionCommands.FILTER, ActionCommands.SMART_FILTER -> {
+                    val spec = FilterCatalog.byId(s0.str("id")) ?: return
+                    val start = ActionCommands.filterValues(s0) ?: return
+                    effectPanel.showNodeFilter(spec, start, send = { v ->
+                        currentStep(id)?.let { cur -> updateStep(id, cur.copy(params = cur.params + v.mapIndexed { i, x -> "v$i" to ActionStep.fmt(x) }), "fxwin") }
+                    }, done = ::done)
+                }
+                else -> return
+            }
+            val w = effectWin ?: FloatingPanel.create(parent, tr("Knoteneinstellungen"), effectPanel.widget) { if (effectPanel.open) effectPanel.close(true) }
+                .also { w -> effectWin = w; effectPanel.titleChanged = { t -> w.title = t } }
+            w.present()
+        }
+
+        fun effectWindow() = effectWin
+        /** Fenster schließen, wenn der Editor zugeht (übernimmt den Stand). */
+        fun closeEffect() { if (effectPanel.open) effectPanel.close(true); effectWin?.destroy(); effectWin = null }
 
         /** Werte der Korrektur (Regler wie im Eigenschaften-Bedienfeld). */
         fun adjustmentRows(id: Int) {

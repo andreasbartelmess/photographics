@@ -38,6 +38,7 @@ object SettingsDialog {
             add(combo(tr("Sprache"), tr("Gilt ab dem nächsten Start"), Settings.Language.entries,
                 { when (it) { Settings.Language.SYSTEM -> tr("Systemsprache"); Settings.Language.DE -> "Deutsch"; Settings.Language.EN -> "English" } },
                 Settings.language) { Settings.language = it })
+            add(switch(tr("Schmale Seitenleiste"), tr("Reiter der Bedienfelder nur als Symbole"), Settings.compactSidebar) { Settings.compactSidebar = it })
         })
         page.add(PreferencesGroup().apply {
             title = tr("Leistung")

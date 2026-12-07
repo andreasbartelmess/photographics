@@ -63,10 +63,10 @@ object Settings {
     var printOptions: de.photographics.core.print.PrintOptions
         get() = de.photographics.core.print.PrintOptions.decode(p.getProperty("printOptions"))
         set(v) = set("printOptions", v.encode())
-    /** Breite der rechten Seitenleiste (am Rand ziehbar). */
-    var sidebarWidth: Int
-        get() = p.getProperty("sidebarWidth")?.toIntOrNull()?.coerceIn(220, 640) ?: 320
-        set(v) = set("sidebarWidth", v.toString())
+    /** Schmale rechte Seitenleiste: Reiter nur als Symbole. */
+    var compactSidebar: Boolean
+        get() = p.getProperty("compactSidebar") == "true"
+        set(v) = set("compactSidebar", v.toString())
     /** Zuletzt benutzter Zielordner im Stapelexport. */
     var batchFolder: String
         get() = p.getProperty("batchFolder") ?: ""
