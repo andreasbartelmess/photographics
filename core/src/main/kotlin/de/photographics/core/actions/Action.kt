@@ -136,6 +136,9 @@ data class ActionSet(val name: String, val actions: List<PgAction> = emptyList()
  * ```
  */
 object ActionCodec {
+    /** Kaputte Koordinaten (NaN/Unendlich) aus Dateien auf 0 setzen – sonst entsteht im Editor ein NaN-Zoom. */
+    private fun finiteOr0(v: Float) = if (v.isFinite()) v else 0f
+
     private const val MAGIC = "photographics-actions"
 
     private fun esc(s: String) = buildString {
@@ -193,7 +196,7 @@ object ActionCodec {
                     "node" -> if (cur != null) {
                         val params = LinkedHashMap<String, String>()
                         for (kv in p.drop(7)) { val i = kv.indexOf('='); if (i > 0) params[unesc(kv.substring(0, i))] = unesc(kv.substring(i + 1)) }
-                        nodes += ActionNode(p[1].toInt(), ActionStep(unesc(p[6]), params, p[4] == "1", p[5] == "1"), p[2].toFloat(), p[3].toFloat())
+                        nodes += ActionNode(p[1].toInt(), ActionStep(unesc(p[6]), params, p[4] == "1", p[5] == "1"), finiteOr0(p[2].toFloat()), finiteOr0(p[3].toFloat()))
                     }
                     "link" -> if (cur != null) links += ActionLink(p[1].toInt(), p[2].toInt(), p[3].toInt(), p[4].toInt())
                 }

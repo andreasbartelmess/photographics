@@ -72,6 +72,8 @@ class PhotographicsApp {
             .toolbar-scroller { min-height: 46px; }
             .toolbar-scroller > scrollbar { opacity: 0; }
             .options-bar { padding-top: 0; padding-bottom: 0; }
+            .node-zoom { border-radius: 999px; padding: 3px; }
+            .node-zoom > button { min-width: 30px; min-height: 30px; padding: 0 6px; border-radius: 999px; }
             .options-bar spinbutton > button { min-width: 20px; padding-left: 3px; padding-right: 3px; }
             .options-bar spinbutton > text { padding-left: 6px; padding-right: 2px; }
             .options-bar dropdown > button, .options-bar menubutton > button { padding-left: 8px; padding-right: 6px; }

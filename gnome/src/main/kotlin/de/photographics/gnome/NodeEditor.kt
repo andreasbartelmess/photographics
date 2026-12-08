@@ -75,6 +75,7 @@ object NodeEditor {
             cmd.startsWith("adjtype:") -> u.sel?.let { id -> u.a.node(id)?.step?.let { st -> u.updateStep(id, ActionCommands.reset(st.with("type", cmd.substring(8)), "type"), null, rebuild = true) } }
             cmd == "effect" -> u.sel?.let { u.openEffect(it) }
             cmd.startsWith("effect-shot:") -> u.effectWindow()?.let { w -> System.getenv("PG_SCREENSHOT")?.let { java.io.File(it).parentFile }?.let { dir -> PhotographicsApp.instance?.shootWindow(w, java.io.File(dir, cmd.substring(12) + ".png")) } }
+            cmd.startsWith("zoom:") -> cmd.substring(5).toDoubleOrNull()?.let { z -> u.needFit = false; u.zoomCenter(z / u.zoom) }
             cmd == "catalog" -> u.addBtn.popup()
             cmd.startsWith("catalog-test") -> { u.inlineTest = true; u.searchTest = cmd.substringAfter(':', ""); u.catalog(null) ; u.inlineTest = false }
         }
@@ -83,7 +84,9 @@ object NodeEditor {
     private const val NW = 224.0
     private const val NH = 78.0
     private const val PORT = 7.0
-    private const val THUMB_W = 56.0
+    private const val THUMB_W = 64.0
+    /** Unterhalb dieses Zooms: Bild füllt den Knoten, Titel steht darüber. */
+    private const val COMPACT = 0.55
     private const val GRID = 20.0
 
     private class Thumb(val surface: ImageSurface, val w: Int, val h: Int)
@@ -103,6 +106,7 @@ object NodeEditor {
         var ox = 0.0; var oy = 0.0; var zoom = 1.0
         var needFit = true
         var mouseX = 0.0; var mouseY = 0.0
+        var mouseInside = false
 
         // Ziehen
         private enum class Mode { NONE, PAN, MOVE, LINK }
@@ -121,6 +125,8 @@ object NodeEditor {
         private var previewWanted = false
         private var previewRunning = false
         private var previewTimer = false
+        /** Mindestens eine Berechnung ist abgeschlossen (erfolgreich oder nicht). */
+        private var previewDone = false
 
         val d = org.gnome.adw.Dialog()
         val area = DrawingArea().apply { hexpand = true; vexpand = true; focusable = true; canFocus = true }
@@ -131,6 +137,10 @@ object NodeEditor {
         val addBtn = org.gnome.gtk.MenuButton().apply {
             tooltipText = tr("Knoten hinzufügen (Tab)")
             child = org.gnome.adw.ButtonContent().apply { iconName = "list-add-symbolic"; label = tr("Knoten") }
+        }
+        val zoomLabel = Button.withLabel("100 %").apply {
+            addCssClass("flat"); tooltipText = tr("Originalgröße (1)")
+            (child as? Label)?.apply { widthChars = 5; addCssClass("numeric") }
         }
         val status = Label("").apply { xalign = 0f; addCssClass("caption"); addCssClass("dim-label"); wrap = true; marginStart = 12; marginEnd = 12; marginBottom = 8; marginTop = 6 }
 
@@ -152,16 +162,19 @@ object NodeEditor {
             nameEntry.onActivate { commit(); d.close() }
             addBtn.popover = catalog(null)
 
-            area.setDrawFunc { _, cr, w, h -> draw(cr, w, h) }
+            area.setDrawFunc { _, cr, w, h -> guarded { draw(cr, w, h) } }
             setupInput()
 
-            // Fläche mit Zoomknöpfen
-            val zoomBox = Box(Orientation.HORIZONTAL, 0).apply {
-                addCssClass("linked"); addCssClass("osd"); halign = Align.END; valign = Align.END; marginEnd = 12; marginBottom = 12
-                append(Button.fromIconName("zoom-out-symbolic").apply { tooltipText = tr("Verkleinern"); onClicked { zoomAt(area.width / 2.0, area.height / 2.0, 1 / 1.25) } })
-                append(Button.fromIconName("zoom-fit-best-symbolic").apply { tooltipText = tr("Alles zeigen (F)"); onClicked { needFit = true; area.queueDraw() } })
-                append(Button.fromIconName("zoom-in-symbolic").apply { tooltipText = tr("Vergrößern"); onClicked { zoomAt(area.width / 2.0, area.height / 2.0, 1.25) } })
+            // Fläche mit Zoomleiste (wie die Kartenansicht von GNOME: abgerundete OSD-Leiste)
+            fun zbtn(icon: String, tip: String, act: () -> Unit) = Button.fromIconName(icon).apply { addCssClass("flat"); addCssClass("circular"); tooltipText = tip; onClicked { act() } }
+            val zoomBox = Box(Orientation.HORIZONTAL, 2).apply {
+                addCssClass("osd"); addCssClass("node-zoom"); halign = Align.END; valign = Align.END; marginEnd = 12; marginBottom = 12
+                append(zbtn("zoom-out-symbolic", tr("Verkleinern")) { zoomCenter(1 / 1.25) })
+                append(zoomLabel)
+                append(zbtn("zoom-in-symbolic", tr("Vergrößern")) { zoomCenter(1.25) })
+                append(zbtn("zoom-fit-best-symbolic", tr("Alles zeigen (F)")) { needFit = true; area.queueDraw() })
             }
+            zoomLabel.onClicked { resetZoom() }
             val overlay = org.gnome.gtk.Overlay().apply { child = area; addOverlay(zoomBox) }
 
             val side = Box(Orientation.VERTICAL, 0).apply { setSizeRequest(360, -1) }
@@ -417,6 +430,8 @@ object NodeEditor {
         }
 
         fun nodeAt(x: Double, y: Double): ActionNode? = a.nodes.lastOrNull { n ->
+            labelRects[n.id]?.let { r -> x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3] } == true
+        } ?: a.nodes.lastOrNull { n ->
             x >= sx(n.x.toDouble()) && x <= sx(n.x + NW) && y >= sy(n.y.toDouble()) && y <= sy(n.y + NH)
         }
 
@@ -458,16 +473,32 @@ object NodeEditor {
             if (a.nodes.isEmpty() || w <= 0 || h <= 0) return
             val x0 = a.nodes.minOf { it.x }.toDouble(); val y0 = a.nodes.minOf { it.y }.toDouble()
             val x1 = a.nodes.maxOf { it.x } + NW; val y1 = a.nodes.maxOf { it.y } + NH
-            zoom = min(1.3, min((w - 120) / (x1 - x0), (h - 140) / (y1 - y0))).coerceAtLeast(0.35)
+            val z = min(1.3, min((w - 120) / (x1 - x0), (h - 140) / (y1 - y0)))
+            // Kaputte Koordinaten (NaN/Unendlich) dürfen keinen NaN-Zoom erzeugen
+            if (!z.isFinite() || !x0.isFinite() || !y0.isFinite() || !x1.isFinite() || !y1.isFinite()) { zoom = 1.0; ox = 0.0; oy = 0.0; return }
+            zoom = z.coerceAtLeast(0.35)
             ox = w / 2.0 - (x0 + x1) / 2 * zoom
             oy = h / 2.0 - (y0 + y1) / 2 * zoom - 16
         }
 
+        private var shownZoom = "100 %"
+        fun zoomText() = if (zoom.isFinite()) "${(zoom * 100).roundToInt()} %" else "– %"
+        fun updateZoomLabel() { val t = zoomText(); if (t != shownZoom) { shownZoom = t; zoomLabel.label = t } }
+
         fun zoomAt(x: Double, y: Double, f: Double) {
             val nz = (zoom * f).coerceIn(0.25, 2.5)
+            if (!nz.isFinite() || !x.isFinite() || !y.isFinite()) return
             ox = x - (x - ox) * nz / zoom; oy = y - (y - oy) * nz / zoom; zoom = nz
+            updateZoomLabel()
             area.queueDraw()
         }
+
+        /** Um die Mitte der Fläche zoomen (Knöpfe, Testbefehl). */
+        fun zoomCenter(f: Double) = zoomAt(area.width / 2.0, area.height / 2.0, f)
+
+        /** Zurück auf 100 % um den Punkt ([x], [y]), standardmäßig die Mitte der Fläche. */
+        fun resetZoom(x: Double = area.width / 2.0, y: Double = area.height / 2.0) =
+            zoomAt(x, y, if (zoom.isFinite() && zoom > 0) 1.0 / zoom else 1.0)
 
         // ------------------------------------------------------------ Zeichnen
 
@@ -498,6 +529,8 @@ object NodeEditor {
 
         fun draw(cr: Context, w: Int, h: Int) {
             if (needFit) { fit(w, h); needFit = false }
+            // Anzeige nicht während des Zeichnens ändern (sonst Neu-Anordnung mitten im Snapshot)
+            if (zoomText() != shownZoom) org.gnome.glib.GLib.idleAddOnce { updateZoomLabel() }
             val bg = if (dark) 0x1E1E20 else 0xF4F4F5
             cr.rgb(bg); cr.paint()
             // Punktraster
@@ -511,6 +544,7 @@ object NodeEditor {
             // Verbindungen
             val toResult = HashSet<Int>()
             run { val st = ArrayDeque(a.nodes.filter { it.step.command == ActionCommands.RESULT }.map { it.id }); while (st.isNotEmpty()) { val n = st.removeLast(); if (toResult.add(n)) a.incoming(n).forEach { st.addLast(it.from) } } }
+            val lw = (2.2 * zoom).coerceIn(1.4, 2.6)
             for (l in a.links) {
                 val f = a.node(l.from) ?: continue; val t = a.node(l.to) ?: continue
                 val (x0, y0) = outPort(f, l.fromPort); val (x1, y1) = inPort(t, l.toPort)
@@ -518,8 +552,8 @@ object NodeEditor {
                 cr.moveTo(x0, y0); cr.curveTo(x0 + dx, y0, x1 - dx, y1, x1, y1)
                 when {
                     l == selLink -> { cr.setSourceRGB(ar, ag, ab); cr.lineWidth = 3.5 }
-                    f.step.command == ActionCommands.CONDITION -> { cr.rgb(if (l.fromPort == 0) 0x30A46C else 0xE5484D, 0.9); cr.lineWidth = 2.2 }
-                    else -> { cr.rgb(if (dark) 0x9A9AA2 else 0x71717A, if (l.to in toResult || t.step.command == ActionCommands.EXPORT) 0.95 else 0.6); cr.lineWidth = 2.2 }
+                    f.step.command == ActionCommands.CONDITION -> { cr.rgb(if (l.fromPort == 0) 0x30A46C else 0xE5484D, 0.9); cr.lineWidth = lw }
+                    else -> { cr.rgb(if (dark) 0x9A9AA2 else 0x71717A, if (l.to in toResult || t.step.command == ActionCommands.EXPORT) 0.95 else 0.6); cr.lineWidth = lw }
                 }
                 cr.stroke()
             }
@@ -533,122 +567,228 @@ object NodeEditor {
 
             // Knoten
             val order = ActionRunner.order(a).map { it.id }
+            labelRects.clear(); pendingLabels.clear()
             for (n in a.nodes) drawNode(cr, n, order.indexOf(n.id))
+            for (f in pendingLabels) f()
+            pendingLabels.clear()
             // Leere Aktion: dezenter Hinweis rechts neben der Quelle
             if (a.nodes.size == 1) a.source?.let { src ->
                 val l = area.createPangoLayout(tr("Tab oder + fügt den ersten Schritt an"))
-                l.fontDescription = org.gnome.pango.FontDescription.fromString("Sans ${(9.5 * zoom).coerceAtLeast(6.0)}")
+                l.fontDescription = org.gnome.pango.FontDescription.fromString("Sans ${"%.2f".format(java.util.Locale.ROOT, (9.5 * zoom).coerceAtLeast(8.0))}")
                 cr.rgb(if (dark) 0x8B8D98 else 0x71717A); cr.moveTo(sx(src.x + NW) + 24 * zoom, sy(src.y + NH / 2) - 8 * zoom); PangoCairo.showLayout(cr, l)
             }
         }
 
+        /** Text-Layout mit fester Punktgröße; [width] in Pixeln (≤ 0: ohne Umbruch/Kürzung). */
+        fun textLayout(t: String, pt: Double, bold: Boolean, width: Double = 0.0, lines: Int = 1): org.gnome.pango.Layout {
+            val l = area.createPangoLayout(t)
+            l.fontDescription = org.gnome.pango.FontDescription.fromString("Sans${if (bold) " Bold" else ""} ${"%.2f".format(java.util.Locale.ROOT, pt)}")
+            if (width > 0) {
+                l.width = (width * org.gnome.pango.Pango.SCALE).toInt(); l.ellipsize = EllipsizeMode.END
+                if (lines > 1) { l.height = -lines; l.wrap = org.gnome.pango.WrapMode.WORD_CHAR }
+            }
+            return l
+        }
+
+        fun pixelSize(l: org.gnome.pango.Layout): Pair<Double, Double> {
+            val pw = org.javagi.base.Out(0); val ph = org.javagi.base.Out(0); l.getPixelSize(pw, ph)
+            return (pw.get() ?: 0).toDouble() to (ph.get() ?: 0).toDouble()
+        }
+
+        /** Gemessene Nummernpille: einmal ausmessen, für Breite und Zeichnen verwenden. */
+        class Badge(val layout: org.gnome.pango.Layout, val tw: Double, val th: Double) {
+            val h get() = th + 2
+            val w get() = max(tw + 8, h)
+        }
+
+        fun badgeOf(index: Int, pt: Double): Badge {
+            val l = textLayout(index.toString(), pt, true)
+            val (tw, th) = pixelSize(l)
+            return Badge(l, tw, th)
+        }
+
+        /** Nummer in Abspielreihenfolge als kleine Pille (wie Resolve); gibt die Breite zurück. */
+        fun badge(cr: Context, b: Badge, x: Double, cy: Double, alpha: Double): Double {
+            val bh = b.h; val bw = b.w
+            cr.newPath(); cr.round(x, cy - bh / 2, bw, bh, bh / 2); cr.rgb(if (dark) 0x46464C else 0xE4E4E7, alpha); cr.fill()
+            cr.rgb(if (dark) 0xD4D4D8 else 0x52525B, alpha); cr.moveTo(x + (bw - b.tw) / 2, cy - b.th / 2); PangoCairo.showLayout(cr, b.layout)
+            return bw
+        }
+
+        /** Zeilenhöhe der Beschreibung; hängt nur von der Schriftgröße ab, daher je Größe einmal messen. */
+        private var lineHeightPt = Double.NaN
+        private var lineHeightPx = 0.0
+        fun lineHeight(pt: Double): Double {
+            if (pt != lineHeightPt) { lineHeightPx = pixelSize(textLayout("Ag", pt, false)).second; lineHeightPt = pt }
+            return lineHeightPx
+        }
+
+        /** Vorschaubild mit Schachbrett in das Rechteck einpassen (ganz sichtbar, mittig, abgerundet). */
+        fun drawThumb(cr: Context, th: Thumb, bx: Double, by: Double, bw: Double, bh: Double, alpha: Double) {
+            if (bw < 4 || bh < 4) return
+            val s = min(bw / th.w, bh / th.h)
+            val iw = th.w * s; val ih = th.h * s
+            val ix = bx + (bw - iw) / 2; val iy = by + (bh - ih) / 2
+            cr.save(); cr.newPath(); cr.round(ix, iy, iw, ih, min(4.0, min(iw, ih) / 4)); cr.clip()
+            cr.rgb(0xCCCCCC); cr.paint()
+            cr.rgb(0xFFFFFF); val q = 5.0
+            var yy = iy; var row = 0
+            while (yy < iy + ih) { var xx = ix + (row % 2) * q; while (xx < ix + iw) { cr.rectangle(xx, yy, q, q); xx += 2 * q }; yy += q; row++ }
+            cr.fill()
+            cr.translate(ix, iy); cr.scale(s, s)
+            cr.setSource(th.surface, 0.0, 0.0)
+            // Beim Verkleinern sauber filtern statt Treppen
+            runCatching { (cr.source as? org.freedesktop.cairo.SurfacePattern)?.filter = org.freedesktop.cairo.Filter.GOOD }
+            cr.paintWithAlpha(alpha)
+            cr.restore()
+        }
+
+        /** Titel über verkleinerten Knoten: Lage (x, y, b, h) für Klicks, Zeichnen nach allen Knoten. */
+        private val labelRects = HashMap<Int, DoubleArray>()
+        private val pendingLabels = ArrayList<() -> Unit>()
+
+        /**
+         * Knoten zeichnen. Statt Inhalte beim Herauszoomen wegzulassen, gibt es Detailstufen:
+         * nah = Bild + Titel + Beschreibung, mittel = Bild + Titel, fern = das Bild füllt den Knoten
+         * und der Titel steht in lesbarer Größe darüber.
+         */
         fun drawNode(cr: Context, n: ActionNode, index: Int) {
             val x = sx(n.x.toDouble()); val y = sy(n.y.toDouble()); val w = NW * zoom; val h = NH * zoom
-            val r = 9 * zoom
+            val r = max(3.0, 9 * zoom)
             val selected = n.id == sel
             val enabled = n.step.enabled
             val unreachable = index < 0 && n.step.command != ActionCommands.SOURCE
             val alpha = if (!enabled || unreachable) 0.55 else 1.0
-            cr.newPath()
-            // Schatten
-            cr.round(x + 1, y + 3 * zoom, w, h, r); cr.setSourceRGBA(0.0, 0.0, 0.0, if (dark) 0.35 else 0.10); cr.fill()
-            cr.round(x, y, w, h, r); cr.rgb(if (dark) 0x2E2E32 else 0xFFFFFF, alpha); cr.fillPreserve()
+            val compact = zoom < COMPACT
+            val fg = if (dark) 0xF4F4F5 else 0x18181B
+            val dim = if (dark) 0xA1A1AA else 0x71717A
             val (ar, ag, ab) = accent
-            if (selected) { cr.setSourceRGB(ar, ag, ab); cr.lineWidth = 2.5 } else { cr.rgb(if (dark) 0x46464C else 0xD4D4D8); cr.lineWidth = 1.0 }
-            cr.stroke()
+            cr.newPath()
+            // Schatten + Fläche
+            cr.round(x + 1, y + max(1.0, 3 * zoom), w, h, r); cr.setSourceRGBA(0.0, 0.0, 0.0, if (dark) 0.35 else 0.10); cr.fill()
+            cr.round(x, y, w, h, r); cr.rgb(if (dark) 0x2E2E32 else 0xFFFFFF, alpha); cr.fill()
             // Farbstreifen der Knotenart
+            val stripe = max(2.5, 4 * zoom)
             cr.save(); cr.round(x, y, w, h, r); cr.clip()
-            cr.rectangle(x, y, w, 4 * zoom); cr.rgb(kindColor(n.step.command), alpha); cr.fill()
+            cr.rectangle(x, y, w, stripe); cr.rgb(kindColor(n.step.command), alpha); cr.fill()
             cr.restore()
 
-            // Vorschaubild
-            var tx = x + 10 * zoom
             val th = thumbs[n.id]
-            if (th != null && zoom > 0.45) {
-                val bw = THUMB_W * zoom; val bh = h - 22 * zoom
-                val s = min(bw / th.w, bh / th.h)
-                val iw = th.w * s; val ih = th.h * s
-                val ix = tx + (bw - iw) / 2; val iy = y + 11 * zoom + (bh - ih) / 2
-                // Schachbrett für Transparenz
-                cr.save(); cr.rectangle(ix, iy, iw, ih); cr.clip()
-                cr.rgb(0xCCCCCC); cr.paint()
-                cr.rgb(0xFFFFFF); val q = 5.0
-                var yy = iy; var row = 0
-                while (yy < iy + ih) { var xx = ix + (row % 2) * q; while (xx < ix + iw) { cr.rectangle(xx, yy, q, q); xx += 2 * q }; yy += q; row++ }
-                cr.fill()
-                cr.translate(ix, iy); cr.scale(s, s)
-                cr.setSource(th.surface, 0.0, 0.0); cr.paintWithAlpha(alpha)
-                cr.restore()
-                tx += bw + 8 * zoom
-            }
+            val inLabels = if (compact) emptyList() else ActionCommands.inputLabels(n.step)
+            val outLabels = if (compact) emptyList() else ActionCommands.outputLabels(n.step)
+            val title = ActionCommands.nodeTitle(n.step)
 
-            // Texte
-            val textW = x + w - tx - (if (ActionCommands.outputLabels(n.step).isNotEmpty()) 40 else 14) * zoom
-            if (zoom > 0.4 && textW > 20) {
-                val title = ActionCommands.nodeTitle(n.step)
-                val l1 = area.createPangoLayout(title)
-                l1.fontDescription = org.gnome.pango.FontDescription.fromString("Sans Bold ${(9.5 * zoom).coerceAtLeast(5.0)}")
-                l1.width = (textW * org.gnome.pango.Pango.SCALE).toInt(); l1.ellipsize = EllipsizeMode.END
-                cr.rgb(if (dark) 0xF4F4F5 else 0x18181B, alpha); cr.moveTo(tx, y + 12 * zoom); PangoCairo.showLayout(cr, l1)
-                val sub = when {
-                    !enabled -> tr("Aus – Bild läuft unverändert durch")
-                    unreachable -> tr("Nicht verbunden")
-                    n.step.command == ActionCommands.SOURCE -> c.session?.name ?: tr("Offenes Bild oder Datei im Stapel")
-                    else -> n.step.summary.ifBlank { n.step.label }
+            if (compact) {
+                // Fern: Bild füllt den Knoten, Titel darüber (feste, lesbare Größe)
+                val pad = max(2.0, 4 * zoom)
+                val inset = max(PORT * zoom, 4.0)   // Anschlüsse nicht über das Bild legen
+                if (th != null) drawThumb(cr, th, x + pad + inset, y + stripe + pad, w - 2 * pad - 2 * inset, h - stripe - 2 * pad, alpha)
+                val maxW = (NW + 40) * zoom
+                val pt = 8.0
+                val bdg = if (index > 0) badgeOf(index, 6.5) else null
+                val bw = if (bdg != null) bdg.w + 4 else 0.0
+                val l = textLayout(title, pt, true, maxW - bw)
+                val (tw, tht) = pixelSize(l)
+                val total = tw + bw
+                val x0 = x + (w - total) / 2
+                val cy = y - 4 - tht / 2
+                // Titel erst nach allen Knoten zeichnen (liegt sonst unter dem Knoten darüber) und anklickbar machen
+                labelRects[n.id] = doubleArrayOf(x0 - 4, cy - tht / 2 - 1, total + 8, tht + 2)
+                pendingLabels += {
+                    var lx = x0
+                    // Hintergrund, damit Verbindungslinien den Titel nicht kreuzen
+                    cr.newPath(); cr.round(x0 - 4, cy - tht / 2 - 1, total + 8, tht + 2, (tht + 2) / 2)
+                    cr.rgb(if (dark) 0x1E1E20 else 0xF4F4F5, 0.9); cr.fill()
+                    if (bdg != null) lx += badge(cr, bdg, lx, cy, alpha) + 4
+                    if (selected) cr.setSourceRGB(ar, ag, ab) else cr.rgb(fg, alpha)
+                    cr.moveTo(lx, cy - tht / 2); PangoCairo.showLayout(cr, l)
                 }
-                val l2 = area.createPangoLayout(sub)
-                l2.fontDescription = org.gnome.pango.FontDescription.fromString("Sans ${(8.5 * zoom).coerceAtLeast(5.0)}")
-                l2.width = (textW * org.gnome.pango.Pango.SCALE).toInt(); l2.ellipsize = EllipsizeMode.END; l2.height = -2
-                l2.wrap = org.gnome.pango.WrapMode.WORD_CHAR
-                cr.rgb(if (dark) 0xA1A1AA else 0x71717A, alpha); cr.moveTo(tx, y + 31 * zoom); PangoCairo.showLayout(cr, l2)
+            } else {
+                // Eingangsbeschriftungen (z. B. Unten/Oben) innen neben dem Anschluss – nicht auf den Linien
+                val labPt = (7.0 * zoom).coerceIn(6.5, 9.0)
+                var left = x + 10 * zoom
+                if (inLabels.isNotEmpty()) {
+                    var lw = 0.0
+                    for (i in 0 until ActionCommands.inputs(n.step)) inLabels.getOrNull(i)?.let { t ->
+                        val l = textLayout(t, labPt, false); val (tw, tht) = pixelSize(l)
+                        val (_, py) = inPort(n, i)
+                        cr.rgb(dim, alpha); cr.moveTo(x + PORT * zoom + 4, py - tht / 2); PangoCairo.showLayout(cr, l)
+                        lw = max(lw, tw)
+                    }
+                    left = x + PORT * zoom + 4 + lw + 6 * zoom
+                }
+                var right = x + w - 12 * zoom
+                if (outLabels.isNotEmpty()) {
+                    var lw = 0.0
+                    for (i in 0 until ActionCommands.outputs(n.step)) outLabels.getOrNull(i)?.let { t ->
+                        val l = textLayout(t, labPt, false); val (tw, tht) = pixelSize(l)
+                        val (px, py) = outPort(n, i)
+                        cr.rgb(dim, alpha); cr.moveTo(px - PORT * zoom - 4 - tw, py - tht / 2); PangoCairo.showLayout(cr, l)
+                        lw = max(lw, tw)
+                    }
+                    right = x + w - PORT * zoom - 4 - lw - 6 * zoom
+                }
+                // Vorschaubild links, volle Höhe
+                val pad = 8 * zoom
+                val top = y + stripe + pad * 0.75; val bot = y + h - pad
+                if (th != null) {
+                    val bw = THUMB_W * zoom
+                    drawThumb(cr, th, left, top, bw, bot - top, alpha)
+                    left += bw + 8 * zoom
+                }
+                val textW = right - left
+                if (textW > 16) {
+                    // Schrift wächst mit dem Zoom, bleibt aber lesbar
+                    val tPt = (9.5 * zoom).coerceIn(8.0, 14.0)
+                    val sPt = (8.5 * zoom).coerceIn(7.0, 12.0)
+                    val bPt = tPt * 0.8
+                    val bdg = if (index > 0) badgeOf(index, bPt) else null
+                    val l1 = textLayout(title, tPt, true, textW - (if (bdg != null) bdg.w + 5 else 0.0))
+                    val (_, h1) = pixelSize(l1)
+                    val sub = when {
+                        !enabled -> tr("Aus – Bild läuft unverändert durch")
+                        unreachable -> tr("Nicht verbunden")
+                        n.step.command == ActionCommands.SOURCE -> c.session?.name ?: tr("Offenes Bild oder Datei im Stapel")
+                        else -> n.step.summary.ifBlank { n.step.label }
+                    }
+                    val room = bot - top
+                    val oneLine = lineHeight(sPt)
+                    val subLines = when { room >= h1 + 2 + 2 * oneLine -> 2; room >= h1 + 2 + oneLine -> 1; else -> 0 }
+                    val l2 = if (subLines > 0 && sub.isNotBlank()) textLayout(sub, sPt, false, textW, subLines) else null
+                    val h2 = l2?.let { pixelSize(it).second } ?: 0.0
+                    val blockH = h1 + (if (l2 != null) 2 + h2 else 0.0)
+                    var ty = top + (room - blockH) / 2
+                    var tx = left
+                    if (bdg != null) tx += badge(cr, bdg, tx, ty + h1 / 2, alpha) + 5
+                    cr.rgb(fg, alpha); cr.moveTo(tx, ty); PangoCairo.showLayout(cr, l1)
+                    if (l2 != null) { ty += h1 + 2; cr.rgb(dim, alpha); cr.moveTo(left, ty); PangoCairo.showLayout(cr, l2) }
+                }
             }
 
-            // Nummer in Abspielreihenfolge (wie Resolve)
-            if (index > 0 && zoom > 0.45) {
-                val l = area.createPangoLayout(index.toString())
-                l.fontDescription = org.gnome.pango.FontDescription.fromString("Sans Bold ${(7.5 * zoom).coerceAtLeast(5.0)}")
-                val pw = org.javagi.base.Out(0); val ph = org.javagi.base.Out(0); l.getPixelSize(pw, ph)
-                val bw = max((pw.get() ?: 0) + 8 * zoom, 16 * zoom); val bh = 14 * zoom
-                val bx0 = x + 5 * zoom; val by0 = y + 7 * zoom
-                cr.newPath(); cr.round(bx0, by0, bw, bh, bh / 2); cr.rgb(if (dark) 0x46464C else 0xE4E4E7, alpha); cr.fill()
-                cr.rgb(if (dark) 0xD4D4D8 else 0x52525B, alpha); cr.moveTo(bx0 + (bw - (pw.get() ?: 0)) / 2, by0 + (bh - (ph.get() ?: 0)) / 2); PangoCairo.showLayout(cr, l)
-            }
+            // Rahmen zuletzt (über dem Bild)
+            cr.newPath(); cr.round(x, y, w, h, r)
+            if (selected) { cr.setSourceRGB(ar, ag, ab); cr.lineWidth = 2.5 } else { cr.rgb(if (dark) 0x46464C else 0xD4D4D8); cr.lineWidth = 1.0 }
+            cr.stroke()
+
             // Anschlüsse
+            val pr = max(PORT * zoom, 4.0)
             fun port(px: Double, py: Double, filled: Boolean, color: Int?) {
                 cr.newPath()
-                cr.arc(px, py, PORT * zoom, 0.0, Math.PI * 2)
+                cr.arc(px, py, pr, 0.0, Math.PI * 2)
                 cr.rgb(if (dark) 0x1E1E20 else 0xFFFFFF); cr.fillPreserve()
-                if (color != null) cr.rgb(color) else cr.rgb(if (dark) 0xA1A1AA else 0x71717A)
-                cr.lineWidth = 2.0; cr.stroke()
-                if (filled) { cr.newPath(); cr.arc(px, py, PORT * zoom * 0.45, 0.0, Math.PI * 2); if (color != null) cr.rgb(color) else cr.rgb(if (dark) 0xA1A1AA else 0x71717A); cr.fill() }
+                if (color != null) cr.rgb(color) else cr.rgb(dim)
+                cr.lineWidth = if (pr < 6) 1.5 else 2.0; cr.stroke()
+                if (filled) { cr.newPath(); cr.arc(px, py, pr * 0.45, 0.0, Math.PI * 2); if (color != null) cr.rgb(color) else cr.rgb(dim); cr.fill() }
             }
-            val inLabels = ActionCommands.inputLabels(n.step); val outLabels = ActionCommands.outputLabels(n.step)
             for (i in 0 until ActionCommands.inputs(n.step)) {
                 val (px, py) = inPort(n, i)
                 port(px, py, a.links.any { it.to == n.id && it.toPort == i }, null)
-                inLabels.getOrNull(i)?.let { t -> smallLabel(cr, t, px - 8 * zoom, py, rightAlign = true) }
             }
             for (i in 0 until ActionCommands.outputs(n.step)) {
                 val (px, py) = outPort(n, i)
                 val col = if (n.step.command == ActionCommands.CONDITION) (if (i == 0) 0x30A46C else 0xE5484D) else null
                 port(px, py, a.links.any { it.from == n.id && it.fromPort == i }, col)
-                outLabels.getOrNull(i)?.let { t -> smallLabel(cr, t, px - 11 * zoom, py + 5 * zoom, rightAlign = true, inside = true) }
             }
-        }
-
-        fun smallLabel(cr: Context, t: String, x: Double, y: Double, rightAlign: Boolean, inside: Boolean = false) {
-            if (zoom < 0.55) return
-            val l = area.createPangoLayout(t)
-            l.fontDescription = org.gnome.pango.FontDescription.fromString("Sans ${(7.5 * zoom).coerceAtLeast(5.0)}")
-            val w = org.javagi.base.Out(0); val h = org.javagi.base.Out(0)
-            l.getPixelSize(w, h)
-            val tw = (w.get() ?: 0).toDouble(); val th = (h.get() ?: 0).toDouble()
-            val lx = if (rightAlign) x - tw else x; val ly = y - th - 4 * zoom
-            cr.newPath()
-            if (!inside) { cr.round(lx - 4 * zoom, ly - 1, tw + 8 * zoom, th + 2, (th + 2) / 2); cr.rgb(if (dark) 0x1E1E20 else 0xF4F4F5, 0.92); cr.fill() }
-            cr.rgb(if (dark) 0xA1A1AA else 0x71717A)
-            cr.moveTo(lx, ly)
-            PangoCairo.showLayout(cr, l)
         }
 
         // ------------------------------------------------------------ Eingabe
@@ -738,7 +878,9 @@ object NodeEditor {
             area.addController(click)
 
             val motion = org.gnome.gtk.EventControllerMotion()
-            motion.onMotion { x, y -> mouseX = x; mouseY = y }
+            motion.onMotion { x, y -> mouseX = x; mouseY = y; mouseInside = true }
+            motion.onEnter { x, y -> mouseX = x; mouseY = y; mouseInside = true }
+            motion.onLeave { mouseInside = false }
             area.addController(motion)
 
             val scroll = org.gnome.gtk.EventControllerScroll(org.gnome.gtk.EventControllerScrollFlags.BOTH_AXES)
@@ -750,7 +892,7 @@ object NodeEditor {
             area.addController(scroll)
 
             val keys = org.gnome.gtk.EventControllerKey()
-            keys.onKeyPressed { k, _, st ->
+            keys.onKeyPressed { k, code, st ->
                 val ctrl = st.contains(ModifierType.CONTROL_MASK); val shift = st.contains(ModifierType.SHIFT_MASK)
                 when {
                     k == org.gnome.gdk.Gdk.KEY_Delete || k == org.gnome.gdk.Gdk.KEY_BackSpace -> { deleteSelection(); true }
@@ -759,6 +901,9 @@ object NodeEditor {
                     ctrl && k == org.gnome.gdk.Gdk.KEY_d -> { duplicateSelection(); true }
                     !ctrl && (k == org.gnome.gdk.Gdk.KEY_f || k == org.gnome.gdk.Gdk.KEY_Home) -> { needFit = true; area.queueDraw(); true }
                     !ctrl && k == org.gnome.gdk.Gdk.KEY_e -> { sel?.let { id -> a.node(id)?.takeIf { it.step.command != ActionCommands.SOURCE }?.let { n -> updateStep(id, n.step.copy(enabled = !n.step.enabled), null, true) } }; true }
+                    !ctrl && (k == org.gnome.gdk.Gdk.KEY_1 || k == org.gnome.gdk.Gdk.KEY_KP_1 || code == 10) -> {
+                        if (mouseInside) resetZoom(mouseX, mouseY) else resetZoom(); true
+                    }
                     k == org.gnome.gdk.Gdk.KEY_Tab -> { catalogAt(mouseX, mouseY, null); true }
                     else -> false
                 }
@@ -1079,6 +1224,7 @@ object NodeEditor {
             val th = id?.let { thumbs[it] }
             pic.paintable = th?.let { textures[id] }
             previewLabel?.label = previewError ?: when {
+                th == null && !previewDone -> tr("Vorschau wird berechnet …")
                 th == null && id != null -> tr("Dieser Knoten wird beim Abspielen nicht erreicht.")
                 sel == null -> tr("Ergebnis (verkleinerte Kopie des offenen Bildes)")
                 else -> tr("Bild nach diesem Knoten")
@@ -1123,6 +1269,12 @@ object NodeEditor {
                 out to err
             }) { r ->
                 previewRunning = false
+                previewDone = true
+                r.onFailure { ex ->
+                    previewError = tr("Vorschau: {0}", ex.message ?: ex.toString())
+                    status.label = previewError ?: ""
+                    showPreview()
+                }
                 r.onSuccess { (out, err) ->
                     thumbs.clear(); textures.clear()
                     for ((id, t) in out) {
