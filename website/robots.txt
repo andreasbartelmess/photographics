@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /flatpak/repo/
+Disallow: /fdroid/repo/
+
+Sitemap: https://photographics.andreasbartelmess.de/sitemap.xml

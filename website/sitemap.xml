@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+<url>
+  <loc>https://photographics.andreasbartelmess.de/</loc>
+  <lastmod>2026-12-14</lastmod>
+  <xhtml:link rel="alternate" hreflang="de" href="https://photographics.andreasbartelmess.de/"/>
+  <xhtml:link rel="alternate" hreflang="en" href="https://photographics.andreasbartelmess.de/en/"/>
+  <xhtml:link rel="alternate" hreflang="x-default" href="https://photographics.andreasbartelmess.de/en/"/>
+</url>
+<url>
+  <loc>https://photographics.andreasbartelmess.de/en/</loc>
+  <lastmod>2026-12-14</lastmod>
+  <xhtml:link rel="alternate" hreflang="de" href="https://photographics.andreasbartelmess.de/"/>
+  <xhtml:link rel="alternate" hreflang="en" href="https://photographics.andreasbartelmess.de/en/"/>
+  <xhtml:link rel="alternate" hreflang="x-default" href="https://photographics.andreasbartelmess.de/en/"/>
+</url>
+<url>
+  <loc>https://photographics.andreasbartelmess.de/blog/</loc>
+  <lastmod>2026-12-14</lastmod>
+  <xhtml:link rel="alternate" hreflang="de" href="https://photographics.andreasbartelmess.de/blog/"/>
+  <xhtml:link rel="alternate" hreflang="en" href="https://photographics.andreasbartelmess.de/en/blog/"/>
+  <xhtml:link rel="alternate" hreflang="x-default" href="https://photographics.andreasbartelmess.de/en/blog/"/>
+</url>
+<url>
+  <loc>https://photographics.andreasbartelmess.de/en/blog/</loc>
+  <lastmod>2026-12-14</lastmod>
+  <xhtml:link rel="alternate" hreflang="de" href="https://photographics.andreasbartelmess.de/blog/"/>
+  <xhtml:link rel="alternate" hreflang="en" href="https://photographics.andreasbartelmess.de/en/blog/"/>
+  <xhtml:link rel="alternate" hreflang="x-default" href="https://photographics.andreasbartelmess.de/en/blog/"/>
+</url>
+<url>
+  <loc>https://photographics.andreasbartelmess.de/en/blog/edit-psd-files-on-linux/</loc>
+  <lastmod>2026-12-14</lastmod>
+  <xhtml:link rel="alternate" hreflang="en" href="https://photographics.andreasbartelmess.de/en/blog/edit-psd-files-on-linux/"/>
+  <xhtml:link rel="alternate" hreflang="de" href="https://photographics.andreasbartelmess.de/blog/psd-dateien-unter-linux-bearbeiten/"/>
+  <xhtml:link rel="alternate" hreflang="x-default" href="https://photographics.andreasbartelmess.de/en/blog/edit-psd-files-on-linux/"/>
+</url>
+<url>
+  <loc>https://photographics.andreasbartelmess.de/blog/psd-dateien-unter-linux-bearbeiten/</loc>
+  <lastmod>2026-12-14</lastmod>
+  <xhtml:link rel="alternate" hreflang="en" href="https://photographics.andreasbartelmess.de/en/blog/edit-psd-files-on-linux/"/>
+  <xhtml:link rel="alternate" hreflang="de" href="https://photographics.andreasbartelmess.de/blog/psd-dateien-unter-linux-bearbeiten/"/>
+  <xhtml:link rel="alternate" hreflang="x-default" href="https://photographics.andreasbartelmess.de/en/blog/edit-psd-files-on-linux/"/>
+</url>
+<url>
+  <loc>https://photographics.andreasbartelmess.de/en/blog/photographics-0-7-actions-node-editor/</loc>
+  <lastmod>2026-12-07</lastmod>
+  <xhtml:link rel="alternate" hreflang="en" href="https://photographics.andreasbartelmess.de/en/blog/photographics-0-7-actions-node-editor/"/>
+  <xhtml:link rel="alternate" hreflang="de" href="https://photographics.andreasbartelmess.de/blog/photographics-0-7-aktionen-knoteneditor/"/>
+  <xhtml:link rel="alternate" hreflang="x-default" href="https://photographics.andreasbartelmess.de/en/blog/photographics-0-7-actions-node-editor/"/>
+</url>
+<url>
+  <loc>https://photographics.andreasbartelmess.de/blog/photographics-0-7-aktionen-knoteneditor/</loc>
+  <lastmod>2026-12-07</lastmod>
+  <xhtml:link rel="alternate" hreflang="en" href="https://photographics.andreasbartelmess.de/en/blog/photographics-0-7-actions-node-editor/"/>
+  <xhtml:link rel="alternate" hreflang="de" href="https://photographics.andreasbartelmess.de/blog/photographics-0-7-aktionen-knoteneditor/"/>
+  <xhtml:link rel="alternate" hreflang="x-default" href="https://photographics.andreasbartelmess.de/en/blog/photographics-0-7-actions-node-editor/"/>
+</url>
+<url>
+  <loc>https://photographics.andreasbartelmess.de/blog/photographics-0-6-motiv-auswaehlen-ki-hochskalieren-text/</loc>
+  <lastmod>2026-12-06</lastmod>
+  <xhtml:link rel="alternate" hreflang="de" href="https://photographics.andreasbartelmess.de/blog/photographics-0-6-motiv-auswaehlen-ki-hochskalieren-text/"/>
+  <xhtml:link rel="alternate" hreflang="en" href="https://photographics.andreasbartelmess.de/en/blog/photographics-0-6-select-subject-gpu-upscaling-text/"/>
+  <xhtml:link rel="alternate" hreflang="x-default" href="https://photographics.andreasbartelmess.de/en/blog/photographics-0-6-select-subject-gpu-upscaling-text/"/>
+</url>
+<url>
+  <loc>https://photographics.andreasbartelmess.de/en/blog/photographics-0-6-select-subject-gpu-upscaling-text/</loc>
+  <lastmod>2026-12-06</lastmod>
+  <xhtml:link rel="alternate" hreflang="de" href="https://photographics.andreasbartelmess.de/blog/photographics-0-6-motiv-auswaehlen-ki-hochskalieren-text/"/>
+  <xhtml:link rel="alternate" hreflang="en" href="https://photographics.andreasbartelmess.de/en/blog/photographics-0-6-select-subject-gpu-upscaling-text/"/>
+  <xhtml:link rel="alternate" hreflang="x-default" href="https://photographics.andreasbartelmess.de/en/blog/photographics-0-6-select-subject-gpu-upscaling-text/"/>
+</url>
+</urlset>

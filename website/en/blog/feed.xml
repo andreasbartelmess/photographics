@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="en">
+<title>photographics – Blog</title>
+<subtitle>News, releases and how-tos for photographics, the free layer-based photo editor for GNOME, Linux and Android tablets.</subtitle>
+<link href="https://photographics.andreasbartelmess.de/en/blog/feed.xml" rel="self"/>
+<link href="https://photographics.andreasbartelmess.de/en/blog/"/>
+<id>https://photographics.andreasbartelmess.de/en/blog/</id>
+<updated>2026-12-14T00:00:00Z</updated>
+<author><name>Andreas Bartelmess</name></author>
+<icon>https://photographics.andreasbartelmess.de/img/icon-512.png</icon>
+<entry>
+<title>How to open and edit PSD files on Linux</title>
+<link href="https://photographics.andreasbartelmess.de/en/blog/edit-psd-files-on-linux/"/>
+<id>https://photographics.andreasbartelmess.de/en/blog/edit-psd-files-on-linux/</id>
+<published>2026-12-14T00:00:00Z</published>
+<updated>2026-12-14T00:00:00Z</updated>
+<summary>How to open, edit and save Photoshop files (PSD and PSB) on Linux with all their layers, masks, adjustment layers and text layers intact.</summary>
+<content type="html">&lt;p&gt;If you work on Linux and exchange files with Photoshop users, you know the problem: a PSD file opens, but adjustment layers are flattened into pixels, text layers can no longer be edited, or layer styles are gone. After saving, the file looks different in Photoshop than it did&amp;nbsp;before.&lt;/p&gt;
+&lt;p&gt;photographics is a free photo editor for GNOME built for exactly this: opening and saving PSD files so they look the same in both&amp;nbsp;programs.&lt;/p&gt;
+&lt;h2&gt;What is kept when you open a file&lt;/h2&gt;
+&lt;ul&gt;&lt;li&gt;layer groups, layer masks, vector masks and clipping&amp;nbsp;masks&lt;/li&gt;&lt;li&gt;&lt;b&gt;adjustment layers&lt;/b&gt; (16 types) and fill layers, still&amp;nbsp;editable&lt;/li&gt;&lt;li&gt;&lt;b&gt;text layers&lt;/b&gt; with character and paragraph styles, editable in photographics and afterwards in Photoshop&amp;nbsp;again&lt;/li&gt;&lt;li&gt;&lt;b&gt;smart objects&lt;/b&gt; with smart filters and filter&amp;nbsp;masks&lt;/li&gt;&lt;li&gt;&lt;b&gt;layer styles&lt;/b&gt; such as drop shadow, glow and&amp;nbsp;stroke&lt;/li&gt;&lt;li&gt;all 27 Photoshop blend&amp;nbsp;modes&lt;/li&gt;&lt;li&gt;PSB for large files; opens 8, 16 and 32 bit in RGB, grayscale, CMYK and Lab, saves 8 or 16&amp;nbsp;bit&lt;/li&gt;&lt;/ul&gt;
+&lt;p&gt;Anything photographics does not know is written back unchanged, so saving does not throw away information Photoshop still&amp;nbsp;needs.&lt;/p&gt;
+&lt;h2&gt;The same pixels as Photoshop&lt;/h2&gt;
+&lt;p&gt;Filters, adjustments and blend modes are checked against more than 780 test files from Photoshop 2026. For every file, the test compares whether photographics computes the same pixels as Photoshop. A curves layer or a Gaussian blur looks the same after opening as it does for a colleague using&amp;nbsp;Photoshop.&lt;/p&gt;
+&lt;h2&gt;TIFF and GIMP files too&lt;/h2&gt;
+&lt;p&gt;photographics also opens TIFF files with Photoshop layers and GIMP files (XCF) with groups, masks and 32-bit channels, with all layers. So you can open a file from GIMP and pass it on as a PSD, or the other way&amp;nbsp;round.&lt;/p&gt;
+&lt;h2&gt;Install&lt;/h2&gt;
+&lt;p&gt;photographics comes as a Flatpak from its own signed&amp;nbsp;repository:&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;flatpak install --user https://photographics.andreasbartelmess.de/flatpak/photographics.flatpakref&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;Or with one click through &lt;a href=&quot;https://photographics.andreasbartelmess.de/en/#install&quot;&gt;GNOME Software&lt;/a&gt;. Updates arrive automatically after that. photographics is still an early preview, so please keep a backup of important files. Problems with specific PSD files are very welcome as an &lt;a href=&quot;https://github.com/andreasbartelmess/photographics/issues/new/choose&quot; rel=&quot;noopener&quot;&gt;issue on&amp;nbsp;GitHub&lt;/a&gt;.&lt;/p&gt;</content>
+</entry>
+<entry>
+<title>photographics 0.7: actions with a node editor</title>
+<link href="https://photographics.andreasbartelmess.de/en/blog/photographics-0-7-actions-node-editor/"/>
+<id>https://photographics.andreasbartelmess.de/en/blog/photographics-0-7-actions-node-editor/</id>
+<published>2026-12-07T00:00:00Z</published>
+<updated>2026-12-07T00:00:00Z</updated>
+<summary>Version 0.7 brings actions as graphs in a node editor, batch processing of whole folders, Photoshop actions (.atn), tabs, WebP export and a print dialog.</summary>
+<content type="html">&lt;p&gt;photographics 0.7 is out, for Linux (GNOME) and Android. The main topic is &lt;b&gt;actions&lt;/b&gt;: recorded steps that play back as a single step, on the open image or on a whole&amp;nbsp;folder.&lt;/p&gt;
+&lt;h2&gt;Every action is a graph&lt;/h2&gt;
+&lt;p&gt;Actions are edited in a &lt;b&gt;node editor&lt;/b&gt;. A simple action is a chain, like in Photoshop. On top of that there are three building blocks Photoshop does not&amp;nbsp;have:&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;&lt;b&gt;Branches&lt;/b&gt;: each branch works on its own copy, so one run can produce several export&amp;nbsp;sizes.&lt;/li&gt;&lt;li&gt;&lt;b&gt;Conditions&lt;/b&gt;: portrait or landscape, size, transparency, grayscale or file name decide which branch&amp;nbsp;runs.&lt;/li&gt;&lt;li&gt;&lt;b&gt;Mixer&lt;/b&gt;: combines two branches again as layers with a blend&amp;nbsp;mode.&lt;/li&gt;&lt;/ul&gt;
+&lt;p&gt;Every node shows a small preview of the open image at that step. File names can use &lt;code&gt;{name}&lt;/code&gt;, &lt;code&gt;{n}&lt;/code&gt; and&amp;nbsp;&lt;code&gt;{date}&lt;/code&gt;.&lt;/p&gt;
+&lt;h2&gt;Non-destructive and compatible with Photoshop&lt;/h2&gt;
+&lt;p&gt;If you like, an action plays back non-destructively: filters become smart filters, adjustments become adjustment layers. Adjustment and filter nodes use the same controls as adjustment layers: curves, levels, hue/saturation, color lookup (LUT) and&amp;nbsp;more.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;Photoshop actions (.atn)&lt;/b&gt; can be loaded and saved. Common steps are translated: blurs, sharpening, image and canvas size, rotate, flip, levels, curves, grayscale, and saving as JPEG or PNG. Other Photoshop steps are kept and written back&amp;nbsp;unchanged.&lt;/p&gt;
+&lt;p&gt;Six example actions are included, among them web export, Instagram 4:5 with a border, an Orton effect, and separate exports for portrait and&amp;nbsp;landscape.&lt;/p&gt;
+&lt;h2&gt;More in this release&lt;/h2&gt;
+&lt;ul&gt;&lt;li&gt;Several documents open as&amp;nbsp;&lt;b&gt;tabs&lt;/b&gt;.&lt;/li&gt;&lt;li&gt;New export dialog with &lt;b&gt;presets&lt;/b&gt;, &lt;b&gt;WebP&lt;/b&gt; and batch export of all open&amp;nbsp;images.&lt;/li&gt;&lt;li&gt;&lt;b&gt;Retouching layers&lt;/b&gt;: frequency separation, dodge and burn layer, helper&amp;nbsp;layers.&lt;/li&gt;&lt;li&gt;&lt;b&gt;Print dialog&lt;/b&gt; with page preview, paper, margins, printer profile, crop marks, caption and contact&amp;nbsp;sheet.&lt;/li&gt;&lt;li&gt;&lt;b&gt;History panel&lt;/b&gt; with snapshots and a before/after&amp;nbsp;button.&lt;/li&gt;&lt;li&gt;Android: new smartphone layout in portrait and&amp;nbsp;landscape.&lt;/li&gt;&lt;li&gt;PSD: smart objects with a painted filter mask are now shown and saved&amp;nbsp;correctly.&lt;/li&gt;&lt;/ul&gt;
+&lt;h2&gt;Install&lt;/h2&gt;
+&lt;p&gt;On Linux the update arrives automatically from the &lt;a href=&quot;https://photographics.andreasbartelmess.de/en/#install&quot;&gt;Flatpak repository&lt;/a&gt;. For Android, get the APK from &lt;a href=&quot;https://github.com/andreasbartelmess/photographics/releases/tag/v0.7.0&quot; rel=&quot;noopener&quot;&gt;GitHub&lt;/a&gt; or the photographics F-Droid&amp;nbsp;repository.&lt;/p&gt;</content>
+</entry>
+<entry>
+<title>photographics 0.6: select subject, GPU upscaling and a new text engine</title>
+<link href="https://photographics.andreasbartelmess.de/en/blog/photographics-0-6-select-subject-gpu-upscaling-text/"/>
+<id>https://photographics.andreasbartelmess.de/en/blog/photographics-0-6-select-subject-gpu-upscaling-text/</id>
+<published>2026-12-06T00:00:00Z</published>
+<updated>2026-12-06T00:00:00Z</updated>
+<summary>Version 0.6 selects subject and sky with local AI models, upscales with Real-ESRGAN on the GPU, and adds a text engine that hyphenates and justifies like Photoshop.</summary>
+<content type="html">&lt;p&gt;photographics 0.6 adds AI features that run entirely on your own computer or tablet, and a new text engine for the Linux&amp;nbsp;version.&lt;/p&gt;
+&lt;h2&gt;Select subject and sky&lt;/h2&gt;
+&lt;p&gt;&lt;b&gt;Select › Subject&lt;/b&gt; and &lt;b&gt;Select › Sky&lt;/b&gt; create a selection with an on-device model (BiRefNet lite and a sky segmentation model, both MIT licensed). Download the models under &lt;em&gt;AI models&lt;/em&gt;; after that, no image leaves your&amp;nbsp;device.&lt;/p&gt;
+&lt;p&gt;On Linux, &lt;b&gt;Select and Mask&lt;/b&gt; (Ctrl+Alt+R) refines the edge: radius and smart radius, smooth, feather, contrast, shift edge and decontaminate colors. The result can be a selection, a mask or a new layer with a&amp;nbsp;mask.&lt;/p&gt;
+&lt;h2&gt;Upscaling on the GPU&lt;/h2&gt;
+&lt;p&gt;Real-ESRGAN now runs on the graphics card with our own shaders. A 3 megapixel image takes a few seconds with the general model instead of about a minute. Without a suitable GPU, the CPU takes&amp;nbsp;over.&lt;/p&gt;
+&lt;h2&gt;New text engine (Linux)&lt;/h2&gt;
+&lt;ul&gt;&lt;li&gt;Your installed &lt;b&gt;TTF and OTF fonts&lt;/b&gt;, character and paragraph styles, point and paragraph text, warp, and editing directly on the&amp;nbsp;canvas.&lt;/li&gt;&lt;li&gt;Photoshop&#x27;s &lt;b&gt;every-line composer&lt;/b&gt; and &lt;b&gt;hyphenation&lt;/b&gt; (German and English), so lines break where they break in&amp;nbsp;Photoshop.&lt;/li&gt;&lt;li&gt;Text layers are saved in Photoshop&#x27;s own format and stay editable&amp;nbsp;there.&lt;/li&gt;&lt;/ul&gt;
+&lt;h2&gt;Closer to Photoshop&lt;/h2&gt;
+&lt;p&gt;Everything was measured against Photoshop 2026. Among other things: scaling and rotating with &lt;em&gt;Bicubic Automatic&lt;/em&gt;, levels with per-channel eyedroppers, curves and hue/saturation with eyedroppers and on-image tool, color samplers with an info panel, gradient maps, fill layers, vector masks on any layer, and Blend If. Plus saving as &lt;b&gt;PSB&lt;/b&gt; and grayscale&amp;nbsp;documents.&lt;/p&gt;
+&lt;p&gt;The full list is in the &lt;a href=&quot;https://github.com/andreasbartelmess/photographics/releases/tag/v0.6.0&quot; rel=&quot;noopener&quot;&gt;release notes on&amp;nbsp;GitHub&lt;/a&gt;.&lt;/p&gt;</content>
+</entry>
+</feed>

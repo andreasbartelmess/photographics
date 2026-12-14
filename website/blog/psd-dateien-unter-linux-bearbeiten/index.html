@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="de" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PSD-Dateien unter Linux öffnen und bearbeiten – photographics</title>
+<meta name="description" content="Wie sich Photoshop-Dateien (PSD und PSB) unter Linux mit allen Ebenen, Masken, Einstellungsebenen und Textebenen öffnen, bearbeiten und wieder speichern lassen.">
+<meta name="author" content="Andreas Bartelmess">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="https://photographics.andreasbartelmess.de/blog/psd-dateien-unter-linux-bearbeiten/">
+<link rel="alternate" hreflang="de" href="https://photographics.andreasbartelmess.de/blog/psd-dateien-unter-linux-bearbeiten/">
+<link rel="alternate" hreflang="en" href="https://photographics.andreasbartelmess.de/en/blog/edit-psd-files-on-linux/">
+<link rel="alternate" hreflang="x-default" href="https://photographics.andreasbartelmess.de/en/blog/edit-psd-files-on-linux/">
+<link rel="alternate" type="application/atom+xml" title="photographics – Blog" href="https://photographics.andreasbartelmess.de/blog/feed.xml">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="photographics">
+<meta property="og:locale" content="de_DE">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:title" content="PSD-Dateien unter Linux öffnen und bearbeiten – photographics">
+<meta property="og:description" content="Wie sich Photoshop-Dateien (PSD und PSB) unter Linux mit allen Ebenen, Masken, Einstellungsebenen und Textebenen öffnen, bearbeiten und wieder speichern lassen.">
+<meta property="og:url" content="https://photographics.andreasbartelmess.de/blog/psd-dateien-unter-linux-bearbeiten/">
+<meta property="og:image" content="https://photographics.andreasbartelmess.de/img/osaka-fertig.jpg">
+<meta property="og:image:width" content="1800">
+<meta property="og:image:height" content="1421">
+<meta property="og:image:alt" content="Ein Nachtfoto aus Osaka, bearbeitet mit Ebenen in photographics">
+<meta property="article:published_time" content="2026-12-14">
+<meta property="article:modified_time" content="2026-12-14">
+<meta property="article:author" content="Andreas Bartelmess">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="/img/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<link rel="preload" href="/fonts/roboto-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/fonts/roboto.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "BlogPosting", "@id": "https://photographics.andreasbartelmess.de/blog/psd-dateien-unter-linux-bearbeiten/#post", "headline": "PSD-Dateien unter Linux öffnen und bearbeiten", "description": "Wie sich Photoshop-Dateien (PSD und PSB) unter Linux mit allen Ebenen, Masken, Einstellungsebenen und Textebenen öffnen, bearbeiten und wieder speichern lassen.", "url": "https://photographics.andreasbartelmess.de/blog/psd-dateien-unter-linux-bearbeiten/", "mainEntityOfPage": "https://photographics.andreasbartelmess.de/blog/psd-dateien-unter-linux-bearbeiten/", "image": "https://photographics.andreasbartelmess.de/img/osaka-fertig.jpg", "datePublished": "2026-12-14", "dateModified": "2026-12-14", "inLanguage": "de", "author": {"@id": "https://photographics.andreasbartelmess.de/#author"}, "publisher": {"@id": "https://photographics.andreasbartelmess.de/#author"}, "isPartOf": {"@id": "https://photographics.andreasbartelmess.de/blog/#blog"}, "about": {"@id": "https://photographics.andreasbartelmess.de/#app"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Startseite", "item": "https://photographics.andreasbartelmess.de/"}, {"@type": "ListItem", "position": 2, "name": "Blog", "item": "https://photographics.andreasbartelmess.de/blog/"}, {"@type": "ListItem", "position": 3, "name": "PSD-Dateien unter Linux öffnen und bearbeiten", "item": "https://photographics.andreasbartelmess.de/blog/psd-dateien-unter-linux-bearbeiten/"}]}, {"@type": "Person", "@id": "https://photographics.andreasbartelmess.de/#author", "name": "Andreas Bartelmess", "url": "https://photographics.andreasbartelmess.de/", "sameAs": ["https://github.com/andreasbartelmess"]}]}</script>
+<style>
+:root { --bg: #ffffff; --soft: #f5f5f5; --ink: #111111; --text: #4a4a4f; --mute: #8a8a90; --line: #eaeaea;
+  --dark: #0c0c0c; --font: "Roboto", system-ui, -apple-system, "Segoe UI", sans-serif; --mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --pad: clamp(22px, 4.5vw, 64px); --max: 1280px; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 76px; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 17px; line-height: 1.75; -webkit-font-smoothing: antialiased; }
+img { max-width: 100%; height: auto; display: block; }
+a { color: inherit; }
+h1, h2, h3 { margin: 0; font-weight: 500; letter-spacing: -0.03em; text-wrap: balance; color: var(--ink); }
+h2 { font-size: clamp(32px, 4vw, 56px); line-height: 1.08; margin-bottom: 26px; }
+p { margin: 0 0 1.1em; color: var(--text); text-wrap: pretty; }
+p b { color: var(--ink); font-weight: 500; }
+code { font-family: var(--mono); font-size: 0.86em; }
+.wrap { max-width: var(--max); margin: 0 auto; padding: 0 var(--pad); }
+.center { text-align: center; }
+.center p { margin-left: auto; margin-right: auto; }
+.btn { display: inline-flex; align-items: center; justify-content: center; padding: 16px 30px; border-radius: 2px; font-weight: 500; font-size: 12.5px;
+  letter-spacing: 0.12em; text-transform: uppercase; text-decoration: none; border: 1px solid var(--ink); transition: background .25s, color .25s, border-color .25s; }
+.btn.primary { background: var(--ink); color: #fff; }
+.btn.primary:hover { background: #333; border-color: #333; }
+.btn.ghost { color: var(--ink); background: transparent; border-color: #d0d0d0; }
+.btn.ghost:hover { border-color: var(--ink); }
+.on-dark .btn.primary { background: #fff; color: var(--ink); border-color: #fff; }
+.on-dark .btn.primary:hover { background: #e6e6e6; border-color: #e6e6e6; }
+.on-dark .btn.ghost { color: #fff; border-color: #ffffff59; }
+.on-dark .btn.ghost:hover { border-color: #fff; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.center .actions { justify-content: center; }
+.link { font-size: 12.5px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; text-decoration: none; border-bottom: 1px solid currentColor; padding-bottom: 3px; }
+
+/* Kopfzeile */
+nav { position: fixed; inset: 0 0 auto; z-index: 20; height: 76px; display: flex; align-items: center; background: #ffffffeb;
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); transition: box-shadow .3s; }
+nav.line { box-shadow: 0 1px 0 var(--line); }
+nav .wrap { width: 100%; max-width: none; display: flex; align-items: center; gap: 40px; }
+nav .brand { display: flex; align-items: center; gap: 10px; font-weight: 500; font-size: 18px; text-decoration: none; letter-spacing: -0.01em; }
+nav .brand img { width: 28px; height: 28px; }
+nav ul { display: flex; gap: 30px; list-style: none; margin: 0 auto; padding: 0; font-size: 12.5px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; }
+nav ul a { text-decoration: none; color: var(--mute); transition: color .2s; }
+nav ul a:hover { color: var(--ink); }
+nav .right { display: flex; gap: 24px; align-items: center; }
+nav .lang { text-decoration: none; color: var(--mute); font-size: 12.5px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; }
+nav .btn { padding: 11px 20px; }
+@media (max-width: 1020px) { nav ul { display: none; } nav .right { margin-left: auto; } }
+@media (max-width: 520px) { nav .lang { display: none; } }
+
+/* Kopf */
+.hero { padding: clamp(150px, 16vw, 210px) 0 0; }
+.hero h1 { font-size: clamp(42px, 6.4vw, 88px); line-height: 1.02; letter-spacing: -0.045em; max-width: 22ch; margin: 0 auto; }
+.hero .lead { text-wrap: balance; font-size: clamp(18px, 1.5vw, 20px); max-width: 40em; margin: 34px auto 42px; }
+.shot { margin: clamp(64px, 8vw, 110px) auto 0; max-width: 1520px; padding: 0 clamp(12px, 3vw, 40px); }
+.shot img { border-radius: 6px; box-shadow: 0 50px 100px -40px #00000059, 0 0 0 1px #0000000d; }
+
+/* Fakten */
+.facts { padding: clamp(80px, 9vw, 130px) 0 0; }
+.facts .wrap { display: grid; grid-template-columns: repeat(4, 1fr); gap: 40px; text-align: center; }
+.facts b { display: block; font-size: clamp(36px, 3.6vw, 54px); font-weight: 300; letter-spacing: -0.03em; line-height: 1.1; margin-bottom: 8px; }
+.facts span { font-size: 15px; color: var(--mute); }
+@media (max-width: 860px) { .facts .wrap { grid-template-columns: 1fr 1fr; row-gap: 48px; } }
+
+/* Bild und Text nebeneinander */
+section.row { padding: clamp(110px, 13vw, 190px) 0 0; }
+.media { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: clamp(36px, 6vw, 96px); align-items: center; }
+.media.flip { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+.media.flip .img { order: 2; }
+.media .img img { border-radius: 4px; box-shadow: 0 40px 80px -36px #00000059, 0 0 0 1px #0000000d; }
+@media (max-width: 900px) { .media, .media.flip { grid-template-columns: 1fr; } .media.flip .img { order: 0; } }
+
+/* Randloses Fotoband */
+.band { position: relative; margin-top: clamp(110px, 13vw, 190px); min-height: min(88vh, 860px); display: flex; align-items: center; color: #fff;
+  background: #111 center / cover no-repeat; }
+.band::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, #0000004d, #000000a6); }
+.band .wrap { position: relative; width: 100%; padding-top: 120px; padding-bottom: 120px; }
+.band h2 { color: #fff; font-size: clamp(36px, 5vw, 76px); max-width: 16ch; margin-left: auto; margin-right: auto; }
+.band p { text-wrap: balance; color: #ffffffd9; max-width: 44em; font-size: 18px; }
+
+/* Raster */
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(24px, 3vw, 44px); margin-top: clamp(56px, 6vw, 84px); }
+.tile { margin: 0; }
+.tile .pic { overflow: hidden; border-radius: 4px; background: var(--soft); }
+.tile img { transition: transform 1.1s cubic-bezier(.2,.7,.2,1); }
+.tile:hover img { transform: scale(1.045); }
+.tile h3 { font-size: 21px; margin: 26px 0 8px; }
+.tile p { font-size: 16px; }
+@media (max-width: 860px) { .grid3 { grid-template-columns: 1fr; } }
+
+/* Funktionen */
+.list { display: grid; grid-template-columns: 1fr 1fr; column-gap: clamp(40px, 7vw, 120px); row-gap: 44px; margin-top: clamp(56px, 6vw, 84px); max-width: 1080px; margin-left: auto; margin-right: auto; }
+.list h3 { font-size: 21px; margin-bottom: 10px; }
+.list p { margin: 0; }
+@media (max-width: 760px) { .list { grid-template-columns: 1fr; } }
+
+/* Dunkel */
+.on-dark { background: var(--dark); color: #fff; }
+.on-dark h2, .on-dark h3 { color: #fff; }
+.on-dark p { color: #a9a9ae; }
+section.android { margin-top: clamp(110px, 13vw, 190px); padding: clamp(100px, 12vw, 170px) 0; }
+.android .img img { border-radius: 16px; border: 9px solid #000; box-shadow: 0 50px 110px -40px #000; }
+
+section.dl { padding: clamp(110px, 13vw, 190px) 0; }
+.dl .boxes { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 24px; margin-top: clamp(56px, 6vw, 80px); text-align: left; }
+.dl .box { background: var(--soft); padding: clamp(24px, 3.4vw, 48px); min-width: 0; }
+.dl .box h3 { font-size: 22px; margin-bottom: 16px; }
+.dl .box .actions { justify-content: flex-start; }
+.cmd { display: flex; align-items: stretch; background: var(--dark); color: #f2f2f3; margin: 10px 0 20px; }
+.cmd code { flex: 1; min-width: 0; padding: 16px 18px; overflow-x: auto; white-space: nowrap; font-size: 14px; }
+.cmd button { border: 0; border-left: 1px solid #ffffff22; background: transparent; color: #fff; font: 500 11.5px var(--font); letter-spacing: .12em; text-transform: uppercase; padding: 0 18px; cursor: pointer; }
+.cmd button:hover { background: #ffffff14; }
+.fp { font-family: var(--mono); font-size: 12.5px; word-break: break-all; color: var(--mute); }
+.req { font-size: 14px; color: var(--mute); margin-top: 32px; }
+@media (max-width: 900px) { .dl .boxes { grid-template-columns: minmax(0, 1fr); } }
+
+section.join { padding: clamp(110px, 13vw, 180px) 0 0; }
+.join h2 { font-size: clamp(38px, 5.4vw, 80px); line-height: 1.02; }
+footer { margin-top: clamp(110px, 13vw, 170px); border-top: 1px solid #ffffff17; padding: 40px 0 50px; font-size: 14px; }
+footer .row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 32px; margin-bottom: 16px; color: #d0d0d4; }
+footer p { color: #7d7d84; font-size: 13px; margin: 0 0 6px; }
+
+/* Einblenden */
+.rv { opacity: 0; transform: translateY(30px); transition: opacity 1s cubic-bezier(.2,.7,.2,1), transform 1s cubic-bezier(.2,.7,.2,1); }
+.rv.in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .rv { opacity: 1; transform: none; transition: none; } .tile img { transition: none; } }
+.no-js .rv { opacity: 1; transform: none; }
+
+/* Unterseiten (Blog, 404) */
+.sub { padding: clamp(130px, 13vw, 180px) 0 0; }
+.crumbs { font-size: 12.5px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--mute); margin: 0 0 26px; }
+.crumbs a { text-decoration: none; color: var(--mute); } .crumbs a:hover { color: var(--ink); }
+.sub h1 { font-size: clamp(38px, 5.2vw, 72px); line-height: 1.04; letter-spacing: -0.04em; max-width: 20ch; }
+.sub .lead { font-size: clamp(18px, 1.5vw, 20px); max-width: 40em; margin: 26px 0 0; }
+.meta { font-size: 14px; color: var(--mute); margin: 22px 0 0; }
+.post { max-width: 760px; margin: 0 auto; }
+.post .cover { margin: clamp(44px, 5vw, 70px) 0; }
+.post .cover img { border-radius: 4px; box-shadow: 0 40px 80px -36px #00000059, 0 0 0 1px #0000000d; }
+.post h2 { font-size: clamp(25px, 2.4vw, 32px); line-height: 1.2; margin: 2em 0 0.7em; }
+.post h3 { font-size: 21px; margin: 1.8em 0 0.6em; }
+.post ul, .post ol { color: var(--text); margin: 0 0 1.1em; padding-left: 1.2em; }
+.post li { margin-bottom: 0.4em; }
+.post li b { color: var(--ink); font-weight: 500; }
+.post p a, .post li a { text-underline-offset: 3px; }
+.post pre { background: var(--dark); color: #f2f2f3; padding: 16px 18px; overflow-x: auto; margin: 0 0 1.4em; }
+.post pre code { font-size: 14px; }
+.post :not(pre) > code { background: var(--soft); padding: 2px 5px; border-radius: 3px; }
+.tile a { text-decoration: none; display: block; }
+.tile a .pic { aspect-ratio: 1600 / 1006; }
+.tile a .pic img { width: 100%; height: 100%; object-fit: cover; }
+.tile a h3 { line-height: 1.3; }
+.tile .date { display: block; font-size: 14px; color: var(--mute); margin-top: 22px; }
+.tile .date + h3 { margin-top: 6px; }
+.tile a:hover h3 { text-decoration: underline; text-underline-offset: 4px; }
+.feedlink { margin-top: clamp(48px, 5vw, 70px); }
+section#blog { padding: 0 0 clamp(110px, 13vw, 190px); }
+section.foot { margin-top: clamp(110px, 13vw, 170px); }
+section.foot footer { margin-top: 0; border-top: 0; }
+</style>
+</head>
+<body>
+<nav id="nav"><div class="wrap">
+<a class="brand" href="/"><img src="/img/logo.svg" alt="" width="28" height="28">photographics</a>
+<ul><li><a href="/#aktionen">Aktionen</a></li><li><a href="/#dateien">Dateien</a></li><li><a href="/#funktionen">Funktionen</a></li><li><a href="/#android">Android</a></li><li><a href="/#mitmachen">Mitmachen</a></li><li><a href="/blog/">Blog</a></li></ul>
+<div class="right"><a class="lang" href="/en/blog/edit-psd-files-on-linux/" hreflang="en">English</a><a class="btn primary" href="/#install">Installieren</a></div>
+</div></nav>
+<main class="sub"><article class="wrap post">
+<p class="crumbs rv"><a href="/">Startseite</a> / <a href="/blog/">Blog</a></p>
+<h1 class="rv">PSD-Dateien unter Linux öffnen und bearbeiten</h1>
+<p class="meta rv"><time datetime="2026-12-14">14. Dezember 2026</time> · Andreas Bartelmess</p>
+<div class="cover rv"><picture><source srcset="/img/osaka-fertig.webp" type="image/webp"><img src="/img/osaka-fertig.jpg" alt="Ein Nachtfoto aus Osaka, bearbeitet mit Ebenen in photographics" width="1800" height="1421" fetchpriority="high"></picture></div>
+<p>Wer unter Linux arbeitet und Dateien mit Photoshop-Nutzern austauscht, kennt das Problem: Eine PSD-Datei öffnet sich zwar, aber Einstellungsebenen sind auf eine Pixelebene reduziert, Textebenen nicht mehr bearbeitbar oder Ebenenstile verschwunden. Nach dem Speichern sieht die Datei in Photoshop anders aus als&nbsp;vorher.</p>
+<p>photographics ist ein freier Fotoeditor für GNOME, der genau dafür gebaut ist: PSD-Dateien so zu öffnen und zu speichern, dass sie in beiden Programmen gleich&nbsp;aussehen.</p>
+<h2>Was beim Öffnen erhalten bleibt</h2>
+<ul><li>Ebenengruppen, Ebenenmasken, Vektormasken und&nbsp;Schnittmasken</li><li><b>Einstellungsebenen</b> (16 Arten) und Füllebenen, weiter&nbsp;bearbeitbar</li><li><b>Textebenen</b> mit Zeichen- und Absatzformaten, bearbeitbar in photographics und danach wieder in&nbsp;Photoshop</li><li><b>Smartobjekte</b> mit Smartfiltern und&nbsp;Filtermasken</li><li><b>Ebenenstile</b> wie Schlagschatten, Schein und&nbsp;Kontur</li><li>alle 27 Mischmodi von&nbsp;Photoshop</li><li>PSB für große Dateien; öffnet 8, 16 und 32 Bit in RGB, Graustufen, CMYK und Lab, speichert 8 oder 16&nbsp;Bit</li></ul>
+<p>Was photographics nicht kennt, wird unverändert zurückgeschrieben. Eine Datei verliert beim Speichern also keine Informationen, die Photoshop später noch&nbsp;braucht.</p>
+<h2>Gleiche Pixel wie in Photoshop</h2>
+<p>Filter, Korrekturen und Mischmodi sind an über 780 Testdateien aus Photoshop 2026 abgeglichen. Für jede Datei wird verglichen, ob photographics dieselben Pixel berechnet wie Photoshop. So sieht eine Gradationskurve oder ein Gaußscher Weichzeichner nach dem Öffnen genauso aus wie beim Kollegen mit&nbsp;Photoshop.</p>
+<h2>Auch TIFF und GIMP-Dateien</h2>
+<p>TIFF-Dateien mit Photoshop-Ebenen und GIMP-Dateien (XCF) mit Gruppen, Masken und 32-Bit-Kanälen öffnet photographics ebenfalls mit allen Ebenen. Damit lässt sich eine Datei aus GIMP öffnen und als PSD weitergeben, oder&nbsp;umgekehrt.</p>
+<h2>Installieren</h2>
+<p>photographics kommt als Flatpak aus einem eigenen, signierten&nbsp;Repository:</p>
+<pre><code>flatpak install --user https://photographics.andreasbartelmess.de/flatpak/photographics.flatpakref</code></pre>
+<p>Oder mit einem Klick über <a href="/#install">GNOME Software</a>. Updates kommen danach automatisch. photographics ist noch eine frühe Vorschau, an wichtigen Dateien also bitte mit Sicherungskopie arbeiten. Fehler bei bestimmten PSD-Dateien helfen sehr als <a href="https://github.com/andreasbartelmess/photographics/issues/new/choose" rel="noopener">Issue auf&nbsp;GitHub</a>.</p>
+</article>
+<section class="row" style="padding-top: clamp(90px, 10vw, 140px)"><div class="wrap">
+<h2 class="center rv">Weitere Beiträge</h2>
+<div class="grid3">
+<article class="tile rv"><a href="/blog/photographics-0-7-aktionen-knoteneditor/">
+<div class="pic"><picture><source srcset="/img/gnome-nodes.webp" type="image/webp"><img src="/img/gnome-nodes.jpg" alt="Knoteneditor in photographics: eine Aktion verzweigt nach einer Bedingung in zwei Exporte" width="1600" height="1006" loading="lazy"></picture></div>
+<time class="date" datetime="2026-12-07">7. Dezember 2026</time>
+<h3>photographics 0.7: Aktionen mit Knoteneditor</h3><p>Version 0.7 bringt Aktionen als Graph im Knoteneditor, Stapelverarbeitung ganzer Ordner, Photoshop-Aktionen (.atn), Tabs, WebP-Export und einen&nbsp;Druckdialog.</p></a></article>
+<article class="tile rv"><a href="/blog/photographics-0-6-motiv-auswaehlen-ki-hochskalieren-text/">
+<div class="pic"><picture><source srcset="/img/gnome-main.webp" type="image/webp"><img src="/img/gnome-main.jpg" alt="photographics unter GNOME mit einem Landschaftsfoto und Einstellungsebenen" width="2000" height="1257" loading="lazy"></picture></div>
+<time class="date" datetime="2026-12-06">6. Dezember 2026</time>
+<h3>photographics 0.6: Motiv auswählen, Hochskalieren auf der Grafikkarte, neue Textengine</h3><p>Version 0.6 wählt Motiv und Himmel mit lokalen KI-Modellen aus, skaliert mit Real-ESRGAN auf der GPU hoch und bringt eine Textengine mit Silbentrennung wie in&nbsp;Photoshop.</p></a></article></div>
+</div></section></main>
+<section class="on-dark foot">
+<footer><div class="wrap">
+<div class="row"><span>photographics · freie Software unter der GPL-3.0 · © 2026 Andreas Bartelmess</span><a href="/impressum.html">Impressum und Datenschutz</a></div>
+<p>Adobe und Photoshop sind Marken von Adobe Inc.; photographics steht in keiner Verbindung zu Adobe. GNOME ist eine Marke der GNOME Foundation; photographics ist kein offizielles GNOME-Projekt.</p>
+<p>Fotos in den Screenshots von <a href="https://unsplash.com/photos/landscape-photography-of-mountains-and-sky-9vZAW6Dp50s" rel="noopener">Benjamin Voros</a>, <a href="https://unsplash.com/photos/landscape-photo-of-mountains-CJIzia8PdV4" rel="noopener">Janine Joles</a>, <a href="https://unsplash.com/photos/model-posing-for-photographer-in-studio-setting-MfNVQxUAZB0" rel="noopener">Vitaly Gariev</a>, <a href="https://unsplash.com/photos/a-wet-city-street-at-night-with-neon-signs-uZA3P4sA3tM" rel="noopener">Masahiro Miyagi</a> und <a href="https://unsplash.com/photos/person-holding-camera-on-mountain-during-daytime-RqQWevl2aqs" rel="noopener">Nick Bolton</a> auf Unsplash (<a href="https://unsplash.com/license" rel="noopener">Unsplash-Lizenz</a>).</p>
+</div></footer>
+</section>
+
+<script>
+(() => {
+  document.documentElement.classList.remove("no-js");
+  const nav = document.getElementById("nav");
+  const onScroll = () => nav.classList.toggle("line", window.scrollY > 8);
+  window.addEventListener("scroll", onScroll, { passive: true }); onScroll();
+  const io = new IntersectionObserver((es) => es.forEach((e) => {
+    if (!e.isIntersecting) return;
+    const sib = [...e.target.parentElement.children].filter((c) => c.classList.contains("rv"));
+    e.target.style.transitionDelay = Math.min(sib.indexOf(e.target), 4) * 100 + "ms";
+    e.target.classList.add("in"); io.unobserve(e.target);
+  }), { rootMargin: "0px 0px -8% 0px" });
+  document.querySelectorAll(".rv").forEach((el) => io.observe(el));
+  document.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", () => {
+    navigator.clipboard.writeText(b.dataset.copy).then(() => { const t = b.textContent; b.textContent = "Kopiert"; setTimeout(() => b.textContent = t, 1600); });
+  }));
+})();
+</script>
+</body>
+</html>

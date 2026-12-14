@@ -12,7 +12,15 @@ T = {
     lang="de", root="", other="en/", other_label="English", url=SITE + "/", img="",
     title="photographics – Bildbearbeitung mit Ebenen für GNOME und Linux",
     desc="Freier Fotoeditor für GNOME: Ebenen, Masken, Einstellungsebenen, Aktionen mit Knoteneditor, Retusche und Farbmanagement. Öffnet und speichert PSD, TIFF und GIMP-Dateien mit allen Ebenen. Auch für Android-Tablets.",
-    nav=[("#aktionen", "Aktionen"), ("#dateien", "Dateien"), ("#funktionen", "Funktionen"), ("#android", "Android"), ("#mitmachen", "Mitmachen")],
+    nav=[("#aktionen", "Aktionen"), ("#dateien", "Dateien"), ("#funktionen", "Funktionen"), ("#android", "Android"), ("#mitmachen", "Mitmachen"), ("blog/", "Blog")],
+    locale="de_DE", og_alt="photographics unter GNOME mit Ebenenbedienfeld und Einstellungsebenen",
+    blog_k="Blog", blog_h="Aus dem Blog", blog_all="Alle Beiträge",
+    blog_title="Blog – photographics", blog_h1="Blog",
+    blog_desc="Neuigkeiten, Versionen und Anleitungen zu photographics, dem freien Fotoeditor mit Ebenen für GNOME, Linux und Android-Tablets.",
+    blog_lead="Neue Versionen, Anleitungen und Hintergründe zu photographics.",
+    feed="RSS-Feed", home="Startseite", by="Andreas Bartelmess",
+    months=["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"],
+    more_h="Weitere Beiträge",
     install="Installieren",
     eyebrow="Freie Software für GNOME · Version 0.7",
     h1="Bildbearbeitung mit Ebenen.<br>Gemacht für GNOME.",
@@ -64,7 +72,15 @@ T = {
     lang="en", root="../", other="../", other_label="Deutsch", url=SITE + "/en/", img="-en",
     title="photographics – layer-based photo editor for GNOME and Linux",
     desc="Free photo editor for GNOME: layers, masks, adjustment layers, actions with a node editor, retouching and colour management. Opens and saves PSD, TIFF and GIMP files with all layers. Also for Android tablets.",
-    nav=[("#actions", "Actions"), ("#files", "Files"), ("#features", "Features"), ("#android", "Android"), ("#contribute", "Contribute")],
+    nav=[("#actions", "Actions"), ("#files", "Files"), ("#features", "Features"), ("#android", "Android"), ("#contribute", "Contribute"), ("blog/", "Blog")],
+    locale="en_US", og_alt="photographics on GNOME with the layers panel and adjustment layers",
+    blog_k="Blog", blog_h="From the blog", blog_all="All posts",
+    blog_title="Blog – photographics", blog_h1="Blog",
+    blog_desc="News, releases and how-tos for photographics, the free layer-based photo editor for GNOME, Linux and Android tablets.",
+    blog_lead="New releases, how-tos and background on photographics.",
+    feed="RSS feed", home="Home", by="Andreas Bartelmess",
+    months=["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+    more_h="More posts",
     install="Install",
     eyebrow="Free software for GNOME · Version 0.7",
     h1="Photo editing with layers.<br>Made for GNOME.",
@@ -246,6 +262,178 @@ footer p { color: #7d7d84; font-size: 13px; margin: 0 0 6px; }
 .no-js .rv { opacity: 1; transform: none; }
 """
 
+import datetime, html, re
+
+BLOG_CSS = """
+/* Unterseiten (Blog, 404) */
+.sub { padding: clamp(130px, 13vw, 180px) 0 0; }
+.crumbs { font-size: 12.5px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--mute); margin: 0 0 26px; }
+.crumbs a { text-decoration: none; color: var(--mute); } .crumbs a:hover { color: var(--ink); }
+.sub h1 { font-size: clamp(38px, 5.2vw, 72px); line-height: 1.04; letter-spacing: -0.04em; max-width: 20ch; }
+.sub .lead { font-size: clamp(18px, 1.5vw, 20px); max-width: 40em; margin: 26px 0 0; }
+.meta { font-size: 14px; color: var(--mute); margin: 22px 0 0; }
+.post { max-width: 760px; margin: 0 auto; }
+.post .cover { margin: clamp(44px, 5vw, 70px) 0; }
+.post .cover img { border-radius: 4px; box-shadow: 0 40px 80px -36px #00000059, 0 0 0 1px #0000000d; }
+.post h2 { font-size: clamp(25px, 2.4vw, 32px); line-height: 1.2; margin: 2em 0 0.7em; }
+.post h3 { font-size: 21px; margin: 1.8em 0 0.6em; }
+.post ul, .post ol { color: var(--text); margin: 0 0 1.1em; padding-left: 1.2em; }
+.post li { margin-bottom: 0.4em; }
+.post li b { color: var(--ink); font-weight: 500; }
+.post p a, .post li a { text-underline-offset: 3px; }
+.post pre { background: var(--dark); color: #f2f2f3; padding: 16px 18px; overflow-x: auto; margin: 0 0 1.4em; }
+.post pre code { font-size: 14px; }
+.post :not(pre) > code { background: var(--soft); padding: 2px 5px; border-radius: 3px; }
+.tile a { text-decoration: none; display: block; }
+.tile a .pic { aspect-ratio: 1600 / 1006; }
+.tile a .pic img { width: 100%; height: 100%; object-fit: cover; }
+.tile a h3 { line-height: 1.3; }
+.tile .date { display: block; font-size: 14px; color: var(--mute); margin-top: 22px; }
+.tile .date + h3 { margin-top: 6px; }
+.tile a:hover h3 { text-decoration: underline; text-underline-offset: 4px; }
+.feedlink { margin-top: clamp(48px, 5vw, 70px); }
+section#blog { padding: 0 0 clamp(110px, 13vw, 190px); }
+section.foot { margin-top: clamp(110px, 13vw, 170px); }
+section.foot footer { margin-top: 0; border-top: 0; }
+"""
+
+def jpeg_size(path):
+    """Breite und Höhe eines JPEG aus dem SOF-Abschnitt (ohne Pillow)."""
+    b = path.read_bytes(); i = 2
+    while i < len(b):
+        if b[i] != 0xFF: i += 1; continue
+        m = b[i + 1]; ln = int.from_bytes(b[i + 2:i + 4], "big")
+        if m in (0xC0, 0xC1, 0xC2): return int.from_bytes(b[i + 7:i + 9], "big"), int.from_bytes(b[i + 5:i + 7], "big")
+        i += 2 + ln
+    raise ValueError(path)
+
+def picture(src, alt, w, h, attrs='loading="lazy"', root=""):
+    """<picture> mit WebP-Fassung, falls img/*.webp neben dem JPEG liegt."""
+    webp = src[:-4] + ".webp"
+    img = f'<img src="{root}{src}" alt="{html.escape(alt)}" width="{w}" height="{h}" {attrs}>'
+    if (OUT / webp).exists(): return f'<picture><source srcset="{root}{webp}" type="image/webp">{img}</picture>'
+    return img
+
+def bg_image(src, root):
+    webp = src[:-4] + ".webp"
+    if (OUT / webp).exists():
+        return f"background-image: url('{root}{src}'); background-image: image-set(url('{root}{webp}') type('image/webp'), url('{root}{src}') type('image/jpeg'))"
+    return f"background-image: url('{root}{src}')"
+
+def inline(text):
+    """Markdown im Fließtext: `code`, **fett**, *kursiv*, [Link](Adresse)."""
+    parts = re.split(r"(`[^`]+`)", text); out = []
+    for part in parts:
+        if part.startswith("`") and part.endswith("`") and len(part) > 1:
+            out.append(f"<code>{html.escape(part[1:-1])}</code>"); continue
+        t = html.escape(part, quote=False)
+        t = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", t)
+        t = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"<em>\1</em>", t)
+        t = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", lambda m: f'<a href="{m.group(2)}"' + (' rel="noopener"' if m.group(2).startswith("http") else "") + f">{m.group(1)}</a>", t)
+        out.append(t)
+    return "".join(out)
+
+def markdown(src):
+    """Kleiner Markdown-Umsetzer für die Blogbeiträge: ##/### Überschriften, Absätze, Listen mit - oder 1., ```-Codeblöcke."""
+    out = []; lines = src.strip("\n").split("\n"); i = 0
+    while i < len(lines):
+        line = lines[i]
+        if not line.strip(): i += 1; continue
+        if line.startswith("```"):
+            j = i + 1
+            while j < len(lines) and not lines[j].startswith("```"): j += 1
+            out.append("<pre><code>" + html.escape("\n".join(lines[i + 1:j])) + "</code></pre>"); i = j + 1; continue
+        m = re.match(r"(#{2,3}) (.+)", line)
+        if m:
+            lvl = len(m.group(1)); out.append(f"<h{lvl}>{inline(m.group(2))}</h{lvl}>"); i += 1; continue
+        if re.match(r"(- |\d+\. )", line):
+            tag = "ul" if line.startswith("- ") else "ol"; items = []
+            while i < len(lines) and re.match(r"(- |\d+\. )", lines[i]):
+                items.append(re.sub(r"^(- |\d+\. )", "", lines[i])); i += 1
+            out.append(f"<{tag}>" + "".join(f"<li>{nw(inline(x))}</li>" for x in items) + f"</{tag}>"); continue
+        para = []
+        while i < len(lines) and lines[i].strip() and not re.match(r"(#{2,3} |- |\d+\. |```)", lines[i]):
+            para.append(lines[i].strip()); i += 1
+        out.append(f"<p>{nw(inline(' '.join(para)))}</p>")
+    return "\n".join(out)
+
+def load_posts():
+    posts = []
+    for f in sorted((pathlib.Path(__file__).parent / "blog").glob("*.md")):
+        head, body = f.read_text().split("\n---\n", 1)
+        meta = dict(l.split(": ", 1) for l in head.removeprefix("---\n").splitlines() if l.strip())
+        meta["date"] = datetime.date.fromisoformat(meta["date"])
+        meta["updated"] = datetime.date.fromisoformat(meta.get("updated", meta["date"].isoformat()))
+        meta["body"] = markdown(body); meta["file"] = f.name
+        meta["path"] = ("" if meta["lang"] == "de" else "en/") + f"blog/{meta['slug']}/"
+        posts.append(meta)
+    posts.sort(key=lambda p: p["date"], reverse=True)
+    slugs = {p["slug"] for p in posts}
+    for p in posts:
+        if p.get("translation") and p["translation"] not in slugs: raise SystemExit(f"{p['file']}: Übersetzung {p['translation']} fehlt")
+    return posts
+
+
+def fmt_date(d, t):
+    return f"{d.day}. {t['months'][d.month - 1]} {d.year}" if t["lang"] == "de" else f"{t['months'][d.month - 1]} {d.day}, {d.year}"
+
+PERSON = {"@type": "Person", "@id": SITE + "/#author", "name": "Andreas Bartelmess", "url": SITE + "/",
+          "sameAs": ["https://github.com/andreasbartelmess"]}
+
+def head(t, *, title, desc, url, alts, image, image_alt, w, h, ld, og_type="website", extra=""):
+    """Gemeinsamer <head>-Inhalt aller Seiten. alts: {Sprache: Adresse} für hreflang."""
+    r = t["root"] if url in (SITE + "/", SITE + "/en/") else "/"
+    links = "".join(f'\n<link rel="alternate" hreflang="{l}" href="{u}">' for l, u in alts.items())
+    if "en" in alts: links += f'\n<link rel="alternate" hreflang="x-default" href="{alts["en"]}">'
+    other = {"de": "en_US", "en": "de_DE"}[t["lang"]]
+    loc_alt = f'\n<meta property="og:locale:alternate" content="{other}">' if len(alts) > 1 else ""
+    feed = SITE + ("/" if t["lang"] == "de" else "/en/") + "blog/feed.xml"
+    e = html.escape
+    return f"""<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{e(title)}</title>
+<meta name="description" content="{e(desc)}">
+<meta name="author" content="Andreas Bartelmess">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="{url}">{links}
+<link rel="alternate" type="application/atom+xml" title="photographics – {e(t["blog_h1"])}" href="{feed}">
+<meta property="og:type" content="{og_type}">
+<meta property="og:site_name" content="photographics">
+<meta property="og:locale" content="{t["locale"]}">{loc_alt}
+<meta property="og:title" content="{e(title)}">
+<meta property="og:description" content="{e(desc)}">
+<meta property="og:url" content="{url}">
+<meta property="og:image" content="{SITE}/{image}">
+<meta property="og:image:width" content="{w}">
+<meta property="og:image:height" content="{h}">
+<meta property="og:image:alt" content="{e(image_alt)}">{extra}
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="{r}img/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{r}img/apple-touch-icon.png">
+<link rel="preload" href="{r}fonts/roboto-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{r}fonts/roboto.css">
+<script type="application/ld+json">{json.dumps(ld, ensure_ascii=False)}</script>"""
+
+def navbar(t, *, home, other_url, other_label):
+    """Kopfzeile; auf Unterseiten zeigen die Abschnittslinks auf die Startseite."""
+    base = "" if home else ("/" if t["lang"] == "de" else "/en/")
+    items = "".join(f'<li><a href="{base + h if h.startswith("#") else (h if home else base + h)}">{l}</a></li>' for h, l in t["nav"])
+    brand = "#top" if home else base
+    r = t["root"] if home else "/"
+    return f"""<nav id="nav"><div class="wrap">
+<a class="brand" href="{brand}"><img src="{r}img/logo.svg" alt="" width="28" height="28">photographics</a>
+<ul>{items}</ul>
+<div class="right"><a class="lang" href="{other_url}" hreflang="{"en" if t["lang"] == "de" else "de"}">{other_label}</a><a class="btn primary" href="{base}#install">{t["install"]}</a></div>
+</div></nav>"""
+
+def post_tiles(t, posts):
+    return "".join(f"""
+<article class="tile rv"><a href="/{p['path']}">
+<div class="pic">{picture(p['image'], p['alt'], *jpeg_size(OUT / p['image']), root="/")}</div>
+<time class="date" datetime="{p['date'].isoformat()}">{fmt_date(p['date'], t)}</time>
+<h3>{html.escape(p['title'])}</h3><p>{nw(html.escape(p['desc']))}</p></a></article>""" for p in posts)
+
 def nw(text):
     """Letztes Leerzeichen außerhalb von Tags durch ein geschütztes ersetzen (keine Witwenzeile)."""
     depth = 0; last = -1
@@ -256,64 +444,56 @@ def nw(text):
     return text if last < 0 else text[:last] + "&nbsp;" + text[last + 1:]
 
 def page(k):
-    t = {key: (nw(v) if isinstance(v, str) and key not in ("lang", "root", "other", "other_label", "url", "img", "title", "desc", "install", "copy", "copied", "photos", "photos_and", "lic", "tm", "foot1", "imp") and not key.endswith("_alt") and "<br>" not in v else v)
+    t = {key: (nw(v) if isinstance(v, str) and key not in ("lang", "root", "other", "other_label", "url", "img", "title", "desc", "install", "copy", "copied", "photos", "photos_and", "lic", "tm", "foot1", "imp", "locale", "og_alt", "blog_title", "blog_desc", "blog_h1", "feed", "home", "by") and not key.endswith("_alt") and "<br>" not in v else v)
          for key, v in T[k].items()}
     for key in ("s1_p", "s2_p", "join_p"): t[key] = [nw(x) for x in t[key]]
     t["stats"] = [(a, nw(b)) for a, b in t["stats"]]
     t["feats"] = [(h, nw(p)) for h, p in t["feats"]]
     t["cards"] = [(n, h, nw(p), alt) for n, h, p, alt in t["cards"]]
     r = t["root"]; im = t["img"]
-    nav = "".join(f'<li><a href="{h}">{l}</a></li>' for h, l in t["nav"])
     ids = [h[1:] for h, _ in t["nav"]]
     facts = "".join(f'<div class="rv"><b>{a}</b><span>{b}</span></div>' for a, b in t["stats"])
     tiles = "".join(f"""
-<figure class="tile rv"><div class="pic"><img src="{r}img/gnome-{n}{im}.jpg" alt="{alt}" width="1600" height="1006" loading="lazy"></div>
+<figure class="tile rv"><div class="pic">{picture(f"img/gnome-{n}{im}.jpg", alt, 1600, 1006, root=r)}</div>
 <h3>{h}</h3><p>{p}</p></figure>""" for n, h, p, alt in t["cards"])
     feats = "".join(f'<div class="rv"><h3>{h}</h3><p>{p}</p></div>' for h, p in t["feats"])
     photos = t["photos"].format(
         a=", ".join(f'<a href="{u}" rel="noopener">{n}</a>' for n, u in PHOTOGS[:-1]) + f' {t["photos_and"]} <a href="{PHOTOGS[-1][1]}" rel="noopener">{PHOTOGS[-1][0]}</a>',
         l=f'<a href="https://unsplash.com/license" rel="noopener">{t["lic"]}</a>')
     s1 = "".join(f"<p>{p}</p>" for p in t["s1_p"]); s2 = "".join(f"<p>{p}</p>" for p in t["s2_p"]); jp = "".join(f"<p>{p}</p>" for p in t["join_p"])
-    ld = {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "photographics",
-          "applicationCategory": "MultimediaApplication", "applicationSubCategory": "Photo editor",
-          "operatingSystem": "Linux, Android", "softwareVersion": "0.7.0", "license": "https://www.gnu.org/licenses/gpl-3.0.html",
-          "url": t["url"], "downloadUrl": "https://github.com/andreasbartelmess/photographics/releases/latest",
-          "image": SITE + f"/img/gnome-main{im}.jpg", "description": t["desc"],
-          "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"},
-          "author": {"@type": "Person", "name": "Andreas Bartelmess"}, "inLanguage": ["de", "en"]}
+    shots = [SITE + f"/img/gnome-{n}{im}.jpg" for n in ("main", "nodes", "gallery", "print", "history")] + [SITE + "/img/editor-ebenen.jpg"]
+    ld = {"@context": "https://schema.org", "@graph": [
+        {"@type": "WebSite", "@id": SITE + "/#website", "url": t["url"], "name": "photographics", "inLanguage": t["lang"],
+         "description": t["desc"], "publisher": {"@id": SITE + "/#author"}},
+        {"@type": "SoftwareApplication", "@id": SITE + "/#app", "name": "photographics",
+         "applicationCategory": "MultimediaApplication", "applicationSubCategory": "Photo editor",
+         "operatingSystem": "Linux, Android 8.1+", "softwareVersion": "0.7.0", "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+         "url": t["url"], "downloadUrl": "https://github.com/andreasbartelmess/photographics/releases/latest",
+         "installUrl": REF, "image": shots[0], "screenshot": shots, "description": t["desc"],
+         "featureList": [h for h, _ in T[k]["feats"]] + [T[k]["s1_h"], T[k]["cards"][0][1], T[k]["cards"][1][1]],
+         "fileFormat": ["image/vnd.adobe.photoshop", "image/tiff", "image/x-xcf", "image/jpeg", "image/png", "image/webp"],
+         "isAccessibleForFree": True, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"},
+         "author": {"@id": SITE + "/#author"}, "sameAs": ["https://github.com/andreasbartelmess/photographics"],
+         "inLanguage": ["de", "en"]},
+        PERSON]}
+    hd = head(T[k], title=T[k]["title"], desc=T[k]["desc"], url=t["url"], alts={"de": SITE + "/", "en": SITE + "/en/"},
+              image=f"img/gnome-main{im}.jpg", image_alt=T[k]["og_alt"], w=2000, h=1257, ld=ld)
+    blog = post_tiles(T[k], [p for p in POSTS if p["lang"] == k][:3])
+    blog_sec = f"""
+<section class="row" id="blog"><div class="wrap">
+<h2 class="center rv">{t["blog_h"]}</h2>
+<div class="grid3">{blog}</div>
+<p class="center rv feedlink"><a class="link" href="blog/">{t["blog_all"]}</a></p>
+</div></section>
+""" if blog else ""
     return f"""<!DOCTYPE html>
 <html lang="{t["lang"]}" class="no-js">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>{t["title"]}</title>
-<meta name="description" content="{t["desc"]}">
-<link rel="canonical" href="{t["url"]}">
-<link rel="alternate" hreflang="de" href="{SITE}/">
-<link rel="alternate" hreflang="en" href="{SITE}/en/">
-<link rel="alternate" hreflang="x-default" href="{SITE}/en/">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="photographics">
-<meta property="og:title" content="{t["title"]}">
-<meta property="og:description" content="{t["desc"]}">
-<meta property="og:url" content="{t["url"]}">
-<meta property="og:image" content="{SITE}/img/gnome-main{im}.jpg">
-<meta property="og:image:width" content="2000">
-<meta property="og:image:height" content="1257">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#ffffff">
-<link rel="icon" href="{r}img/logo.svg" type="image/svg+xml">
-<link rel="preload" href="{r}fonts/roboto-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="{r}fonts/roboto.css">
-<script type="application/ld+json">{json.dumps(ld, ensure_ascii=False)}</script>
-<style>{CSS}</style>
+{hd}
+<style>{CSS}{BLOG_CSS}</style>
 </head>
 <body>
-<nav id="nav"><div class="wrap">
-<a class="brand" href="#top"><img src="{r}img/logo.svg" alt="" width="28" height="28">photographics</a>
-<ul>{nav}</ul>
-<div class="right"><a class="lang" href="{t["other"]}" hreflang="{"en" if k == "de" else "de"}">{t["other_label"]}</a><a class="btn primary" href="#install">{t["install"]}</a></div>
-</div></nav>
+{navbar(T[k], home=True, other_url=t["other"], other_label=t["other_label"])}
 
 <header class="hero center" id="top">
 <div class="wrap">
@@ -324,17 +504,17 @@ def page(k):
 <a class="btn ghost" href="https://github.com/andreasbartelmess/photographics" rel="noopener">{t["cta2"]}</a>
 </div>
 </div>
-<div class="shot rv"><img src="{r}img/gnome-main{im}.jpg" alt="{t["hero_alt"]}" width="2000" height="1257" fetchpriority="high"></div>
+<div class="shot rv">{picture(f"img/gnome-main{im}.jpg", t["hero_alt"], 2000, 1257, 'fetchpriority="high"', r)}</div>
 </header>
 
 <section class="facts"><div class="wrap">{facts}</div></section>
 
 <section class="row" id="{ids[0]}"><div class="wrap media">
-<div class="img rv"><img src="{r}img/gnome-nodes{im}.jpg" alt="{t["nodes_alt"]}" width="1600" height="1006" loading="lazy"></div>
+<div class="img rv">{picture(f"img/gnome-nodes{im}.jpg", t["nodes_alt"], 1600, 1006, root=r)}</div>
 <div class="rv"><h2>{t["s1_h"]}</h2>{s1}</div>
 </div></section>
 
-<section class="band" id="{ids[1]}" style="background-image: url('{r}img/osaka-fertig.jpg')"><div class="wrap center">
+<section class="band" id="{ids[1]}" style="{bg_image("img/osaka-fertig.jpg", r)}"><div class="wrap center">
 <h2 class="rv">{t["s2_h"]}</h2>
 <div class="rv">{s2}</div>
 </div></section>
@@ -349,7 +529,7 @@ def page(k):
 </div></section>
 
 <section class="android on-dark" id="{ids[3]}"><div class="wrap media flip">
-<div class="img rv"><img src="{r}img/editor-ebenen.jpg" alt="{t["and_alt"]}" width="1600" height="935" loading="lazy"></div>
+<div class="img rv">{picture("img/editor-ebenen.jpg", t["and_alt"], 1600, 935, root=r)}</div>
 <div class="rv">
 <h2>{t["and_h"]}</h2>
 <p>{t["and_p"]}</p>
@@ -381,6 +561,7 @@ def page(k):
 <p class="req">{t["dl_req"]}</p>
 </div></section>
 
+{blog_sec}
 <section class="join on-dark" id="{ids[4]}"><div class="wrap media flip" style="align-items: end">
 <h2 class="rv" style="margin: 0">{t["join_h"]}</h2>
 <div class="rv">{jp}
@@ -389,36 +570,217 @@ def page(k):
 <a class="btn ghost" href="mailto:info@andreasbartelmess.de">{t["join_b2"]}</a>
 </div></div>
 </div>
-<footer><div class="wrap">
-<div class="row"><span>{t["foot1"]}</span><a href="{r}impressum.html">{t["imp"]}</a></div>
-<p>{t["tm"]}</p>
-<p>{photos}</p>
-</div></footer>
+{foot(k)}
 </section>
 
-<script>
-(() => {{
-  document.documentElement.classList.remove("no-js");
-  const nav = document.getElementById("nav");
-  const onScroll = () => nav.classList.toggle("line", window.scrollY > 8);
-  window.addEventListener("scroll", onScroll, {{ passive: true }}); onScroll();
-  const io = new IntersectionObserver((es) => es.forEach((e) => {{
-    if (!e.isIntersecting) return;
-    const sib = [...e.target.parentElement.children].filter((c) => c.classList.contains("rv"));
-    e.target.style.transitionDelay = Math.min(sib.indexOf(e.target), 4) * 100 + "ms";
-    e.target.classList.add("in"); io.unobserve(e.target);
-  }}), {{ rootMargin: "0px 0px -8% 0px" }});
-  document.querySelectorAll(".rv").forEach((el) => io.observe(el));
-  document.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", () => {{
-    navigator.clipboard.writeText(b.dataset.copy).then(() => {{ const t = b.textContent; b.textContent = "{t["copied"]}"; setTimeout(() => b.textContent = t, 1600); }});
-  }}));
-}})();
-</script>
+{script(t["copied"])}
 </body>
 </html>
 """
 
+def foot(k):
+    t = T[k]
+    photos = t["photos"].format(
+        a=", ".join(f'<a href="{u}" rel="noopener">{n}</a>' for n, u in PHOTOGS[:-1]) + f' {t["photos_and"]} <a href="{PHOTOGS[-1][1]}" rel="noopener">{PHOTOGS[-1][0]}</a>',
+        l=f'<a href="https://unsplash.com/license" rel="noopener">{t["lic"]}</a>')
+    return f"""<footer><div class="wrap">
+<div class="row"><span>{t["foot1"]}</span><a href="/impressum.html">{t["imp"]}</a></div>
+<p>{t["tm"]}</p>
+<p>{photos}</p>
+</div></footer>"""
+
+def script(copied):
+    return """<script>
+(() => {
+  document.documentElement.classList.remove("no-js");
+  const nav = document.getElementById("nav");
+  const onScroll = () => nav.classList.toggle("line", window.scrollY > 8);
+  window.addEventListener("scroll", onScroll, { passive: true }); onScroll();
+  const io = new IntersectionObserver((es) => es.forEach((e) => {
+    if (!e.isIntersecting) return;
+    const sib = [...e.target.parentElement.children].filter((c) => c.classList.contains("rv"));
+    e.target.style.transitionDelay = Math.min(sib.indexOf(e.target), 4) * 100 + "ms";
+    e.target.classList.add("in"); io.unobserve(e.target);
+  }), { rootMargin: "0px 0px -8% 0px" });
+  document.querySelectorAll(".rv").forEach((el) => io.observe(el));
+  document.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", () => {
+    navigator.clipboard.writeText(b.dataset.copy).then(() => { const t = b.textContent; b.textContent = "COPIED"; setTimeout(() => b.textContent = t, 1600); });
+  }));
+})();
+</script>""".replace("COPIED", copied)
+
+def subpage(k, *, hd, body, other_url):
+    t = T[k]
+    return f"""<!DOCTYPE html>
+<html lang="{k}" class="no-js">
+<head>
+{hd}
+<style>{CSS}{BLOG_CSS}</style>
+</head>
+<body>
+{navbar(t, home=False, other_url=other_url, other_label=t["other_label"])}
+{body}
+<section class="on-dark foot">
+{foot(k)}
+</section>
+
+{script(t["copied"])}
+</body>
+</html>
+"""
+
+def blog_base(k): return SITE + ("/" if k == "de" else "/en/") + "blog/"
+
+def crumbs(k, items):
+    t = T[k]; home = "/" if k == "de" else "/en/"
+    trail = [(t["home"], SITE + home)] + items
+    html_ = " / ".join(f'<a href="{u.removeprefix(SITE)}">{html.escape(n)}</a>' for n, u in trail[:-1])
+    ld = {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": i + 1, "name": n, "item": u} for i, (n, u) in enumerate(trail)]}
+    return f'<p class="crumbs rv">{html_}</p>', ld
+
+def blog_index(k):
+    t = T[k]; posts = [p for p in POSTS if p["lang"] == k]; url = blog_base(k)
+    cr, cr_ld = crumbs(k, [(t["blog_h1"], url)])
+    ld = {"@context": "https://schema.org", "@graph": [
+        {"@type": "Blog", "@id": url + "#blog", "url": url, "name": t["blog_title"], "description": t["blog_desc"], "inLanguage": k,
+         "publisher": {"@id": SITE + "/#author"},
+         "blogPost": [{"@type": "BlogPosting", "headline": p["title"], "url": SITE + "/" + p["path"], "datePublished": p["date"].isoformat()} for p in posts]},
+        cr_ld, PERSON]}
+    hd = head(t, title=t["blog_title"], desc=t["blog_desc"], url=url, alts={"de": blog_base("de"), "en": blog_base("en")},
+              image=f"img/gnome-main{t['img']}.jpg", image_alt=t["og_alt"], w=2000, h=1257, ld=ld)
+    body = f"""<main class="sub"><div class="wrap">
+{cr}
+<h1 class="rv">{t["blog_h1"]}</h1>
+<p class="lead rv">{t["blog_lead"]}</p>
+<div class="grid3">{post_tiles(t, posts)}</div>
+<p class="rv feedlink"><a class="link" href="feed.xml">{t["feed"]}</a></p>
+</div></main>"""
+    return subpage(k, hd=hd, body=body, other_url=blog_base("en" if k == "de" else "de").removeprefix(SITE))
+
+def post_page(p):
+    k = p["lang"]; t = T[k]; url = SITE + "/" + p["path"]
+    tr = BY_SLUG.get(p.get("translation", ""))
+    alts = {k: url}
+    if tr: alts[tr["lang"]] = SITE + "/" + tr["path"]
+    w, h = jpeg_size(OUT / p["image"])
+    cr, cr_ld = crumbs(k, [(t["blog_h1"], blog_base(k)), (p["title"], url)])
+    ld = {"@context": "https://schema.org", "@graph": [
+        {"@type": "BlogPosting", "@id": url + "#post", "headline": p["title"], "description": p["desc"], "url": url,
+         "mainEntityOfPage": url, "image": SITE + "/" + p["image"], "datePublished": p["date"].isoformat(),
+         "dateModified": p["updated"].isoformat(), "inLanguage": k, "author": {"@id": SITE + "/#author"},
+         "publisher": {"@id": SITE + "/#author"}, "isPartOf": {"@id": blog_base(k) + "#blog"},
+         "about": {"@id": SITE + "/#app"}},
+        cr_ld, PERSON]}
+    extra = (f'\n<meta property="article:published_time" content="{p["date"].isoformat()}">'
+             f'\n<meta property="article:modified_time" content="{p["updated"].isoformat()}">'
+             f'\n<meta property="article:author" content="Andreas Bartelmess">')
+    hd = head(t, title=f'{p["title"]} – photographics', desc=p["desc"], url=url, alts=alts, image=p["image"],
+              image_alt=p["alt"], w=w, h=h, ld=ld, og_type="article", extra=extra)
+    more = [q for q in POSTS if q["lang"] == k and q is not p][:3]
+    more_html = f"""
+<section class="row" style="padding-top: clamp(90px, 10vw, 140px)"><div class="wrap">
+<h2 class="center rv">{t["more_h"]}</h2>
+<div class="grid3">{post_tiles(t, more)}</div>
+</div></section>""" if more else ""
+    body = f"""<main class="sub"><article class="wrap post">
+{cr}
+<h1 class="rv">{html.escape(p["title"])}</h1>
+<p class="meta rv"><time datetime="{p["date"].isoformat()}">{fmt_date(p["date"], t)}</time> · {t["by"]}</p>
+<div class="cover rv">{picture(p["image"], p["alt"], w, h, 'fetchpriority="high"', "/")}</div>
+{p["body"]}
+</article>{more_html}</main>"""
+    other = ("/" + tr["path"]) if tr else blog_base("en" if k == "de" else "de").removeprefix(SITE)
+    return subpage(k, hd=hd, body=body, other_url=other)
+
+def atom(k):
+    t = T[k]; posts = [p for p in POSTS if p["lang"] == k]; e = html.escape
+    upd = max(p["updated"] for p in posts).isoformat() + "T00:00:00Z"
+    entries = "".join(f"""
+<entry>
+<title>{e(p["title"])}</title>
+<link href="{SITE}/{p["path"]}"/>
+<id>{SITE}/{p["path"]}</id>
+<published>{p["date"].isoformat()}T00:00:00Z</published>
+<updated>{p["updated"].isoformat()}T00:00:00Z</updated>
+<summary>{e(p["desc"])}</summary>
+<content type="html">{e(p["body"].replace('href="/', f'href="{SITE}/'))}</content>
+</entry>""" for p in posts)
+    return f"""<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="{k}">
+<title>photographics – {e(t["blog_h1"])}</title>
+<subtitle>{e(t["blog_desc"])}</subtitle>
+<link href="{blog_base(k)}feed.xml" rel="self"/>
+<link href="{blog_base(k)}"/>
+<id>{blog_base(k)}</id>
+<updated>{upd}</updated>
+<author><name>Andreas Bartelmess</name></author>
+<icon>{SITE}/img/icon-512.png</icon>{entries}
+</feed>
+"""
+
+def sitemap():
+    today = max(p["updated"] for p in POSTS).isoformat()
+    groups = [{"de": SITE + "/", "en": SITE + "/en/"}, {"de": blog_base("de"), "en": blog_base("en")}]
+    seen = set()
+    for p in POSTS:
+        if p["slug"] in seen: continue
+        g = {p["lang"]: SITE + "/" + p["path"]}; seen.add(p["slug"])
+        tr = BY_SLUG.get(p.get("translation", ""))
+        if tr: g[tr["lang"]] = SITE + "/" + tr["path"]; seen.add(tr["slug"])
+        g["_mod"] = max(p["updated"], tr["updated"] if tr else p["updated"]).isoformat()
+        groups.append(g)
+    urls = []
+    for g in groups:
+        mod = g.pop("_mod", today)
+        alts = "".join(f'\n  <xhtml:link rel="alternate" hreflang="{l}" href="{u}"/>' for l, u in g.items())
+        if len(g) > 1: alts += f'\n  <xhtml:link rel="alternate" hreflang="x-default" href="{g.get("en", next(iter(g.values())))}"/>'
+        for u in g.values(): urls.append(f"<url>\n  <loc>{u}</loc>\n  <lastmod>{mod}</lastmod>{alts}\n</url>")
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+            'xmlns:xhtml="http://www.w3.org/1999/xhtml">\n' + "\n".join(urls) + "\n</urlset>\n")
+
+NOT_FOUND = """<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seite nicht gefunden · Page not found – photographics</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/img/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/fonts/roboto.css">
+<style>""" + CSS + BLOG_CSS + """</style>
+</head>
+<body>
+<main class="sub center"><div class="wrap">
+<h1 style="margin: 0 auto">Seite nicht gefunden</h1>
+<p class="lead" style="margin: 26px auto 42px">Diese Adresse gibt es nicht (mehr). <span lang="en">This page does not exist.</span></p>
+<div class="actions"><a class="btn primary" href="/">Zur Startseite</a><a class="btn ghost" href="/en/" lang="en">English home page</a><a class="btn ghost" href="/blog/">Blog</a></div>
+</div></main>
+</body>
+</html>
+"""
+
+POSTS = load_posts()
+BY_SLUG = {p["slug"]: p for p in POSTS}
+
 (OUT / "index.html").write_text(page("de"))
 (OUT / "en").mkdir(exist_ok=True)
 (OUT / "en" / "index.html").write_text(page("en"))
-print("ok")
+for k in ("de", "en"):
+    if not any(p["lang"] == k for p in POSTS): continue
+    d = OUT / ("" if k == "de" else "en") / "blog"; d.mkdir(parents=True, exist_ok=True)
+    (d / "index.html").write_text(blog_index(k))
+    (d / "feed.xml").write_text(atom(k))
+# Alte Beitragsordner entfernen, damit umbenannte Beiträge nicht als Leichen online bleiben
+keep = {(OUT / p["path"]).resolve() for p in POSTS}
+for d in [OUT / "blog", OUT / "en" / "blog"]:
+    for sub in d.iterdir() if d.exists() else []:
+        if sub.is_dir() and sub.resolve() not in keep:
+            for f in sub.iterdir(): f.unlink()
+            sub.rmdir()
+for p in POSTS:
+    d = OUT / p["path"]; d.mkdir(parents=True, exist_ok=True)
+    (d / "index.html").write_text(post_page(p))
+(OUT / "sitemap.xml").write_text(sitemap())
+(OUT / "robots.txt").write_text(f"User-agent: *\nAllow: /\nDisallow: /flatpak/repo/\nDisallow: /fdroid/repo/\n\nSitemap: {SITE}/sitemap.xml\n")
+(OUT / "404.html").write_text(NOT_FOUND)
+print(f"ok: 2 Startseiten, {len(POSTS)} Beiträge")

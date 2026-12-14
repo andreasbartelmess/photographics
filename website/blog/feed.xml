@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="de">
+<title>photographics – Blog</title>
+<subtitle>Neuigkeiten, Versionen und Anleitungen zu photographics, dem freien Fotoeditor mit Ebenen für GNOME, Linux und Android-Tablets.</subtitle>
+<link href="https://photographics.andreasbartelmess.de/blog/feed.xml" rel="self"/>
+<link href="https://photographics.andreasbartelmess.de/blog/"/>
+<id>https://photographics.andreasbartelmess.de/blog/</id>
+<updated>2026-12-14T00:00:00Z</updated>
+<author><name>Andreas Bartelmess</name></author>
+<icon>https://photographics.andreasbartelmess.de/img/icon-512.png</icon>
+<entry>
+<title>PSD-Dateien unter Linux öffnen und bearbeiten</title>
+<link href="https://photographics.andreasbartelmess.de/blog/psd-dateien-unter-linux-bearbeiten/"/>
+<id>https://photographics.andreasbartelmess.de/blog/psd-dateien-unter-linux-bearbeiten/</id>
+<published>2026-12-14T00:00:00Z</published>
+<updated>2026-12-14T00:00:00Z</updated>
+<summary>Wie sich Photoshop-Dateien (PSD und PSB) unter Linux mit allen Ebenen, Masken, Einstellungsebenen und Textebenen öffnen, bearbeiten und wieder speichern lassen.</summary>
+<content type="html">&lt;p&gt;Wer unter Linux arbeitet und Dateien mit Photoshop-Nutzern austauscht, kennt das Problem: Eine PSD-Datei öffnet sich zwar, aber Einstellungsebenen sind auf eine Pixelebene reduziert, Textebenen nicht mehr bearbeitbar oder Ebenenstile verschwunden. Nach dem Speichern sieht die Datei in Photoshop anders aus als&amp;nbsp;vorher.&lt;/p&gt;
+&lt;p&gt;photographics ist ein freier Fotoeditor für GNOME, der genau dafür gebaut ist: PSD-Dateien so zu öffnen und zu speichern, dass sie in beiden Programmen gleich&amp;nbsp;aussehen.&lt;/p&gt;
+&lt;h2&gt;Was beim Öffnen erhalten bleibt&lt;/h2&gt;
+&lt;ul&gt;&lt;li&gt;Ebenengruppen, Ebenenmasken, Vektormasken und&amp;nbsp;Schnittmasken&lt;/li&gt;&lt;li&gt;&lt;b&gt;Einstellungsebenen&lt;/b&gt; (16 Arten) und Füllebenen, weiter&amp;nbsp;bearbeitbar&lt;/li&gt;&lt;li&gt;&lt;b&gt;Textebenen&lt;/b&gt; mit Zeichen- und Absatzformaten, bearbeitbar in photographics und danach wieder in&amp;nbsp;Photoshop&lt;/li&gt;&lt;li&gt;&lt;b&gt;Smartobjekte&lt;/b&gt; mit Smartfiltern und&amp;nbsp;Filtermasken&lt;/li&gt;&lt;li&gt;&lt;b&gt;Ebenenstile&lt;/b&gt; wie Schlagschatten, Schein und&amp;nbsp;Kontur&lt;/li&gt;&lt;li&gt;alle 27 Mischmodi von&amp;nbsp;Photoshop&lt;/li&gt;&lt;li&gt;PSB für große Dateien; öffnet 8, 16 und 32 Bit in RGB, Graustufen, CMYK und Lab, speichert 8 oder 16&amp;nbsp;Bit&lt;/li&gt;&lt;/ul&gt;
+&lt;p&gt;Was photographics nicht kennt, wird unverändert zurückgeschrieben. Eine Datei verliert beim Speichern also keine Informationen, die Photoshop später noch&amp;nbsp;braucht.&lt;/p&gt;
+&lt;h2&gt;Gleiche Pixel wie in Photoshop&lt;/h2&gt;
+&lt;p&gt;Filter, Korrekturen und Mischmodi sind an über 780 Testdateien aus Photoshop 2026 abgeglichen. Für jede Datei wird verglichen, ob photographics dieselben Pixel berechnet wie Photoshop. So sieht eine Gradationskurve oder ein Gaußscher Weichzeichner nach dem Öffnen genauso aus wie beim Kollegen mit&amp;nbsp;Photoshop.&lt;/p&gt;
+&lt;h2&gt;Auch TIFF und GIMP-Dateien&lt;/h2&gt;
+&lt;p&gt;TIFF-Dateien mit Photoshop-Ebenen und GIMP-Dateien (XCF) mit Gruppen, Masken und 32-Bit-Kanälen öffnet photographics ebenfalls mit allen Ebenen. Damit lässt sich eine Datei aus GIMP öffnen und als PSD weitergeben, oder&amp;nbsp;umgekehrt.&lt;/p&gt;
+&lt;h2&gt;Installieren&lt;/h2&gt;
+&lt;p&gt;photographics kommt als Flatpak aus einem eigenen, signierten&amp;nbsp;Repository:&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;flatpak install --user https://photographics.andreasbartelmess.de/flatpak/photographics.flatpakref&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;Oder mit einem Klick über &lt;a href=&quot;https://photographics.andreasbartelmess.de/#install&quot;&gt;GNOME Software&lt;/a&gt;. Updates kommen danach automatisch. photographics ist noch eine frühe Vorschau, an wichtigen Dateien also bitte mit Sicherungskopie arbeiten. Fehler bei bestimmten PSD-Dateien helfen sehr als &lt;a href=&quot;https://github.com/andreasbartelmess/photographics/issues/new/choose&quot; rel=&quot;noopener&quot;&gt;Issue auf&amp;nbsp;GitHub&lt;/a&gt;.&lt;/p&gt;</content>
+</entry>
+<entry>
+<title>photographics 0.7: Aktionen mit Knoteneditor</title>
+<link href="https://photographics.andreasbartelmess.de/blog/photographics-0-7-aktionen-knoteneditor/"/>
+<id>https://photographics.andreasbartelmess.de/blog/photographics-0-7-aktionen-knoteneditor/</id>
+<published>2026-12-07T00:00:00Z</published>
+<updated>2026-12-07T00:00:00Z</updated>
+<summary>Version 0.7 bringt Aktionen als Graph im Knoteneditor, Stapelverarbeitung ganzer Ordner, Photoshop-Aktionen (.atn), Tabs, WebP-Export und einen Druckdialog.</summary>
+<content type="html">&lt;p&gt;Version 0.7 von photographics ist da, für Linux (GNOME) und Android. Im Mittelpunkt stehen &lt;b&gt;Aktionen&lt;/b&gt;: aufgezeichnete Arbeitsschritte, die sich als ein einziger Schritt wieder abspielen lassen, auf dem offenen Bild oder auf einem ganzen&amp;nbsp;Ordner.&lt;/p&gt;
+&lt;h2&gt;Jede Aktion ist ein Graph&lt;/h2&gt;
+&lt;p&gt;Aktionen werden im &lt;b&gt;Knoteneditor&lt;/b&gt; bearbeitet. Eine einfache Aktion ist eine Kette wie in Photoshop. Dazu kommen drei Bausteine, die es dort nicht&amp;nbsp;gibt:&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;&lt;b&gt;Verzweigungen&lt;/b&gt;: Jeder Zweig arbeitet auf einer eigenen Kopie. So entstehen in einem Durchlauf zum Beispiel mehrere&amp;nbsp;Exportgrößen.&lt;/li&gt;&lt;li&gt;&lt;b&gt;Bedingungen&lt;/b&gt;: Hoch- oder Querformat, Größe, Transparenz, Graustufen oder Dateiname entscheiden, welcher Zweig&amp;nbsp;läuft.&lt;/li&gt;&lt;li&gt;&lt;b&gt;Mischer&lt;/b&gt;: Zwei Zweige werden als Ebenen mit einem Mischmodus wieder&amp;nbsp;zusammengeführt.&lt;/li&gt;&lt;/ul&gt;
+&lt;p&gt;Jeder Knoten zeigt eine kleine Vorschau des offenen Bildes an dieser Stelle. Dateinamen können &lt;code&gt;{name}&lt;/code&gt;, &lt;code&gt;{n}&lt;/code&gt; und &lt;code&gt;{date}&lt;/code&gt;&amp;nbsp;enthalten.&lt;/p&gt;
+&lt;h2&gt;Nicht-destruktiv und kompatibel mit Photoshop&lt;/h2&gt;
+&lt;p&gt;Auf Wunsch wird eine Aktion nicht-destruktiv abgespielt: Filter werden zu Smartfiltern, Korrekturen zu Einstellungsebenen. Korrektur- und Filterknoten haben dieselben Bedienfelder wie Einstellungsebenen, also Gradationskurven, Tonwertkorrektur, Farbton/Sättigung, Farbtabellen (LUT) und&amp;nbsp;weitere.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;Photoshop-Aktionen (.atn)&lt;/b&gt; lassen sich laden und speichern. Häufige Schritte werden übersetzt: Weichzeichner, Schärfen, Bild- und Arbeitsflächengröße, Drehen, Spiegeln, Tonwertkorrektur, Gradationskurven, Graustufen sowie Speichern als JPEG oder PNG. Andere Photoshop-Schritte bleiben erhalten und werden unverändert&amp;nbsp;zurückgeschrieben.&lt;/p&gt;
+&lt;p&gt;Sechs Beispielaktionen sind dabei, darunter Web-Export, Instagram 4:5 mit Rand, Orton-Effekt und getrennter Export für Hoch- und&amp;nbsp;Querformat.&lt;/p&gt;
+&lt;h2&gt;Weitere Neuerungen&lt;/h2&gt;
+&lt;ul&gt;&lt;li&gt;Mehrere Dokumente als&amp;nbsp;&lt;b&gt;Tabs&lt;/b&gt;.&lt;/li&gt;&lt;li&gt;Neuer Exportdialog mit &lt;b&gt;Vorlagen&lt;/b&gt;, &lt;b&gt;WebP&lt;/b&gt; und Stapelexport aller offenen&amp;nbsp;Bilder.&lt;/li&gt;&lt;li&gt;&lt;b&gt;Retusche-Ebenen&lt;/b&gt;: Frequenztrennung, Abwedeln/Nachbelichten als Ebene und&amp;nbsp;Hilfsebenen.&lt;/li&gt;&lt;li&gt;&lt;b&gt;Druckdialog&lt;/b&gt; mit Seitenvorschau, Papier, Rändern, Druckerprofil, Schnittmarken, Bildunterschrift und&amp;nbsp;Kontaktbogen.&lt;/li&gt;&lt;li&gt;&lt;b&gt;Protokoll&lt;/b&gt; mit Schnappschüssen und&amp;nbsp;Vorher/Nachher-Knopf.&lt;/li&gt;&lt;li&gt;Android: neues Layout für Smartphones im Hoch- und&amp;nbsp;Querformat.&lt;/li&gt;&lt;li&gt;PSD: Smartobjekte mit gemalter Filtermaske werden jetzt richtig dargestellt und&amp;nbsp;gespeichert.&lt;/li&gt;&lt;/ul&gt;
+&lt;h2&gt;Installieren&lt;/h2&gt;
+&lt;p&gt;Unter Linux kommt das Update automatisch aus dem &lt;a href=&quot;https://photographics.andreasbartelmess.de/#install&quot;&gt;Flatpak-Repository&lt;/a&gt;. Für Android gibt es die APK auf &lt;a href=&quot;https://github.com/andreasbartelmess/photographics/releases/tag/v0.7.0&quot; rel=&quot;noopener&quot;&gt;GitHub&lt;/a&gt; und im eigenen&amp;nbsp;F-Droid-Repository.&lt;/p&gt;</content>
+</entry>
+<entry>
+<title>photographics 0.6: Motiv auswählen, Hochskalieren auf der Grafikkarte, neue Textengine</title>
+<link href="https://photographics.andreasbartelmess.de/blog/photographics-0-6-motiv-auswaehlen-ki-hochskalieren-text/"/>
+<id>https://photographics.andreasbartelmess.de/blog/photographics-0-6-motiv-auswaehlen-ki-hochskalieren-text/</id>
+<published>2026-12-06T00:00:00Z</published>
+<updated>2026-12-06T00:00:00Z</updated>
+<summary>Version 0.6 wählt Motiv und Himmel mit lokalen KI-Modellen aus, skaliert mit Real-ESRGAN auf der GPU hoch und bringt eine Textengine mit Silbentrennung wie in Photoshop.</summary>
+<content type="html">&lt;p&gt;Version 0.6 von photographics bringt KI-Funktionen, die vollständig auf dem eigenen Rechner oder Tablet laufen, und eine neue Textengine für die&amp;nbsp;Linux-Fassung.&lt;/p&gt;
+&lt;h2&gt;Motiv und Himmel auswählen&lt;/h2&gt;
+&lt;p&gt;&lt;b&gt;Auswahl › Motiv&lt;/b&gt; und &lt;b&gt;Auswahl › Himmel&lt;/b&gt; erzeugen eine Auswahl mit einem Modell auf dem Gerät (BiRefNet lite und ein Modell zur Himmelssegmentierung, beide unter MIT-Lizenz). Die Modelle werden unter &lt;em&gt;KI-Modelle&lt;/em&gt; heruntergeladen, danach verlässt kein Bild den&amp;nbsp;Rechner.&lt;/p&gt;
+&lt;p&gt;Unter Linux verfeinert &lt;b&gt;Auswählen und maskieren&lt;/b&gt; (Strg+Alt+R) die Kante: Radius und smarter Radius, Glätten, weiche Kante, Kontrast, Kante verschieben und Farben dekontaminieren. Das Ergebnis wird als Auswahl, Maske oder neue Ebene mit Maske&amp;nbsp;ausgegeben.&lt;/p&gt;
+&lt;h2&gt;Hochskalieren auf der Grafikkarte&lt;/h2&gt;
+&lt;p&gt;Real-ESRGAN läuft jetzt mit eigenen Shadern auf der Grafikkarte. Ein Bild mit 3 Megapixeln braucht mit dem allgemeinen Modell wenige Sekunden statt etwa einer Minute. Ohne passende Grafikkarte rechnet weiter der&amp;nbsp;Prozessor.&lt;/p&gt;
+&lt;h2&gt;Neue Textengine (Linux)&lt;/h2&gt;
+&lt;ul&gt;&lt;li&gt;Installierte &lt;b&gt;TTF- und OTF-Schriften&lt;/b&gt;, Zeichen- und Absatzformate, Punkt- und Absatztext, Verkrümmen und Bearbeiten direkt im&amp;nbsp;Bild.&lt;/li&gt;&lt;li&gt;Der &lt;b&gt;Alle-Zeilen-Setzer&lt;/b&gt; und die &lt;b&gt;Silbentrennung&lt;/b&gt; (Deutsch und Englisch) arbeiten wie in Photoshop, Zeilen brechen also an denselben&amp;nbsp;Stellen.&lt;/li&gt;&lt;li&gt;Textebenen werden im Photoshop-Format gespeichert und bleiben dort&amp;nbsp;bearbeitbar.&lt;/li&gt;&lt;/ul&gt;
+&lt;h2&gt;Näher an Photoshop&lt;/h2&gt;
+&lt;p&gt;Alle Änderungen wurden an Photoshop 2026 gemessen. Unter anderem: Skalieren und Drehen mit &lt;em&gt;Bicubic automatisch&lt;/em&gt;, Tonwertkorrektur mit Pipetten je Kanal, Gradationskurven und Farbton/Sättigung mit Pipetten und Bildwerkzeug, Farbaufnehmer mit Infobedienfeld, Verlaufsumsetzungen, Füllebenen, Vektormasken auf jeder Ebene und „Farbbereich“-Mischoptionen. Dazu kommen Speichern als &lt;b&gt;PSB&lt;/b&gt; und&amp;nbsp;Graustufendokumente.&lt;/p&gt;
+&lt;p&gt;Die ganze Liste steht in den &lt;a href=&quot;https://github.com/andreasbartelmess/photographics/releases/tag/v0.6.0&quot; rel=&quot;noopener&quot;&gt;Versionshinweisen auf&amp;nbsp;GitHub&lt;/a&gt;.&lt;/p&gt;</content>
+</entry>
+</feed>
