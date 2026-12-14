@@ -250,7 +250,7 @@ section.dl { padding: clamp(110px, 13vw, 190px) 0; }
 @media (max-width: 900px) { .dl .boxes { grid-template-columns: minmax(0, 1fr); } }
 
 section.join { padding: clamp(110px, 13vw, 180px) 0 0; }
-.join h2 { font-size: clamp(38px, 5.4vw, 80px); line-height: 1.02; }
+.join h2 { font-size: clamp(38px, 4.6vw, 64px); line-height: 1.04; }
 footer { margin-top: clamp(110px, 13vw, 170px); border-top: 1px solid #ffffff17; padding: 40px 0 50px; font-size: 14px; }
 footer .row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 32px; margin-bottom: 16px; color: #d0d0d4; }
 footer p { color: #7d7d84; font-size: 13px; margin: 0 0 6px; }
@@ -292,7 +292,9 @@ BLOG_CSS = """
 .tile .date + h3 { margin-top: 6px; }
 .tile a:hover h3 { text-decoration: underline; text-underline-offset: 4px; }
 .feedlink { margin-top: clamp(48px, 5vw, 70px); }
-section#blog { padding: 0 0 clamp(110px, 13vw, 190px); }
+section#blog { padding: 0; }
+section#blog .feedlink { margin: clamp(48px, 5vw, 70px) 0 0; }
+section.join { margin-top: clamp(90px, 10vw, 140px); }
 section.foot { margin-top: clamp(110px, 13vw, 170px); }
 section.foot footer { margin-top: 0; border-top: 0; }
 """
@@ -444,7 +446,7 @@ def nw(text):
     return text if last < 0 else text[:last] + "&nbsp;" + text[last + 1:]
 
 def page(k):
-    t = {key: (nw(v) if isinstance(v, str) and key not in ("lang", "root", "other", "other_label", "url", "img", "title", "desc", "install", "copy", "copied", "photos", "photos_and", "lic", "tm", "foot1", "imp", "locale", "og_alt", "blog_title", "blog_desc", "blog_h1", "feed", "home", "by") and not key.endswith("_alt") and "<br>" not in v else v)
+    t = {key: (nw(v) if isinstance(v, str) and key not in ("lang", "root", "other", "other_label", "url", "img", "title", "desc", "install", "copy", "copied", "photos", "photos_and", "lic", "tm", "foot1", "imp", "join_h", "locale", "og_alt", "blog_title", "blog_desc", "blog_h1", "feed", "home", "by") and not key.endswith("_alt") and "<br>" not in v else v)
          for key, v in T[k].items()}
     for key in ("s1_p", "s2_p", "join_p"): t[key] = [nw(x) for x in t[key]]
     t["stats"] = [(a, nw(b)) for a, b in t["stats"]]
@@ -562,7 +564,7 @@ def page(k):
 </div></section>
 
 {blog_sec}
-<section class="join on-dark" id="{ids[4]}"><div class="wrap media flip" style="align-items: end">
+<section class="join on-dark" id="{ids[4]}"><div class="wrap media flip">
 <h2 class="rv" style="margin: 0">{t["join_h"]}</h2>
 <div class="rv">{jp}
 <div class="actions" style="margin-top: 30px">

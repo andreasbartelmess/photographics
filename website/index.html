@@ -144,7 +144,7 @@ section.dl { padding: clamp(110px, 13vw, 190px) 0; }
 @media (max-width: 900px) { .dl .boxes { grid-template-columns: minmax(0, 1fr); } }
 
 section.join { padding: clamp(110px, 13vw, 180px) 0 0; }
-.join h2 { font-size: clamp(38px, 5.4vw, 80px); line-height: 1.02; }
+.join h2 { font-size: clamp(38px, 4.6vw, 64px); line-height: 1.04; }
 footer { margin-top: clamp(110px, 13vw, 170px); border-top: 1px solid #ffffff17; padding: 40px 0 50px; font-size: 14px; }
 footer .row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 32px; margin-bottom: 16px; color: #d0d0d4; }
 footer p { color: #7d7d84; font-size: 13px; margin: 0 0 6px; }
@@ -182,7 +182,9 @@ footer p { color: #7d7d84; font-size: 13px; margin: 0 0 6px; }
 .tile .date + h3 { margin-top: 6px; }
 .tile a:hover h3 { text-decoration: underline; text-underline-offset: 4px; }
 .feedlink { margin-top: clamp(48px, 5vw, 70px); }
-section#blog { padding: 0 0 clamp(110px, 13vw, 190px); }
+section#blog { padding: 0; }
+section#blog .feedlink { margin: clamp(48px, 5vw, 70px) 0 0; }
+section.join { margin-top: clamp(90px, 10vw, 140px); }
 section.foot { margin-top: clamp(110px, 13vw, 170px); }
 section.foot footer { margin-top: 0; border-top: 0; }
 </style>
@@ -285,8 +287,8 @@ section.foot footer { margin-top: 0; border-top: 0; }
 <p class="center rv feedlink"><a class="link" href="blog/">Alle&nbsp;Beiträge</a></p>
 </div></section>
 
-<section class="join on-dark" id="mitmachen"><div class="wrap media flip" style="align-items: end">
-<h2 class="rv" style="margin: 0">Eine frühe&nbsp;Vorschau</h2>
+<section class="join on-dark" id="mitmachen"><div class="wrap media flip">
+<h2 class="rv" style="margin: 0">Eine frühe Vorschau</h2>
 <div class="rv"><p>photographics ist eine Vorschau. Das meiste funktioniert, manches fehlt oder ändert sich noch, an wichtigen Dateien also bitte mit Sicherungskopie&nbsp;arbeiten.</p><p>Fehlerberichte, Übersetzungen und Mitentwickeln helfen sehr. Wer das Projekt mag: weitersagen, einen Stern auf GitHub geben oder in GNOME- und Linux-Foren davon&nbsp;erzählen.</p>
 <div class="actions" style="margin-top: 30px">
 <a class="btn primary" href="https://github.com/andreasbartelmess/photographics/issues/new/choose" rel="noopener">Issue auf&nbsp;GitHub</a>
